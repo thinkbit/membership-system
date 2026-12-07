@@ -1,0 +1,39 @@
+name: Claude review
+
+# First-pass review on every PR so the human reviewer only sees PRs
+# that already passed CI and Claude's review. Drafts are skipped.
+# Runs once per PR (not on every push) to save Actions minutes.
+# For a re-review after fixes, comment "@claude review this again".
+# Low on Actions minutes? Set repo variable CLAUDE_REVIEW=off.
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Turn off without editing files: set repo variable CLAUDE_REVIEW=off
+    if: github.event.pull_request.draft == false && vars.CLAUDE_REVIEW != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
+          plugins: "code-review@claude-plugins-official"
+          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment" --max-turns 20'

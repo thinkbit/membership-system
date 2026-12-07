@@ -1,0 +1,36 @@
+name: Merge guard
+
+# GitHub Free has no branch protection on private repos, so this flags any
+# change to main made by someone other than the organizer (repo variable MERGER).
+# Flagged merges score no points. Uses a few seconds of Actions minutes per merge.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  guard:
+    if: vars.MERGER != '' && github.actor != vars.MERGER
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Flag unauthorized change to main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+          MERGER: ${{ vars.MERGER }}
+        run: |
+          gh label create unauthorized-merge --repo "$GITHUB_REPOSITORY" --color B60205 --force >/dev/null
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Unauthorized change to main by @$ACTOR" \
+            --label unauthorized-merge \
+            --assignee "$MERGER" \
+            --body "Commit $SHA was pushed or merged to \`main\` by @$ACTOR. Only @$MERGER merges during the race.
+
+          - This change scores no points.
+          - @$MERGER: review it, then keep it or revert with \`git revert $SHA\`."
