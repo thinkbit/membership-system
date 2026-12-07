@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+
+import { isAdminRoute, isPublicRoute, safeNextPath } from "./routes";
+
+describe("isPublicRoute", () => {
+  it("keeps login, auth and the public pages open", () => {
+    for (const path of ["/login", "/auth/callback", "/apply", "/directory", "/verify/MEM-2026-0001"]) {
+      expect(isPublicRoute(path), path).toBe(true);
+    }
+  });
+
+  it("protects everything else, including look-alike prefixes", () => {
+    for (const path of ["/", "/profile", "/admin", "/verifyx", "/applying"]) {
+      expect(isPublicRoute(path), path).toBe(false);
+    }
+  });
+});
+
+describe("isAdminRoute", () => {
+  it("matches /admin and its sub-paths only", () => {
+    expect(isAdminRoute("/admin")).toBe(true);
+    expect(isAdminRoute("/admin/members")).toBe(true);
+    expect(isAdminRoute("/administrator")).toBe(false);
+    expect(isAdminRoute("/profile")).toBe(false);
+  });
+});
+
+describe("safeNextPath", () => {
+  it("keeps same-origin paths", () => {
+    expect(safeNextPath("/admin/members?page=2")).toBe("/admin/members?page=2");
+  });
+
+  it("rejects open-redirect attempts", () => {
+    expect(safeNextPath("https://evil.example")).toBe("/");
+    expect(safeNextPath("//evil.example")).toBe("/");
+    expect(safeNextPath("/\\evil.example")).toBe("/");
+    expect(safeNextPath(null)).toBe("/");
+  });
+});
