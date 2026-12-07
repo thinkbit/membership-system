@@ -94,7 +94,7 @@ create table membership.org_roles (
 
 create index org_roles_profile_id_idx on membership.org_roles (profile_id);
 
-comment on table membership.org_roles is 'Org officers. owner: everything; admin: everything except finance writes and owners; treasurer: invoices/payments/receipts.';
+comment on table membership.org_roles is 'Org officers. owner: everything; admin: everything except owner roles (finance included); treasurer: invoices/payments/receipts.';
 
 -- ---------------------------------------------------------------------------------------------
 -- membership_levels
@@ -296,7 +296,7 @@ create index invoices_org_status_due_idx on membership.invoices (org_id, status,
 create index invoices_org_member_idx on membership.invoices (org_id, member_id);
 
 -- ---------------------------------------------------------------------------------------------
--- payments: members submit (pending) with proof; treasurer confirms or rejects.
+-- payments: members submit (pending) with proof; treasurer or admin confirms or rejects.
 -- ---------------------------------------------------------------------------------------------
 create table membership.payments (
   id uuid primary key default gen_random_uuid(),
@@ -879,8 +879,8 @@ comment on view membership.public_organizations is 'Public (anon-readable) field
 -- Row level security
 -- Officer sets used below:
 --   officers  = owner, admin, treasurer
---   managers  = owner, admin              (everything except finance)
---   finance   = owner, treasurer          (invoices, payments, receipts)
+--   managers  = owner, admin              (members, levels, applications, settings)
+--   finance   = owner, admin, treasurer   (invoices, payments, receipts)
 -- Platform admins (membership.is_admin()) get SELECT on everything, no writes.
 -- =============================================================================================
 
@@ -1139,18 +1139,18 @@ create policy "invoices_select_officers_or_own"
 create policy "invoices_insert_finance"
   on membership.invoices for insert
   to authenticated
-  with check (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  with check (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 create policy "invoices_update_finance"
   on membership.invoices for update
   to authenticated
-  using (membership.has_org_role(org_id, array['owner', 'treasurer']))
-  with check (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  using (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']))
+  with check (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 create policy "invoices_delete_finance"
   on membership.invoices for delete
   to authenticated
-  using (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  using (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 -- payments -----------------------------------------------------------------------------------
 create policy "payments_select_officers_or_own"
@@ -1183,18 +1183,18 @@ create policy "payments_insert_own_pending"
 create policy "payments_insert_finance"
   on membership.payments for insert
   to authenticated
-  with check (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  with check (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 create policy "payments_update_finance"
   on membership.payments for update
   to authenticated
-  using (membership.has_org_role(org_id, array['owner', 'treasurer']))
-  with check (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  using (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']))
+  with check (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 create policy "payments_delete_finance"
   on membership.payments for delete
   to authenticated
-  using (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  using (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 -- receipts -----------------------------------------------------------------------------------
 create policy "receipts_select_officers_or_own"
@@ -1214,18 +1214,18 @@ create policy "receipts_select_officers_or_own"
 create policy "receipts_insert_finance"
   on membership.receipts for insert
   to authenticated
-  with check (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  with check (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 create policy "receipts_update_finance"
   on membership.receipts for update
   to authenticated
-  using (membership.has_org_role(org_id, array['owner', 'treasurer']))
-  with check (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  using (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']))
+  with check (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 create policy "receipts_delete_finance"
   on membership.receipts for delete
   to authenticated
-  using (membership.has_org_role(org_id, array['owner', 'treasurer']));
+  using (membership.has_org_role(org_id, array['owner', 'admin', 'treasurer']));
 
 -- announcements ------------------------------------------------------------------------------
 create policy "announcements_select_managers_or_sent_to_members"

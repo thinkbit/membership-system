@@ -87,7 +87,7 @@ Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in 
 | `applications` | Public apply form submissions (anon may insert), review status/notes |
 | `custom_fields` | Per-org extra fields (text/choice/date/file); values in `members.custom` keyed by field id |
 | `invoices` | Dues invoices: `invoice_no`, amount, period, status open/paid/waived/void |
-| `payments` | GCash/bank/cash payments with proof; pending → confirmed/rejected by treasurer |
+| `payments` | GCash/bank/cash payments with proof; pending → confirmed/rejected by treasurer or admin |
 | `receipts` | One per confirmed payment (`receipt_no`, PDF path) |
 | `announcements` | Messages to member segments (scheduled/sent) |
 | `outbox` | Simulated email queue. **Nothing ever sends real email** |
@@ -110,7 +110,7 @@ Functions (call with `supabase.rpc(...)`):
 | `create_organization(org_slug, org_name)` | New org owned by the caller |
 | `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
 
-Access (RLS): officers manage their own org (owner: everything; admin: everything except finance writes and owner roles; treasurer: invoices/payments/receipts plus member status/dates). Members read their own member row, invoices, payments, receipts and sent announcements, and may submit pending payments for their own open invoices. Anonymous visitors only read `public_organizations`, active levels and custom field definitions, and insert applications. Platform admins can read everything.
+Access (RLS): officers manage their own org (owner: everything; admin: everything except owner roles, finance included; treasurer: invoices/payments/receipts plus member status/dates). Members read their own member row, invoices, payments, receipts and sent announcements, and may submit pending payments for their own open invoices. Anonymous visitors only read `public_organizations`, active levels and custom field definitions, and insert applications. Platform admins can read everything.
 
 ## How auth works
 
