@@ -1,6 +1,6 @@
 # Membership System
 
-Membership management for professional bodies: applications, grades, dues, renewals, CPD tracking and a public member register. See [SCOPE.md](SCOPE.md) for the product scope and [CLAUDE.md](CLAUDE.md) for code conventions.
+Multi-tenant membership platform for Philippine clubs and alumni groups: applications, membership levels, dues, renewals, payments and a member directory. Every organization's data is isolated by `org_id` + RLS. See [SCOPE.md](SCOPE.md) for the product scope and [CLAUDE.md](CLAUDE.md) for code conventions.
 
 Stack: Next.js 16 (App Router) · TypeScript · Tailwind v4 · shadcn/ui · Supabase (schema `membership`) · Vitest · Vercel.
 
@@ -56,6 +56,14 @@ The team shares one Supabase project; this app uses the `membership` schema.
    ```
    Everyone else is a `member` until an admin changes their row.
 
+6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments). Never run the seed against production.
+7. **Become an org officer:** `user_roles.admin` above is the *platform* admin (read-only across all orgs). To manage an org, add yourself to `org_roles`:
+   ```sql
+   insert into membership.org_roles (org_id, profile_id, role)
+   select 'a0000000-0000-4000-8000-000000000001', id, 'owner' from auth.users where email = 'you@example.com';
+   ```
+   Signed-in users can also create their own org with `select membership.create_organization('my-club', 'My Club');` (they become its owner).
+
 ### Google Cloud OAuth client
 
 Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → *Web application*:
@@ -63,6 +71,46 @@ Google Cloud Console → APIs & Services → Credentials → Create OAuth client
 - OAuth consent screen: User type **Internal** (limits sign-in to your Workspace).
 
 Copy the Client ID and Secret into the Supabase Google provider settings, not into this repo.
+
+## Data model
+
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`) and `20261207010000_data_foundation.sql` (everything below). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+
+| Table | Purpose |
+|---|---|
+| `organizations` | Tenant (club / alumni group): `slug`, `name`, `logo_path`, `primary_color`, `settings` jsonb (`membership_year` calendar/anniversary, `grace_days`, `directory_enabled`, `plan`) |
+| `profiles` | One per auth user (`id = auth.users.id`), auto-created on sign-up. Not org-scoped |
+| `org_roles` | Org officers: `owner`, `admin`, `treasurer` (unique per org + profile) |
+| `membership_levels` | Levels/tiers: dues (centavos), period year/month/lifetime, approval auto/review, `max_members` |
+| `members` | Membership in an org: `member_no`, level, status, `joined_on`/`expires_on`, directory opt-in, `batch`, `custom` jsonb, `profile_id` (null until claimed) |
+| `member_status_history` | Every status change (written by trigger; read-only) |
+| `applications` | Public apply form submissions (anon may insert), review status/notes |
+| `custom_fields` | Per-org extra fields (text/choice/date/file); values in `members.custom` keyed by field id |
+| `invoices` | Dues invoices: `invoice_no`, amount, period, status open/paid/waived/void |
+| `payments` | GCash/bank/cash payments with proof; pending → confirmed/rejected by treasurer |
+| `receipts` | One per confirmed payment (`receipt_no`, PDF path) |
+| `announcements` | Messages to member segments (scheduled/sent) |
+| `outbox` | Simulated email queue. **Nothing ever sends real email** |
+| `audit_log` | Append-only actor/action/before/after log |
+| `org_counters` | Per-org sequences for `member_no`, `invoice_no`, `receipt_no` |
+| `user_roles` | Platform admins (unchanged from the init migration) |
+
+View `public_organizations`: the public (anon) fields of organizations.
+
+Member lifecycle (enforced in the DB and in `src/lib/domain/member-status.ts`): `applied → pending_payment | rejected`, `pending_payment → active`, `active → grace | suspended | archived`, `grace → active | lapsed`, `lapsed → active | archived`, `suspended → active | archived`.
+
+Functions (call with `supabase.rpc(...)`):
+
+| Function | Use |
+|---|---|
+| `has_org_role(org, roles[])`, `is_org_member(org)`, `is_my_member(member)`, `is_my_invoice(invoice)` | RLS helpers (SECURITY DEFINER) |
+| `is_admin()` | Platform admin check |
+| `next_number(org, counter)` | Atomic next `member_no` / `invoice_no` / `receipt_no` value (officers only) |
+| `change_member_status(member, new_status, reason)` | Status change with a reason in the history |
+| `create_organization(org_slug, org_name)` | New org owned by the caller |
+| `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
+
+Access (RLS): officers manage their own org (owner: everything; admin: everything except finance writes and owner roles; treasurer: invoices/payments/receipts plus member status/dates). Members read their own member row, invoices, payments, receipts and sent announcements, and may submit pending payments for their own open invoices. Anonymous visitors only read `public_organizations`, active levels and custom field definitions, and insert applications. Platform admins can read everything.
 
 ## How auth works
 

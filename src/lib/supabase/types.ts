@@ -1,14 +1,37 @@
 /**
  * Database types for the `membership` schema.
  *
- * PLACEHOLDER written by hand to match supabase/migrations/*_init_membership_schema.sql.
- * After every migration, regenerate and commit this file:
+ * HAND-WRITTEN to match supabase/migrations/*.sql (init + data foundation). Text columns with a
+ * CHECK (status, role, ...) are typed as string unions here; `supabase gen types` would emit
+ * plain `string` for them. Keep this file in sync with every migration, or regenerate:
  *
  *   npx supabase gen types typescript --project-id <project-ref> --schema membership > src/lib/supabase/types.ts
  *   # or, against a local stack: npx supabase gen types typescript --local --schema membership > src/lib/supabase/types.ts
+ *
+ * If you regenerate, re-add the helper types at the bottom (Tables, TablesInsert, ...).
  */
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type MemberStatus =
+  | "applied"
+  | "pending_payment"
+  | "active"
+  | "grace"
+  | "lapsed"
+  | "suspended"
+  | "rejected"
+  | "archived";
+
+export type OrgRole = "owner" | "admin" | "treasurer";
+
+/** organizations.settings (missing keys are filled with defaults by a DB trigger). */
+export type OrganizationSettings = {
+  membership_year: "calendar" | "anniversary";
+  grace_days: number;
+  directory_enabled: boolean;
+  plan: string;
+};
 
 export type Database = {
   membership: {
@@ -31,14 +54,806 @@ export type Database = {
         };
         Relationships: [];
       };
+      organizations: {
+        Row: {
+          id: string;
+          slug: string;
+          name: string;
+          logo_path: string | null;
+          primary_color: string | null;
+          settings: OrganizationSettings;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          slug: string;
+          name: string;
+          logo_path?: string | null;
+          primary_color?: string | null;
+          settings?: Partial<OrganizationSettings>;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          slug?: string;
+          name?: string;
+          logo_path?: string | null;
+          primary_color?: string | null;
+          settings?: OrganizationSettings;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      profiles: {
+        Row: {
+          id: string;
+          display_name: string | null;
+          email: string | null;
+          phone: string | null;
+          photo_path: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id: string;
+          display_name?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          photo_path?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          display_name?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          photo_path?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      org_roles: {
+        Row: {
+          id: string;
+          org_id: string;
+          profile_id: string;
+          role: OrgRole;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          profile_id: string;
+          role: OrgRole;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          profile_id?: string;
+          role?: OrgRole;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "org_roles_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "org_roles_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      membership_levels: {
+        Row: {
+          id: string;
+          org_id: string;
+          name: string;
+          description: string | null;
+          dues_centavos: number;
+          period: "year" | "month" | "lifetime";
+          approval: "auto" | "review";
+          max_members: number | null;
+          sort_order: number;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          name: string;
+          description?: string | null;
+          dues_centavos?: number;
+          period?: "year" | "month" | "lifetime";
+          approval?: "auto" | "review";
+          max_members?: number | null;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          name?: string;
+          description?: string | null;
+          dues_centavos?: number;
+          period?: "year" | "month" | "lifetime";
+          approval?: "auto" | "review";
+          max_members?: number | null;
+          sort_order?: number;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "membership_levels_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      members: {
+        Row: {
+          id: string;
+          org_id: string;
+          profile_id: string | null;
+          email: string;
+          full_name: string;
+          member_no: string | null;
+          level_id: string;
+          status: MemberStatus;
+          joined_on: string | null;
+          expires_on: string | null;
+          directory_opt_in: boolean;
+          batch: string | null;
+          custom: Json;
+          consent_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          profile_id?: string | null;
+          email: string;
+          full_name: string;
+          member_no?: string | null;
+          level_id: string;
+          status?: MemberStatus;
+          joined_on?: string | null;
+          expires_on?: string | null;
+          directory_opt_in?: boolean;
+          batch?: string | null;
+          custom?: Json;
+          consent_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          profile_id?: string | null;
+          email?: string;
+          full_name?: string;
+          member_no?: string | null;
+          level_id?: string;
+          status?: MemberStatus;
+          joined_on?: string | null;
+          expires_on?: string | null;
+          directory_opt_in?: boolean;
+          batch?: string | null;
+          custom?: Json;
+          consent_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "members_level_fk";
+            columns: ["org_id", "level_id"];
+            isOneToOne: false;
+            referencedRelation: "membership_levels";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "members_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "members_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      member_status_history: {
+        Row: {
+          id: string;
+          org_id: string;
+          member_id: string;
+          from_status: MemberStatus | null;
+          to_status: MemberStatus;
+          reason: string | null;
+          changed_by: string | null;
+          changed_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          member_id: string;
+          from_status?: MemberStatus | null;
+          to_status: MemberStatus;
+          reason?: string | null;
+          changed_by?: string | null;
+          changed_at?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          member_id?: string;
+          from_status?: MemberStatus | null;
+          to_status?: MemberStatus;
+          reason?: string | null;
+          changed_by?: string | null;
+          changed_at?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "member_status_history_changed_by_fkey";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "member_status_history_member_fk";
+            columns: ["org_id", "member_id"];
+            isOneToOne: false;
+            referencedRelation: "members";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "member_status_history_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      applications: {
+        Row: {
+          id: string;
+          org_id: string;
+          applicant_email: string;
+          applicant_name: string;
+          profile_id: string | null;
+          level_id: string;
+          member_id: string | null;
+          answers: Json;
+          documents: Json;
+          status: "submitted" | "approved" | "rejected";
+          reviewer_id: string | null;
+          notes: string | null;
+          decided_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          applicant_email: string;
+          applicant_name: string;
+          profile_id?: string | null;
+          level_id: string;
+          member_id?: string | null;
+          answers?: Json;
+          documents?: Json;
+          status?: "submitted" | "approved" | "rejected";
+          reviewer_id?: string | null;
+          notes?: string | null;
+          decided_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          applicant_email?: string;
+          applicant_name?: string;
+          profile_id?: string | null;
+          level_id?: string;
+          member_id?: string | null;
+          answers?: Json;
+          documents?: Json;
+          status?: "submitted" | "approved" | "rejected";
+          reviewer_id?: string | null;
+          notes?: string | null;
+          decided_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "applications_level_fk";
+            columns: ["org_id", "level_id"];
+            isOneToOne: false;
+            referencedRelation: "membership_levels";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "applications_member_fk";
+            columns: ["org_id", "member_id"];
+            isOneToOne: false;
+            referencedRelation: "members";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "applications_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "applications_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "applications_reviewer_id_fkey";
+            columns: ["reviewer_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      custom_fields: {
+        Row: {
+          id: string;
+          org_id: string;
+          label: string;
+          field_type: "text" | "choice" | "date" | "file";
+          options: Json;
+          required: boolean;
+          show_in_directory: boolean;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          label: string;
+          field_type: "text" | "choice" | "date" | "file";
+          options?: Json;
+          required?: boolean;
+          show_in_directory?: boolean;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          label?: string;
+          field_type?: "text" | "choice" | "date" | "file";
+          options?: Json;
+          required?: boolean;
+          show_in_directory?: boolean;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "custom_fields_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      invoices: {
+        Row: {
+          id: string;
+          org_id: string;
+          member_id: string;
+          invoice_no: string;
+          amount_centavos: number;
+          due_on: string;
+          period_start: string | null;
+          period_end: string | null;
+          status: "open" | "paid" | "waived" | "void";
+          waived_reason: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          member_id: string;
+          invoice_no: string;
+          amount_centavos: number;
+          due_on: string;
+          period_start?: string | null;
+          period_end?: string | null;
+          status?: "open" | "paid" | "waived" | "void";
+          waived_reason?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          member_id?: string;
+          invoice_no?: string;
+          amount_centavos?: number;
+          due_on?: string;
+          period_start?: string | null;
+          period_end?: string | null;
+          status?: "open" | "paid" | "waived" | "void";
+          waived_reason?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoices_member_fk";
+            columns: ["org_id", "member_id"];
+            isOneToOne: false;
+            referencedRelation: "members";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "invoices_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      payments: {
+        Row: {
+          id: string;
+          org_id: string;
+          invoice_id: string;
+          amount_centavos: number;
+          method: "gcash" | "bank" | "cash";
+          reference_no: string | null;
+          proof_path: string | null;
+          status: "pending" | "confirmed" | "rejected";
+          confirmed_by: string | null;
+          confirmed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          invoice_id: string;
+          amount_centavos: number;
+          method: "gcash" | "bank" | "cash";
+          reference_no?: string | null;
+          proof_path?: string | null;
+          status?: "pending" | "confirmed" | "rejected";
+          confirmed_by?: string | null;
+          confirmed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          invoice_id?: string;
+          amount_centavos?: number;
+          method?: "gcash" | "bank" | "cash";
+          reference_no?: string | null;
+          proof_path?: string | null;
+          status?: "pending" | "confirmed" | "rejected";
+          confirmed_by?: string | null;
+          confirmed_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "payments_confirmed_by_fkey";
+            columns: ["confirmed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "payments_invoice_fk";
+            columns: ["org_id", "invoice_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "payments_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      receipts: {
+        Row: {
+          id: string;
+          org_id: string;
+          payment_id: string;
+          receipt_no: string;
+          pdf_path: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          payment_id: string;
+          receipt_no: string;
+          pdf_path?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          payment_id?: string;
+          receipt_no?: string;
+          pdf_path?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "receipts_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "receipts_payment_fk";
+            columns: ["org_id", "payment_id"];
+            isOneToOne: false;
+            referencedRelation: "payments";
+            referencedColumns: ["org_id", "id"];
+          },
+        ];
+      };
+      announcements: {
+        Row: {
+          id: string;
+          org_id: string;
+          subject: string;
+          body: string;
+          segment: Json;
+          scheduled_for: string | null;
+          sent_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          subject: string;
+          body: string;
+          segment?: Json;
+          scheduled_for?: string | null;
+          sent_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          subject?: string;
+          body?: string;
+          segment?: Json;
+          scheduled_for?: string | null;
+          sent_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "announcements_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "announcements_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      outbox: {
+        Row: {
+          id: string;
+          org_id: string;
+          to_email: string;
+          template: string;
+          payload: Json;
+          status: "queued" | "sent" | "failed";
+          sent_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          to_email: string;
+          template: string;
+          payload?: Json;
+          status?: "queued" | "sent" | "failed";
+          sent_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          to_email?: string;
+          template?: string;
+          payload?: Json;
+          status?: "queued" | "sent" | "failed";
+          sent_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "outbox_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      audit_log: {
+        Row: {
+          id: string;
+          org_id: string;
+          actor_id: string | null;
+          action: string;
+          target_table: string | null;
+          target_id: string | null;
+          before: Json | null;
+          after: Json | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          actor_id?: string | null;
+          action: string;
+          target_table?: string | null;
+          target_id?: string | null;
+          before?: Json | null;
+          after?: Json | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          actor_id?: string | null;
+          action?: string;
+          target_table?: string | null;
+          target_id?: string | null;
+          before?: Json | null;
+          after?: Json | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "audit_log_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "audit_log_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      org_counters: {
+        Row: {
+          org_id: string;
+          name: "member_no" | "invoice_no" | "receipt_no";
+          value: number;
+          created_at: string;
+        };
+        Insert: {
+          org_id: string;
+          name: "member_no" | "invoice_no" | "receipt_no";
+          value?: number;
+          created_at?: string;
+        };
+        Update: {
+          org_id?: string;
+          name?: "member_no" | "invoice_no" | "receipt_no";
+          value?: number;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "org_counters_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
-      [_ in never]: never;
+      public_organizations: {
+        Row: {
+          id: string;
+          slug: string;
+          name: string;
+          logo_path: string | null;
+          primary_color: string | null;
+          directory_enabled: boolean;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      has_org_role: {
+        Args: { org: string; roles: OrgRole[] };
+        Returns: boolean;
+      };
+      is_org_member: {
+        Args: { org: string };
+        Returns: boolean;
+      };
+      is_my_member: {
+        Args: { member: string };
+        Returns: boolean;
+      };
+      is_my_invoice: {
+        Args: { invoice: string };
+        Returns: boolean;
+      };
+      is_valid_status_transition: {
+        Args: { from_status: string; to_status: string };
+        Returns: boolean;
+      };
+      next_number: {
+        Args: { org: string; counter: "member_no" | "invoice_no" | "receipt_no" };
+        Returns: number;
+      };
+      create_organization: {
+        Args: { org_slug: string; org_name: string };
+        Returns: string;
+      };
+      change_member_status: {
+        Args: { member: string; new_status: MemberStatus; reason?: string | null };
+        Returns: undefined;
+      };
+      claim_my_memberships: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
       };
     };
     Enums: {
@@ -55,3 +870,6 @@ type Schema = Database["membership"];
 export type Tables<T extends keyof Schema["Tables"]> = Schema["Tables"][T]["Row"];
 export type TablesInsert<T extends keyof Schema["Tables"]> = Schema["Tables"][T]["Insert"];
 export type TablesUpdate<T extends keyof Schema["Tables"]> = Schema["Tables"][T]["Update"];
+export type Views<T extends keyof Schema["Views"]> = Schema["Views"][T]["Row"];
+export type FunctionArgs<T extends keyof Schema["Functions"]> = Schema["Functions"][T]["Args"];
+export type FunctionReturns<T extends keyof Schema["Functions"]> = Schema["Functions"][T]["Returns"];

@@ -33,24 +33,34 @@ src/
     auth/             session.ts (getCurrentUser/requireUser/requireRole), roles.ts, email-domain.ts
     env.ts            typed env access
     routes.ts         public/admin route lists used by the proxy
+    domain/           pure business rules + tests: member-status.ts (lifecycle), money.ts (centavos <-> ₱)
   proxy.ts            Next 16 name for middleware.ts: session refresh + route protection
 supabase/migrations/  SQL migrations (timestamped, never edit a merged one; add a new file)
+supabase/seed.sql     fake demo data for `supabase db reset` (local only)
 ```
 
 ## Supabase
 - Import clients only from `@/lib/supabase/{client,server}`. Never call `createClient` from `@supabase/supabase-js` directly in app code.
 - All tables live in schema `membership`; the clients default to it, so `supabase.from("members")` targets `membership.members`.
-- Every new table: `alter table ... enable row level security;` plus explicit policies. Use `membership.is_admin()` in policies for admin access.
-- After changing SQL, regenerate `src/lib/supabase/types.ts`:
-  `npx supabase gen types typescript --project-id <ref> --schema membership > src/lib/supabase/types.ts`
+- **Multi-tenant.** Every org-scoped table has `org_id uuid not null references membership.organizations (id) on delete cascade`, an index starting with `org_id`, `alter table ... enable row level security;` and explicit policies. No exceptions.
+- Write policies with the helpers, never ad-hoc joins on `org_roles`: `membership.has_org_role(org_id, array['owner','admin'])` (managers), `array['owner','treasurer']` (finance), `array['owner','admin','treasurer']` (all officers), `membership.is_org_member(org_id)`, `membership.is_my_member(member_id)`, `membership.is_my_invoice(invoice_id)`. Add `or (select membership.is_admin())` to SELECT policies (platform admin is read-only).
+- References to another org-scoped row use a composite FK `(org_id, x_id) references t (org_id, id)` so rows can never point at another org.
+- New SECURITY DEFINER functions: `set search_path = ''`, schema-qualify every name, revoke from `public`/`anon` unless anon truly needs it.
+- Never grant `anon` access to member, finance or log tables. Public pages read through a narrow view or function (see `public_organizations`).
+- After changing SQL, update `src/lib/supabase/types.ts` in the same PR (currently hand-written with string unions for CHECK columns; if you regenerate with
+  `npx supabase gen types typescript --project-id <ref> --schema membership > src/lib/supabase/types.ts`, re-add the exported helper types at the bottom and `MemberStatus`/`OrgRole`/`OrganizationSettings`).
 - Server code must check access with `requireUser()` / `requireRole("admin")` from `@/lib/auth/session`; the proxy check is only optimistic.
-- Users without a `user_roles` row are `member`. Roles: `admin`, `member`.
+- Two kinds of roles: `user_roles` / `is_admin()` = **platform** admin (SaaS operators, read-only across orgs). `org_roles` = **org officers** (`owner`, `admin`, `treasurer`) per organization. Users without a `user_roles` row are `member` at platform level.
+- Data model, functions and access rules: see "Data model" in `README.md`. Helpers for status rules and money: `src/lib/domain/`.
 - New public routes must be added to `PUBLIC_ROUTES` in `src/lib/routes.ts` (and must never expose private data).
 
 ## Rules
 - **Fake data only.** Seeds, tests, screenshots and fixtures use invented names/emails (`@example.com`). No real member, client or employee data (RA 10173).
 - **No secrets in code.** Read config from env via `src/lib/env.ts`; add every new variable to `.env.example` with a placeholder.
-- **Emails are never sent.** Write them to the `outbox` table (created in MEM-05, viewer in MEM-10).
+- **Emails are never sent.** Write them to the `outbox` table (status `queued`); a viewer page shows them.
+- **Money is integer centavos** (`*_centavos` columns, `number` in TS). Never store pesos or floats. Display with `formatPhp()` and parse input with `parsePhp()` from `@/lib/domain/money`.
+- **Sequential numbers** (`member_no`, `invoice_no`, `receipt_no`) come only from `membership.next_number(org, counter)` (atomic, per org). Never use `max()+1` or `count()`.
+- **Member status** changes must follow the lifecycle (`canTransition()` in `@/lib/domain/member-status`, enforced by a DB trigger). Use `rpc("change_member_status", ...)` to record a reason.
 - **Dependencies: MIT / Apache-2.0 / BSD / ISC only.** No GPL/AGPL (CI license check fails the PR). Prefer what is already installed.
 - Money is PHP (₱); dates/times use Asia/Manila.
 - Stay inside your task's scope. When you build a page, replace its `<PlaceholderPage />` and keep the nav entry in `src/config/navigation.ts`.

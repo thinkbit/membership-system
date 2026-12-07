@@ -36,7 +36,8 @@ Website builder, accounting/GL, live payments, real email sending (all emails go
 ## Tech
 - Next.js (App Router) + TypeScript + Tailwind + shadcn/ui, deployed on Vercel
 - Supabase: schema `membership`, Auth (Google), Storage bucket `membership-system-docs`, RLS on every table
-- Tables: `grades`, `members`, `applications`, `invoices`, `payments`, `cpd_entries`, `outbox`, `user_roles`
+- Multi-tenant: every organization's data is isolated by `org_id` + RLS; officers per org (`owner`, `admin`, `treasurer`), platform admins via `user_roles`
+- Tables: `organizations`, `profiles`, `org_roles`, `membership_levels`, `members`, `member_status_history`, `applications`, `custom_fields`, `invoices`, `payments`, `receipts`, `announcements`, `outbox`, `audit_log`, `org_counters`, `user_roles` (see README "Data model")
 - **Fake seed data only. No real member/personal data (RA 10173).**
 
 ## Friday demo script
