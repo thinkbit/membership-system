@@ -1,44 +1,45 @@
 # Membership System — SCOPE
 
-**One-liner:** Membership management for professional bodies and associations — applications, grades, dues, renewals, CPD tracking and a public member register.
+**One-liner:** A multi-tenant membership platform for Philippine clubs and alumni groups: each organization runs its own members, dues, renewals, directory and announcements.
 
-**Reference products (benchmarks only — do not copy branding, text or UI):**
-- RICS — professional body model: membership grades, CPD obligations, public "find a member / verify" register.
-- Wild Apricot — membership SaaS model: member database, dues and renewals, payments, member directory, communications.
+**Full product definition:** see the PRD, "Membership Platform — PRD" (ask the organizer for the link).
 
-**Market angle (PH):** Professional associations, chambers, alumni groups and clubs. Many professions must log CPD units (RA 10912, CPD Act of 2016) — CPD tracking is a differentiator. *Verify regulatory specifics with a professional before marketing claims.*
+**Benchmark (do not copy branding, text or UI):** Wild Apricot for scope. RICS only as a reference for the public member verify page.
 
 ## Users
 | Role | Needs |
 |---|---|
-| Applicant | Apply online, pick a grade, upload documents |
-| Member | See status, renew, pay dues, log CPD, download membership card |
-| Admin | Review applications, manage grades, track dues, verify CPD, export data |
-| Public | Search the member directory, verify a member's status |
+| Org owner / admin | Set up the club, levels, review applications, manage members, send announcements, and handle invoices and payments |
+| Treasurer | Finance only: issue invoices, confirm GCash or bank-transfer payments, issue receipts, waive dues |
+| Member | Join, pay and renew from a phone, download a membership card, appear in the directory if they opt in |
+| Public | Join page, verify a member's status, public directory (if the club turns it on) |
+| Platform admin (ThinkBIT) | Support across orgs; read-only |
 
-## MVP (must ship by Dec 11)
-1. Grades / tiers with dues amount, billing period and required CPD hours
-2. Application form → admin review → approve/reject → auto member number
-3. Member portal: dashboard, profile, digital membership card with QR
-4. Public verify page and opt-in member directory
-5. Dues: renewal invoices, bank-transfer proof upload, admin "mark paid"
-6. Renewal reminders (daily job → outbox) and auto-lapse after grace period
-7. CPD log, admin verification, yearly summary per member
-8. Admin dashboard KPIs, members table, CSV import/export
+## Modules this week (each has 6 stages: Core, Complete, Test, Harden, Extend, Polish)
+| Key | Module |
+|---|---|
+| MEM-01 | Organizations & onboarding |
+| MEM-02 | Sign-in & roles (email code + Google, officer 2FA, audit log) |
+| MEM-03 | Membership levels |
+| MEM-04 | Join & applications |
+| MEM-05 | Member records (table, import/export, history) |
+| MEM-06 | Dues & payments (invoices, proof upload, receipts) |
+| MEM-07 | Renewals & reminders (grace period, auto-lapse) |
+| MEM-08 | Member portal & card (dashboard, QR card, verify page, directory) |
+| MEM-09 | Communications (templates, outbox, announcements) |
+| MEM-10 | Reports & dashboard |
 
-## Stretch
-- PayMongo **test-mode** checkout (sandbox keys only, set by admin as env vars)
-- Announcements to segments (by grade/status)
+The stage-by-stage goals are in each GitHub issue (`[MEM-03-2]` = module MEM-03, stage 2).
 
 ## Out of scope this week
-Website builder, accounting/GL, live payments, real email sending (all emails go to an `outbox` table with a viewer page), mobile app.
+Website builder, accounting/GL, live online payments, real email sending (all email goes to the `outbox` table), native mobile app, CPD tracking.
 
 ## Tech
 - Next.js (App Router) + TypeScript + Tailwind + shadcn/ui, deployed on Vercel
-- Supabase: schema `membership`, Auth (Google), Storage bucket `membership-system-docs`, RLS on every table
-- Multi-tenant: every organization's data is isolated by `org_id` + RLS; officers per org (`owner`, `admin`, `treasurer`), platform admins via `user_roles`
-- Tables: `organizations`, `profiles`, `org_roles`, `membership_levels`, `members`, `member_status_history`, `applications`, `custom_fields`, `invoices`, `payments`, `receipts`, `announcements`, `outbox`, `audit_log`, `org_counters`, `user_roles` (see README "Data model")
-- **Fake seed data only. No real member/personal data (RA 10173).**
+- Supabase: schema `membership`, Auth, Storage, RLS on every table
+- Multi-tenant: every org's rows carry `org_id`; RLS + helper functions (`has_org_role`, `is_org_member`) keep orgs apart. Officers per org: `owner`, `admin`, `treasurer`. Platform admins via `user_roles`.
+- The data foundation is pre-built: `organizations`, `profiles`, `org_roles`, `membership_levels`, `members`, `member_status_history`, `applications`, `custom_fields`, `invoices`, `payments`, `receipts`, `announcements`, `outbox`, `audit_log`, `org_counters` (see README "Data model"). Use `next_number()` for member, invoice and receipt numbers. Money is integer centavos.
+- **Fake seed data only. No real member or personal data (RA 10173).**
 
 ## Friday demo script
-Apply as a new member → admin approves → invoice issued → upload payment proof → admin marks paid → member downloads card → public verify page shows "Active" → member logs CPD → admin verifies → dashboard updates.
+Create a club → add levels → a member joins from a phone → admin approves → first invoice issued → member uploads a GCash proof → treasurer confirms → receipt PDF → member downloads the QR card → public verify page shows "Active" → dashboard updates.
