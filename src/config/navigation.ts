@@ -1,8 +1,6 @@
 import {
-  BadgeCheck,
   FileCheck,
   FileUp,
-  GraduationCap,
   IdCard,
   LayoutDashboard,
   Layers,
@@ -25,49 +23,58 @@ export type NavItem = {
   title: string;
   href: string;
   icon: LucideIcon;
-  taskKey: string;
+  taskKey: ModuleKey;
   description: string;
-  related?: string[];
+  related?: ModuleKey[];
 };
 
 export type NavSection = { title: string; items: NavItem[] };
+
+/** Real backlog modules (see SCOPE.md). Every nav entry maps to one of these keys. */
+export const MODULE_KEYS = [
+  "MEM-01",
+  "MEM-02",
+  "MEM-03",
+  "MEM-04",
+  "MEM-05",
+  "MEM-06",
+  "MEM-07",
+  "MEM-08",
+  "MEM-09",
+  "MEM-10",
+] as const;
+
+export type ModuleKey = (typeof MODULE_KEYS)[number];
 
 export const MEMBER_NAV: NavItem[] = [
   {
     title: "Dashboard",
     href: "/",
     icon: LayoutDashboard,
-    taskKey: "MEM-11",
-    description: "Status, grade, renewal date, dues balance and CPD progress.",
+    taskKey: "MEM-08",
+    description: "Your status, level, expiry date, open dues and quick actions.",
   },
   {
     title: "Profile",
     href: "/profile",
     icon: UserRound,
-    taskKey: "MEM-12",
+    taskKey: "MEM-08",
     description: "Edit your profile, photo and directory opt-in.",
   },
   {
     title: "Membership card",
     href: "/card",
     icon: IdCard,
-    taskKey: "MEM-13",
+    taskKey: "MEM-08",
     description: "Digital membership card with a QR code to your verify page.",
   },
   {
     title: "Dues & invoices",
     href: "/invoices",
     icon: Receipt,
-    taskKey: "MEM-21",
-    description: "Renewal invoices and bank-transfer proof upload.",
-    related: ["MEM-20"],
-  },
-  {
-    title: "CPD",
-    href: "/cpd",
-    icon: GraduationCap,
-    taskKey: "MEM-23",
-    description: "Log CPD activities and track yearly totals.",
+    taskKey: "MEM-06",
+    description: "Open invoices and GCash or bank-transfer proof upload.",
+    related: ["MEM-07"],
   },
 ];
 
@@ -76,59 +83,50 @@ export const ADMIN_NAV: NavItem[] = [
     title: "Dashboard",
     href: "/admin",
     icon: LayoutDashboard,
-    taskKey: "MEM-25",
+    taskKey: "MEM-10",
     description: "KPIs: members by status, renewals due, dues collected.",
   },
   {
     title: "Members",
     href: "/admin/members",
     icon: Users,
-    taskKey: "MEM-16",
+    taskKey: "MEM-05",
     description: "Search, filter, sort and page through members.",
-    related: ["MEM-17", "MEM-19"],
   },
   {
     title: "Applications",
     href: "/admin/applications",
     icon: FileCheck,
-    taskKey: "MEM-09",
+    taskKey: "MEM-04",
     description: "Review, approve or reject membership applications.",
   },
   {
-    title: "Grades",
-    href: "/admin/grades",
+    title: "Membership levels",
+    href: "/admin/levels",
     icon: Layers,
-    taskKey: "MEM-07",
-    description: "Membership grades: dues (PHP), billing period, required CPD hours.",
+    taskKey: "MEM-03",
+    description: "Levels with dues (PHP), billing period and approval rules.",
   },
   {
     title: "Dues & payments",
     href: "/admin/payments",
     icon: Wallet,
-    taskKey: "MEM-21",
-    description: "Review payment proofs and mark invoices as paid.",
-    related: ["MEM-20", "MEM-22"],
-  },
-  {
-    title: "CPD verification",
-    href: "/admin/cpd",
-    icon: BadgeCheck,
-    taskKey: "MEM-24",
-    description: "Verify CPD entries and see yearly summaries per member.",
+    taskKey: "MEM-06",
+    description: "Confirm or reject payment proofs, issue receipts and waivers.",
+    related: ["MEM-07"],
   },
   {
     title: "Import / export",
     href: "/admin/import",
     icon: FileUp,
-    taskKey: "MEM-18",
+    taskKey: "MEM-05",
     description: "CSV import of members with a validation report, and CSV export.",
-    related: ["MEM-19"],
   },
   {
     title: "Outbox",
     href: "/admin/outbox",
     icon: Mail,
-    taskKey: "MEM-10",
+    taskKey: "MEM-09",
     description: "Every email the app would send, stored in the outbox table.",
   },
 ];
@@ -137,17 +135,17 @@ export const ADMIN_NAV: NavItem[] = [
 export const PUBLIC_PAGES: Record<string, Omit<NavItem, "icon" | "href">> = {
   "/apply": {
     title: "Apply for membership",
-    taskKey: "MEM-08",
-    description: "Multi-step application form with grade selection and document upload.",
+    taskKey: "MEM-04",
+    description: "Join page: pick a level, fill in the required fields and accept the privacy notice.",
   },
   "/verify": {
     title: "Verify a member",
-    taskKey: "MEM-14",
-    description: "Public verification of a member's name, grade and status.",
+    taskKey: "MEM-08",
+    description: "Public verification of a member's name, level and Active or Lapsed status.",
   },
   "/directory": {
     title: "Member directory",
-    taskKey: "MEM-15",
+    taskKey: "MEM-08",
     description: "Opt-in directory of active members with search and filters.",
   },
 };

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 
 import { PlaceholderPage } from "@/components/placeholder-page";
 
-export const metadata: Metadata = { title: "CPD verification" };
+export const metadata: Metadata = { title: "Membership levels" };
 
 export default function Page() {
-  return <PlaceholderPage path="/admin/cpd" />;
+  return <PlaceholderPage path="/admin/levels" />;
 }

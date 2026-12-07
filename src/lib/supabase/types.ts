@@ -1,7 +1,7 @@
 /**
  * Database types for the `membership` schema.
  *
- * HAND-WRITTEN to match supabase/migrations/*.sql (init + data foundation). Text columns with a
+ * HAND-WRITTEN to match supabase/migrations/*.sql (init + data foundation + foundation fixes). Text columns with a
  * CHECK (status, role, ...) are typed as string unions here; `supabase gen types` would emit
  * plain `string` for them. Keep this file in sync with every migration, or regenerate:
  *
@@ -720,6 +720,7 @@ export type Database = {
           },
         ];
       };
+      // Append-only. Clients cannot insert/update/delete: write with rpc("log_audit", ...).
       audit_log: {
         Row: {
           id: string;
@@ -854,6 +855,25 @@ export type Database = {
       claim_my_memberships: {
         Args: Record<PropertyKey, never>;
         Returns: number;
+      };
+      log_audit: {
+        Args: {
+          org_id: string;
+          action: string;
+          target_table?: string | null;
+          target_id?: string | null;
+          before?: Json | null;
+          after?: Json | null;
+        };
+        Returns: string;
+      };
+      is_my_member_in_org: {
+        Args: { org: string; member: string };
+        Returns: boolean;
+      };
+      try_uuid: {
+        Args: { value: string };
+        Returns: string | null;
       };
     };
     Enums: {

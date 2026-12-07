@@ -74,7 +74,7 @@ Copy the Client ID and Secret into the Supabase Google provider settings, not in
 
 ## Data model
 
-Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`) and `20261207010000_data_foundation.sql` (everything below). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) and `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
 
 | Table | Purpose |
 |---|---|
@@ -86,12 +86,12 @@ Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in 
 | `member_status_history` | Every status change (written by trigger; read-only) |
 | `applications` | Public apply form submissions (anon may insert), review status/notes |
 | `custom_fields` | Per-org extra fields (text/choice/date/file); values in `members.custom` keyed by field id |
-| `invoices` | Dues invoices: `invoice_no`, amount, period, status open/paid/waived/void |
-| `payments` | GCash/bank/cash payments with proof; pending → confirmed/rejected by treasurer or admin |
+| `invoices` | Dues invoices: `invoice_no`, amount, period, status open/paid/waived/void. At most one live (`open`/`paid`) invoice per member per `period_start` (unique partial index `invoices_one_live_per_member_period`); void or waive the old one before re-issuing |
+| `payments` | GCash/bank/cash payments with proof (`proof_path` = object path in bucket `payment-proofs`); pending → confirmed/rejected by treasurer or admin |
 | `receipts` | One per confirmed payment (`receipt_no`, PDF path) |
 | `announcements` | Messages to member segments (scheduled/sent) |
-| `outbox` | Simulated email queue. **Nothing ever sends real email** |
-| `audit_log` | Append-only actor/action/before/after log |
+| `outbox` | Simulated email queue. **Nothing ever sends real email.** Only org officers (owner/admin/treasurer) insert directly (status `queued`). Emails triggered by a member (application received, proof submitted, ...) are written by server code or a SECURITY DEFINER function that takes the recipient from the database, never from user input |
+| `audit_log` | Append-only actor/action/before/after log. No client insert/update/delete: write only with `log_audit()`, which sets `actor_id` from `auth.uid()` |
 | `org_counters` | Per-org sequences for `member_no`, `invoice_no`, `receipt_no` |
 | `user_roles` | Platform admins (unchanged from the init migration) |
 
@@ -109,8 +109,37 @@ Functions (call with `supabase.rpc(...)`):
 | `change_member_status(member, new_status, reason)` | Status change with a reason in the history |
 | `create_organization(org_slug, org_name)` | New org owned by the caller |
 | `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
+| `log_audit(org_id, action, target_table, target_id, before, after)` | The only way to write `audit_log`; returns the row id. Officers may log anything in their org; members only actions on their own member row (`target_table = 'members'`) or own payments (`'payments'`). Called without a user (service role) it logs a system action with `actor_id` null |
+| `is_my_member_in_org(org, member)`, `try_uuid(text)` | Storage policy helpers (member row belongs to the caller **and** to that org; safe text→uuid cast) |
 
-Access (RLS): officers manage their own org (owner: everything; admin: everything except owner roles, finance included; treasurer: invoices/payments/receipts plus member status/dates). Members read their own member row, invoices, payments, receipts and sent announcements, and may submit pending payments for their own open invoices. Anonymous visitors only read `public_organizations`, active levels and custom field definitions, and insert applications. Platform admins can read everything.
+Access (RLS): officers manage their own org (owner: everything; admin: everything except owner roles, finance included; treasurer: invoices/payments/receipts plus member status/dates). Members read their own member row, invoices, payments, receipts and sent announcements, and may submit pending payments for their own open invoices. Only officers queue outbox rows directly; nobody writes `audit_log` except through `log_audit()`. Anonymous visitors only read `public_organizations`, active levels and custom field definitions, and insert applications. Platform admins can read everything.
+
+### Storage buckets
+
+Created by `20261207020000_foundation_fixes.sql`. Paths always start with the org id; policies on `storage.objects` check them with `storage.foldername(name)`, so a wrong or malformed path is simply denied. Store the object path (without the bucket name) in the matching column.
+
+| Bucket | Public | Limit / types | Path | Read | Write |
+|---|---|---|---|---|---|
+| `org-logos` | yes | 2 MB, jpg/png/webp | `<org_id>/<file>` | anyone | org owner/admin (insert, update, delete) |
+| `member-photos` | no | 2 MB, jpg/png/webp | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert, update, delete) |
+| `payment-proofs` | no | 5 MB, jpg/png/webp/pdf | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert only; no overwrite/delete, upload a new file) |
+| `custom-field-files` | no | 5 MB, jpg/png/webp/pdf | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert only) |
+
+"The member" means the caller's claimed member row (`members.profile_id = auth.uid()`) **in that org** (`is_my_member_in_org`). Officers are owner/admin/treasurer; platform admins can read private buckets but never write. Use unique file names (e.g. a uuid) so uploads never need to overwrite. Files from the public apply form (no member row yet) are uploaded by server code with the service role. `organizations.logo_path`, `profiles.photo_path` and `payments.proof_path` hold these object paths.
+
+### SQL tests (local Postgres only)
+
+`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+
+```bash
+psql -v ON_ERROR_STOP=1 -d <scratch-db> \
+  -f supabase/tests/00_local_supabase_stub.sql \
+  -f supabase/migrations/20261207000000_init_membership_schema.sql \
+  -f supabase/migrations/20261207010000_data_foundation.sql \
+  -f supabase/migrations/20261207020000_foundation_fixes.sql \
+  -f supabase/seed.sql \
+  -f supabase/tests/foundation_fixes.test.sql   # prints PASS lines, rolls back
+```
 
 ## How auth works
 

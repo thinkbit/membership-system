@@ -315,7 +315,7 @@ select
   case when n.seq % 3 = 2 then null
        else 'SAMPLE-' || upper(substr(md5(n.id::text), 1, 10)) end,
   case when n.seq % 3 = 2 then null
-       else 'payments/' || n.org_id || '/' || n.id || '/proof.jpg' end,
+       else n.org_id || '/' || n.member_id || '/' || n.id || '.jpg' end,  -- bucket payment-proofs
   case when n.status = 'paid' then 'confirmed' when n.seq % 4 = 1 then 'rejected' else 'pending' end,
   case when n.status = 'paid' or n.seq % 4 = 1 then n.reviewer end,
   case when n.status = 'paid' or n.seq % 4 = 1 then now() - make_interval(days => (n.seq % 20)::int) end,

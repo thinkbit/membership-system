@@ -37,6 +37,7 @@ src/
   proxy.ts            Next 16 name for middleware.ts: session refresh + route protection
 supabase/migrations/  SQL migrations (timestamped, never edit a merged one; add a new file)
 supabase/seed.sql     fake demo data for `supabase db reset` (local only)
+supabase/tests/       SQL RLS checks for a local throwaway Postgres (see README "SQL tests")
 ```
 
 ## Supabase
@@ -47,7 +48,7 @@ supabase/seed.sql     fake demo data for `supabase db reset` (local only)
 - References to another org-scoped row use a composite FK `(org_id, x_id) references t (org_id, id)` so rows can never point at another org.
 - New SECURITY DEFINER functions: `set search_path = ''`, schema-qualify every name, revoke from `public`/`anon` unless anon truly needs it.
 - Never grant `anon` access to member, finance or log tables. Public pages read through a narrow view or function (see `public_organizations`).
-- After changing SQL, update `src/lib/supabase/types.ts` in the same PR (currently hand-written with string unions for CHECK columns; if you regenerate with
+- After changing SQL, add or update checks in `supabase/tests/` and run them on a local Postgres (README "SQL tests"), and update `src/lib/supabase/types.ts` in the same PR (currently hand-written with string unions for CHECK columns; if you regenerate with
   `npx supabase gen types typescript --project-id <ref> --schema membership > src/lib/supabase/types.ts`, re-add the exported helper types at the bottom and `MemberStatus`/`OrgRole`/`OrganizationSettings`).
 - Server code must check access with `requireUser()` / `requireRole("admin")` from `@/lib/auth/session`; the proxy check is only optimistic.
 - Two kinds of roles: `user_roles` / `is_admin()` = **platform** admin (SaaS operators, read-only across orgs). `org_roles` = **org officers** (`owner`, `admin`, `treasurer`) per organization. Users without a `user_roles` row are `member` at platform level.
@@ -57,7 +58,10 @@ supabase/seed.sql     fake demo data for `supabase db reset` (local only)
 ## Rules
 - **Fake data only.** Seeds, tests, screenshots and fixtures use invented names/emails (`@example.com`). No real member, client or employee data (RA 10173).
 - **No secrets in code.** Read config from env via `src/lib/env.ts`; add every new variable to `.env.example` with a placeholder.
-- **Emails are never sent.** Write them to the `outbox` table (status `queued`); a viewer page shows them.
+- **Emails are never sent.** Write them to the `outbox` table (status `queued`); a viewer page shows them. Only org officers may insert outbox rows from the client. Member-triggered emails (application received, proof submitted, ...) are written by server code (after its own checks) or a SECURITY DEFINER function that reads the recipient from the database; never let a member choose `to_email`.
+- **Audit log is append-only.** Write it only with `supabase.rpc("log_audit", { org_id, action, target_table, target_id, before, after })`; the function sets `actor_id = auth.uid()`. Direct inserts, updates and deletes are denied.
+- **Invoices:** one live (`open`/`paid`) invoice per member per `period_start` (unique index). Void or waive the old invoice before issuing a replacement; handle the unique-violation error (23505) in renewal jobs.
+- **Files go to Storage buckets** `org-logos` (public, `<org_id>/<file>`), `member-photos`, `payment-proofs`, `custom-field-files` (private, `<org_id>/<member_id>/<file>`). The first folder must be the org id and the second the member id, or RLS denies the upload. Limits: logos/photos 2 MB jpg/png/webp; proofs/custom-field files 5 MB jpg/png/webp/pdf. Details: README "Storage buckets".
 - **Money is integer centavos** (`*_centavos` columns, `number` in TS). Never store pesos or floats. Display with `formatPhp()` and parse input with `parsePhp()` from `@/lib/domain/money`.
 - **Sequential numbers** (`member_no`, `invoice_no`, `receipt_no`) come only from `membership.next_number(org, counter)` (atomic, per org). Never use `max()+1` or `count()`.
 - **Member status** changes must follow the lifecycle (`canTransition()` in `@/lib/domain/member-status`, enforced by a DB trigger). Use `rpc("change_member_status", ...)` to record a reason.
@@ -74,5 +78,5 @@ All must pass (CI runs the same plus a license check). Build must work with plac
 
 ## Git
 - Branch: `feat/mem-XX-short-name` (or `fix/...`). Never push to `main`.
-- Conventional Commits: `feat: add grades CRUD (MEM-07)`, `fix: ...`, `chore: ...`, `test: ...`, `docs: ...`.
+- Conventional Commits: `feat: add membership levels CRUD (MEM-03)`, `fix: ...`, `chore: ...`, `test: ...`, `docs: ...`.
 - PR title `[MEM-XX] <issue title>`, body includes `Closes #<n>`.
