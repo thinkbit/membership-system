@@ -1,6 +1,6 @@
 /**
  * Typed access to environment variables. Never hardcode secrets: set them in
- * .env.local (local) or in Vercel project settings (deployed).
+ * .env.local (local) or in Netlify environment variables (deployed).
  *
  * NEXT_PUBLIC_* values must be referenced literally (process.env.NEXT_PUBLIC_X)
  * so Next.js can inline them into the browser bundle.

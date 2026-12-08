@@ -2,7 +2,7 @@
 
 Multi-tenant membership platform for Philippine clubs and alumni groups: applications, membership levels, dues, renewals, payments and a member directory. Every organization's data is isolated by `org_id` + RLS. See [SCOPE.md](SCOPE.md) for the product scope and [CLAUDE.md](CLAUDE.md) for code conventions.
 
-Stack: Next.js 16 (App Router) · TypeScript · Tailwind v4 · shadcn/ui · Supabase (schema `membership`) · Vitest · Vercel.
+Stack: Next.js 16 (App Router) · TypeScript · Tailwind v4 · shadcn/ui · Supabase (schema `membership`) · Vitest · Netlify.
 
 ## Local setup (about 15 minutes, no cloud account needed)
 
@@ -61,8 +61,8 @@ The team shares one Supabase project; this app uses the `membership` schema.
 2. **Expose the schema** (required, otherwise every query fails with "Invalid schema"): Project Settings → API (Data API) → **Exposed schemas** → add `membership` → Save.
 3. **Google provider:** Authentication → Sign In / Providers → Google → enable, paste the Google OAuth Client ID and Secret (see below).
 4. **Redirect URLs:** Authentication → URL Configuration:
-   - Site URL: the production URL (e.g. `https://membership-system.vercel.app`)
-   - Additional Redirect URLs: `http://localhost:3000/auth/callback`, `https://<prod-domain>/auth/callback`, and for Vercel previews `https://*-<vercel-team>.vercel.app/**`
+   - Site URL: `https://thinkbit-membership.netlify.app` (one shared Supabase project; set once)
+   - Redirect URLs: `https://thinkbit-membership.netlify.app/**`, `https://thinkbit-networking.netlify.app/**`, `https://deploy-preview-*--thinkbit-membership.netlify.app/**`, `https://deploy-preview-*--thinkbit-networking.netlify.app/**`, `http://localhost:3000/**`, `http://localhost:3001/**`
 5. **First admin:** sign in once with Google, then run in the SQL Editor:
    ```sql
    insert into membership.user_roles (user_id, role)
@@ -167,6 +167,6 @@ psql -v ON_ERROR_STOP=1 -d <scratch-db> \
 
 Note: Supabase still creates an `auth.users` row for a rejected domain before the callback signs it out. Such users can't use the app. To block them at sign-up too, set the Google consent screen to Internal (above) or add a Supabase "Before User Created" auth hook.
 
-## Deploying (Vercel)
+## Deploying (Netlify)
 
-Import the repo, set the four env variables above in Project Settings → Environment Variables (Production and Preview), and deploy. CI builds with placeholder values, so real keys exist only in Vercel.
+Netlify project `thinkbit-membership` (https://thinkbit-membership.netlify.app), production branch `release`. Every PR gets a free Deploy Preview; the organizer merges `main` into `release` to update the live site (the free plan allows about 20 production deploys a month). `netlify.toml` sets the build. Set the four env variables above in Project configuration → Environment variables. CI builds with placeholder values, so real keys exist only in Netlify.

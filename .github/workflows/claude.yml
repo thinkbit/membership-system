@@ -2,7 +2,8 @@ name: Claude (@claude on PRs and issues)
 
 # Comment "@claude fix this" (or "@claude fix the failing checks") on a PR
 # and Claude pushes the fix to that PR's branch.
-# Only people with write access to the repo can trigger it (action default).
+# Only people with write access to the repo can trigger it: the action checks the commenter's
+# permission itself, so strangers commenting on a public repo can't run it.
 
 on:
   issue_comment:

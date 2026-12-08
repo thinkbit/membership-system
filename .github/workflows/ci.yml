@@ -39,7 +39,7 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Placeholders so the build can run in CI. Real values live in Vercel, never in the repo.
+          # Placeholders so the build can run in CI. Real values live in Netlify, never in the repo.
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
 

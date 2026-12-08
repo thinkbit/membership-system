@@ -17,7 +17,8 @@ concurrency:
 jobs:
   review:
     # Turn off without editing files: set repo variable CLAUDE_REVIEW=off
-    if: github.event.pull_request.draft == false && vars.CLAUDE_REVIEW != 'off'
+    # Skip PRs from forks (strangers on a public repo); team PRs come from branches in this repo.
+    if: github.event.pull_request.draft == false && vars.CLAUDE_REVIEW != 'off' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
