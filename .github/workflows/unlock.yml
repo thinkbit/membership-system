@@ -1,0 +1,32 @@
+name: Unlock next stages
+
+# When a stage PR ([MEM-03-2], [NET-01-1], ...) is merged, relabel the stages
+# that depended on it from `locked` to `available`, and note when a module is complete.
+# Uses a few seconds of Actions minutes per merge.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  issues: write
+  pull-requests: write
+  contents: read
+
+jobs:
+  unlock:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Unlock stages that are now ready
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGED_BY: ${{ github.event.pull_request.merged_by.login }}
+          MERGER: ${{ vars.MERGER }}
+        run: node .github/scripts/unlock.mjs

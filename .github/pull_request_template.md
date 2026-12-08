@@ -9,6 +9,7 @@ Closes #
 2.
 
 ## Checklist
+- [ ] Every "Done when" item in the issue is met (say which, if any, are not)
 - [ ] Only this task's scope (other issues listed below, not fixed)
 - [ ] Lint, type-check, tests and build pass locally
 - [ ] Fake data only; no secrets, keys or real personal data

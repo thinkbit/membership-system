@@ -30,7 +30,7 @@ jobs:
             --title "Unauthorized change to main by @$ACTOR" \
             --label unauthorized-merge \
             --assignee "$MERGER" \
-            --body "Commit $SHA was pushed or merged to \`main\` by @$ACTOR. Only @$MERGER merges during the race.
+            --body "Commit $SHA was pushed or merged to \`main\` by @$ACTOR. Only @$MERGER merges.
 
           - This change scores no points.
           - @$MERGER: review it, then keep it or revert with \`git revert $SHA\`."
