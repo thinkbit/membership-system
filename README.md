@@ -142,9 +142,15 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 "The member" means the caller's claimed member row (`members.profile_id = auth.uid()`) **in that org** (`is_my_member_in_org`). Officers are owner/admin/treasurer; platform admins can read private buckets but never write. Use unique file names (e.g. a uuid) so uploads never need to overwrite. Files from the public apply form (no member row yet) are uploaded by server code with the service role. `organizations.logo_path`, `profiles.photo_path` and `payments.proof_path` hold these object paths.
 
+### Organizations in the app (MEM-01)
+
+- `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing.
+- `/o/[slug]` is the org's space. `src/lib/orgs.ts` loads the org through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404.
+- The header org switcher lists the orgs you belong to (officer or claimed member).
+
 ### SQL tests (local Postgres only)
 
-`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d <scratch-db> \

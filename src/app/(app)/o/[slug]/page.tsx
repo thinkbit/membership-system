@@ -1,0 +1,57 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Layers, Users } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { accessLabel, getOrganizationBySlug } from "@/lib/orgs";
+import { createClient } from "@/lib/supabase/server";
+
+export async function generateMetadata({ params }: PageProps<"/o/[slug]">): Promise<Metadata> {
+  const org = await getOrganizationBySlug((await params).slug);
+  return { title: org?.name ?? "Organization" };
+}
+
+export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
+  const org = await getOrganizationBySlug((await params).slug);
+  if (!org) notFound();
+
+  // Every query filters by this org's id (and RLS enforces it), so the page only shows its data.
+  const supabase = await createClient();
+  const [members, levels] = await Promise.all([
+    supabase.from("members").select("id", { count: "exact", head: true }).eq("org_id", org.id),
+    supabase.from("membership_levels").select("id", { count: "exact", head: true }).eq("org_id", org.id),
+  ]);
+
+  const stats = [
+    { label: "Members", value: members.count ?? 0, icon: Users },
+    { label: "Membership levels", value: levels.count ?? 0, icon: Layers },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <span>/o/{org.slug}</span>
+          <Badge variant="secondary">{accessLabel(org.access)}</Badge>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {stats.map(({ label, value, icon: Icon }) => (
+          <Card key={label}>
+            <CardHeader>
+              <CardDescription className="flex items-center gap-2">
+                <Icon aria-hidden="true" className="size-4" />
+                {label}
+              </CardDescription>
+              <CardTitle className="text-3xl">{value}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm text-muted-foreground">In {org.name} only.</CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
