@@ -15,7 +15,7 @@
 | Public | Join page, verify a member's status, public directory (if the club turns it on) |
 | Platform admin (ThinkBIT) | Support across orgs; read-only |
 
-## Modules this week (each has 6 stages: Core, Complete, Test, Harden, Extend, Polish)
+## Modules this week (each has 4 stages: Core, Complete, Test, Polish, plus an optional Stretch; app-wide security and end-to-end journeys are separate project tasks)
 | Key | Module |
 |---|---|
 | MEM-01 | Organizations & onboarding |
