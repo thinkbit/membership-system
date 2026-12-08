@@ -4,26 +4,41 @@ Multi-tenant membership platform for Philippine clubs and alumni groups: applica
 
 Stack: Next.js 16 (App Router) · TypeScript · Tailwind v4 · shadcn/ui · Supabase (schema `membership`) · Vitest · Vercel.
 
-## Local setup (about 10 minutes)
+## Local setup (about 15 minutes, no cloud account needed)
 
-Requirements: Node 22 (`nvm use`), npm, access to the team Supabase project.
+Everything runs on your laptop: the app, and a full local Supabase (Postgres, Auth, Storage, Studio, and a mail catcher), loaded with this repo's migrations and fake seed data.
+
+Requirements: Node 22 (`nvm use`), npm, and Docker Desktop or Rancher Desktop, running.
 
 ```bash
 npm ci
-cp .env.example .env.local   # then fill in the values (see below)
-npm run dev                  # http://localhost:3000
+npm run db:start             # first run downloads the Supabase images (a few minutes); applies migrations + seed.sql
+npm run db:status            # prints the API URL and the anon (publishable) key
+cp .env.example .env.local   # paste the anon key into NEXT_PUBLIC_SUPABASE_ANON_KEY
+npm run dev                  # http://localhost:3001
 ```
+
+| Local service | URL |
+|---|---|
+| App | http://localhost:3001 |
+| Supabase API | http://127.0.0.1:54421 |
+| Studio (tables, SQL editor) | http://127.0.0.1:54423 |
+| Mailpit (sign-in codes land here) | http://127.0.0.1:54424 |
+
+**Signing in locally:** enter your work email on `/login`, open Mailpit, and type the 6-digit code. No real email is sent. Google sign-in is not set up locally.
 
 `.env.local`:
 
-| Variable | Where to find it |
+| Variable | Local value |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API → Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API → `anon` public key |
-| `ALLOWED_EMAIL_DOMAIN` | Your company Google Workspace domain, e.g. `example.com` |
-| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` locally; the Vercel URL in production |
+| `NEXT_PUBLIC_SUPABASE_URL` | `http://127.0.0.1:54421` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The anon (publishable) key from `npm run db:status` (a local-only key, safe for your machine only) |
+| `ALLOWED_EMAIL_DOMAIN` | Your company email domain, e.g. `example.com`. Only these addresses can sign in. |
+| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3001` |
 
-Never commit `.env.local` or paste keys into chat, issues or code. Ask the organizer for access instead.
+Useful commands: `npm run db:reset` (wipe and reload migrations + seed after you add a migration), `npm run db:stop` (free memory when you're done).
+Both apps can run at the same time: Networking uses ports 3000 and 543xx, Membership uses 3001 and 544xx.
+Never commit `.env.local` or paste keys into chat, issues or code. Your local database is yours: only the organizer applies migrations to the shared project.
 
 ## Scripts
 
@@ -143,7 +158,8 @@ psql -v ON_ERROR_STOP=1 -d <scratch-db> \
 
 ## How auth works
 
-- `/login` → "Continue with Google" (server action, `hd=<ALLOWED_EMAIL_DOMAIN>` hint).
+- `/login` → "Email me a sign-in code" (6-digit code; only `ALLOWED_EMAIL_DOMAIN` addresses get one) or "Continue with Google" (server action, `hd=<ALLOWED_EMAIL_DOMAIN>` hint).
+- For email codes in the shared project, set the Supabase "Magic Link" email template to show `{{ .Token }}` (locally `supabase/templates/magic_link.html` already does).
 - `/auth/callback` exchanges the code, then **checks the email domain server-side**; other domains are signed out and sent to `/login?error=domain`.
 - `src/proxy.ts` refreshes the session on every request, redirects signed-out users to `/login`, and returns a 403 page for `/admin/*` unless `membership.user_roles.role = 'admin'`.
 - Public routes (no sign-in): `/apply`, `/directory`, `/verify/*`.

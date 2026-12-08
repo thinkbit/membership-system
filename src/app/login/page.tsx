@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { signInWithGoogle } from "@/app/auth/actions";
+import { sendEmailCode, signInWithGoogle, verifyEmailCode } from "@/app/auth/actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import { APP_NAME } from "@/config/app";
+import { emailSchema } from "@/lib/auth/login-input";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getAllowedEmailDomain } from "@/lib/env";
 import { safeNextPath } from "@/lib/routes";
@@ -14,8 +19,12 @@ export const metadata: Metadata = { title: "Sign in" };
 const ERRORS: Record<string, (domain: string) => string> = {
   domain: (domain) =>
     domain
-      ? `Please sign in with your @${domain} Google account.`
+      ? `Please use your @${domain} email address.`
       : "Sign-in is not configured yet (ALLOWED_EMAIL_DOMAIN is empty).",
+  email: () => "Enter a valid email address.",
+  send: () => "We could not send a code. Please try again.",
+  rate: () => "Too many attempts. Wait a minute, then try again.",
+  code: () => "That code is wrong or has expired. Check the latest email or request a new code.",
   auth: () => "Sign-in failed or was cancelled. Please try again.",
 };
 
@@ -23,6 +32,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const params = await searchParams;
   const next = safeNextPath(typeof params.next === "string" ? params.next : null);
   const errorKey = typeof params.error === "string" ? params.error : null;
+  const parsedEmail = emailSchema.safeParse(typeof params.email === "string" ? params.email : "");
+  const email = parsedEmail.success ? parsedEmail.data : null;
+  const codeStep = params.step === "code" && email !== null;
 
   if (await getCurrentUser()) redirect(next);
 
@@ -43,7 +55,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <h1>{APP_NAME}</h1>
           </CardTitle>
           <CardDescription>
-            {domain ? `Sign in with your @${domain} Google account.` : "Sign in to continue."}
+            {codeStep
+              ? `We sent a sign-in code to ${email}.`
+              : domain
+                ? `Sign in with your @${domain} email.`
+                : "Sign in to continue."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -55,13 +71,65 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
               {errorMessage}
             </p>
           )}
-          <form action={signInWithGoogle}>
-            <input type="hidden" name="next" value={next} />
-            <Button type="submit" className="w-full" size="lg">
-              <GoogleIcon />
-              Continue with Google
-            </Button>
-          </form>
+          {codeStep ? (
+            <>
+              <form action={verifyEmailCode} className="space-y-3">
+                <input type="hidden" name="next" value={next} />
+                <input type="hidden" name="email" value={email} />
+                <div className="space-y-1.5">
+                  <Label htmlFor="code">Sign-in code</Label>
+                  <Input
+                    id="code"
+                    name="code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9 ]{6,12}"
+                    required
+                    autoFocus
+                  />
+                </div>
+                <Button type="submit" className="w-full" size="lg">
+                  Sign in
+                </Button>
+              </form>
+              <p className="text-center text-sm text-muted-foreground">
+                Wrong email or no code?{" "}
+                <Link
+                  href={`/login?next=${encodeURIComponent(next)}`}
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
+                  Start again
+                </Link>
+              </p>
+            </>
+          ) : (
+            <>
+              <form action={sendEmailCode} className="space-y-3">
+                <input type="hidden" name="next" value={next} />
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Work email</Label>
+                  <Input id="email" name="email" type="email" autoComplete="email" required />
+                </div>
+                <Button type="submit" className="w-full" size="lg">
+                  Email me a sign-in code
+                </Button>
+              </form>
+
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                <Separator className="flex-1" />
+                or
+                <Separator className="flex-1" />
+              </div>
+
+              <form action={signInWithGoogle}>
+                <input type="hidden" name="next" value={next} />
+                <Button type="submit" variant="outline" className="w-full" size="lg">
+                  <GoogleIcon />
+                  Continue with Google
+                </Button>
+              </form>
+            </>
+          )}
         </CardContent>
       </Card>
     </main>

@@ -7,7 +7,7 @@ Conventions for Claude Code (and humans) working in this repo. Read `SCOPE.md` a
 ## Stack
 - Next.js 16 (App Router, `src/` dir) + React 19 + TypeScript strict
 - Tailwind CSS v4 + shadcn/ui (new-york style, Radix primitives, lucide icons)
-- Supabase (Postgres + Auth with Google + Storage) via `@supabase/ssr`
+- Supabase (Postgres + Auth with email code and Google + Storage) via `@supabase/ssr`
 - Vitest for unit tests, ESLint (eslint-config-next), Node 22, npm (commit `package-lock.json`)
 - zod is installed: validate every form/action input on the server with it
 
@@ -18,7 +18,7 @@ src/
     (app)/            signed-in area, wrapped in the app shell (header + sidebar)
       admin/          admin-only pages (proxy + admin/layout.tsx both enforce role)
     (public)/         no sign-in: /apply, /directory, /verify/[memberNo]
-    auth/             Google sign-in/sign-out server actions + /auth/callback
+    auth/             sign-in server actions (email code, Google, sign-out) + /auth/callback
     login/ forbidden/ login page and 403 page
   components/
     ui/               shadcn/ui components (generated style, edit sparingly)
