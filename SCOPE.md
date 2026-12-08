@@ -15,7 +15,7 @@
 | Public | Join page, verify a member's status, public directory (if the club turns it on) |
 | Platform admin (ThinkBIT) | Support across orgs; read-only |
 
-## Modules this week (each has 4 stages: Core, Complete, Test, Polish, plus an optional Stretch; app-wide security and end-to-end journeys are separate project tasks)
+## Modules (each has 4 stages: Core, Complete, Test, Polish, plus an optional Stretch; app-wide security and end-to-end journeys are separate project tasks)
 | Key | Module |
 |---|---|
 | MEM-01 | Organizations & onboarding |
@@ -31,7 +31,7 @@
 
 The stage-by-stage goals are in each GitHub issue (`[MEM-03-2]` = module MEM-03, stage 2).
 
-## Out of scope this week
+## Out of scope for now
 Website builder, accounting/GL, live online payments, real email sending (all email goes to the `outbox` table), native mobile app, CPD tracking.
 
 ## Tech
@@ -41,5 +41,5 @@ Website builder, accounting/GL, live online payments, real email sending (all em
 - The data foundation is pre-built: `organizations`, `profiles`, `org_roles`, `membership_levels`, `members`, `member_status_history`, `applications`, `custom_fields`, `invoices`, `payments`, `receipts`, `announcements`, `outbox`, `audit_log`, `org_counters` (see README "Data model"). Use `next_number()` for member, invoice and receipt numbers. Money is integer centavos.
 - **Fake seed data only. No real member or personal data (RA 10173).**
 
-## Friday demo script
+## Demo script
 Create a club → add levels → a member joins from a phone → admin approves → first invoice issued → member uploads a GCash proof → treasurer confirms → receipt PDF → member downloads the QR card → public verify page shows "Active" → dashboard updates.
