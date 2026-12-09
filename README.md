@@ -150,7 +150,7 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 ### SQL tests (local Postgres only)
 
-`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d <scratch-db> \

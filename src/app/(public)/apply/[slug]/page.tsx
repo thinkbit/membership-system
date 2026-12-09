@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Layers } from "lucide-react";
+
+import { EmptyState } from "@/components/empty-state";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatLevelDues, LEVEL_APPROVAL_LABELS } from "@/lib/domain/membership-level";
+import { getPublicJoinData } from "@/lib/levels";
+
+export async function generateMetadata({ params }: PageProps<"/apply/[slug]">): Promise<Metadata> {
+  const data = await getPublicJoinData((await params).slug);
+  return { title: data ? `Join ${data.org.name}` : "Join" };
+}
+
+/**
+ * Public join page (no sign-in). Lists only ACTIVE levels with their dues. The application form
+ * itself is built in MEM-04; this page never shows private data.
+ */
+export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
+  const data = await getPublicJoinData((await params).slug);
+  if (!data) notFound();
+  const { org, levels } = data;
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">Join {org.name}</h1>
+        <p className="text-sm text-muted-foreground">Choose a membership level. The application form is coming soon.</p>
+      </div>
+
+      {levels.length === 0 ? (
+        <EmptyState
+          icon={Layers}
+          title="No open membership levels"
+          description="This organization is not accepting applications right now."
+        />
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {levels.map((level) => (
+            <li key={level.id}>
+              <Card className="h-full">
+                <CardHeader>
+                  <CardTitle>{level.name}</CardTitle>
+                  <CardDescription className="text-base font-semibold text-foreground">
+                    {formatLevelDues(level.dues_centavos, level.period)}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  {level.description && <p className="text-muted-foreground">{level.description}</p>}
+                  <Badge variant="outline">
+                    {level.approval === "review" ? LEVEL_APPROVAL_LABELS.review : "Instant approval"}
+                  </Badge>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
