@@ -75,7 +75,7 @@ supabase/tests/       SQL RLS checks for a local throwaway Postgres (see README 
 - **Migration file names use the current UTC time**, never `000000`: `supabase/migrations/$(date -u +%Y%m%d%H%M%S)_short_name.sql`. No two files may share the number (Supabase identifies migrations by it). If, after updating from `main`, another migration has the same number as yours, rename yours to a later time and update every reference to it.
 - **SQL tests go in a new file** `supabase/tests/<topic>.test.sql` that starts with a comment saying what it checks; never append to another task's test file. `bash supabase/tests/run.sh` runs every `*.test.sql` file automatically, so README needs no change.
 - **Document your module in its own file, not README.** Screens, rules, new tables and functions, and SQL tests go in `docs/modules/<KEY>.md` (for example `docs/modules/MEM-05.md`; create it if missing). Edit `README.md` only for project-wide changes (setup steps, scripts, env vars), and add a line rather than rewriting one.
-- **Shared code files: add, don't rewrite.** In `src/lib/supabase/types.ts` add new tables and functions as their own blocks; don't reorder or reformat existing ones. In `src/config/navigation.ts` change only your own entries.
+- **Shared code files: add, don't rewrite.** In `src/lib/supabase/types.ts` add new tables and functions as their own blocks; don't reorder or reformat existing ones. In `src/config/navigation.ts` change only your own entries. Import from the module file directly (for example `@/lib/domain/member-list`) instead of adding lines to `src/lib/domain/index.ts`. Change `next.config.ts` only when the task truly needs it, and say why in the PR.
 
 ## Before opening a PR
 ```
