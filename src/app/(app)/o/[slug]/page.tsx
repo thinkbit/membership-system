@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { canViewDashboard } from "@/lib/domain/dashboard";
+import { canViewMembers } from "@/lib/domain/member-list";
 import { accessLabel, getOrganizationBySlug } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +28,12 @@ export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
   ]);
 
   const stats = [
-    { label: "Members", value: members.count ?? 0, icon: Users, href: null },
+    {
+      label: "Members",
+      value: members.count ?? 0,
+      icon: Users,
+      href: canViewMembers(org.access) ? `/o/${org.slug}/members` : null,
+    },
     { label: "Membership levels", value: levels.count ?? 0, icon: Layers, href: `/o/${org.slug}/levels` },
   ];
 
