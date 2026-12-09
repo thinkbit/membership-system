@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 
 import { requireUser } from "@/lib/auth/session";
 import {
+  isOrgLimitError,
   isSlugTakenError,
+  MAX_ORGS_PER_USER,
   parseCreateOrganization,
   type OrganizationFieldErrors,
 } from "@/lib/domain/organization";
@@ -42,6 +44,12 @@ export async function createOrganization(
 
   if (isSlugTakenError(error)) {
     return { errors: { slug: "That URL name is already taken. Choose another one." }, values };
+  }
+  if (isOrgLimitError(error)) {
+    return {
+      message: `You have reached the limit of ${MAX_ORGS_PER_USER} organizations per account.`,
+      values,
+    };
   }
   if (error) {
     return { message: "We could not create the organization. Please try again.", values };
