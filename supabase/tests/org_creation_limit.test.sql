@@ -99,14 +99,22 @@ select tests.expect_count($$select count(*) from membership.organizations where 
 reset role;
 
 \echo '== 4. Owner rows given by someone else do not count toward the cap'
--- An existing owner adds the busy founder as co-owner of another org: allowed, and it does not
--- change the cap, which counts orgs the user created.
+-- The other founder (c2) has created 1 org (section 3) and co-owns cap-club-1 (section 2). An
+-- existing owner makes them co-owner of a seed org too. After 3 more creates they own 6 orgs but
+-- created only 4, so a 5th create must still succeed: the cap counts orgs the user created, not
+-- owner rows.
 insert into membership.org_roles (org_id, profile_id, role)
 values ('a0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-0000000000c2', 'owner');
 select set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-0000000000c2', false) \g /dev/null
 set role authenticated;
 select membership.create_organization('other-club-2', 'Other Club 2') \g /dev/null
-select tests.expect_count($$select count(*) from membership.organizations where slug = 'other-club-2'$$, 1, 'co-owned seed org not counted');
+select membership.create_organization('other-club-3', 'Other Club 3') \g /dev/null
+select membership.create_organization('other-club-4', 'Other Club 4') \g /dev/null
+select tests.expect_count($$select count(*) from membership.org_roles
+  where profile_id = 'b0000000-0000-4000-8000-0000000000c2' and role = 'owner'$$, 6, 'co-owner owns 6 orgs, created 4');
+select membership.create_organization('other-club-5', 'Other Club 5') \g /dev/null
+select tests.expect_count($$select count(*) from membership.organizations where slug = 'other-club-5'$$, 1, 'co-owned seed org not counted: 5th create allowed');
+select tests.expect_error($$select membership.create_organization('other-club-6', 'Other Club 6')$$, '54000', '6th created org still rejected');
 reset role;
 
 \echo '== ALL CHECKS PASSED'
