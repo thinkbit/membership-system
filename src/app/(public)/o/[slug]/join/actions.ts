@@ -24,7 +24,14 @@ export type JoinFormValues = {
 
 export type JoinFormState =
   | { status: "editing"; errors?: ApplicationFieldErrors; message?: string; values?: JoinFormValues }
-  | { status: "submitted"; orgName: string; levelName: string; email: string };
+  | {
+      status: "submitted";
+      orgName: string;
+      levelName: string;
+      email: string;
+      /** The level approves automatically (MEM-04-2): the database approves the application at once. */
+      autoApproved: boolean;
+    };
 
 const INVALID_REQUEST_MESSAGE = "That request was not valid. Reload the page and try again.";
 const LOAD_FAILED_MESSAGE = "We could not load this organization's join form. Please try again.";
@@ -113,5 +120,11 @@ export async function submitApplication(slug: unknown, _prev: JoinFormState, for
     return { status: "editing", message: SAVE_FAILED_MESSAGE, values: echoedValues };
   }
 
-  return { status: "submitted", orgName: org.name, levelName: level.name, email: parsed.data.applicant_email };
+  return {
+    status: "submitted",
+    orgName: org.name,
+    levelName: level.name,
+    email: parsed.data.applicant_email,
+    autoApproved: level.approval === "auto",
+  };
 }

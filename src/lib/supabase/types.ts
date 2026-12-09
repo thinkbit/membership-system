@@ -962,6 +962,15 @@ export type Database = {
         Args: { org: string; period_start: string; period_end: string };
         Returns: number;
       };
+      // MEM-04-2: owner/admin approve or reject. Returns ApplicationDecisionResult.
+      review_application: {
+        Args: { application: string; decision: "approve" | "reject"; notes?: string | null };
+        Returns: Json;
+      };
+      member_no_prefix: {
+        Args: { org_name: string };
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;

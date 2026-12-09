@@ -20,3 +20,30 @@ Migration `20261209094153_applications_consent.sql` (no new tables):
 ## SQL tests
 
 - `applications_join.test.sql`: anon can apply for an active level with consent (stamped with the DB time); without consent, for an archived or another org's level, as approved or with notes the insert is refused; anon cannot read applications; nobody can change a recorded consent.
+
+## Review queue and auto-approve (MEM-04-2)
+
+- **`/o/[slug]/applications`**: owners and admins see applications by status (Waiting for review, oldest first / Approved / Rejected, with counts) and approve or reject each one with a note. The note is optional to approve and **required to reject**; a rejection email includes it. Treasurers and members get 403 (`forbidden()`), platform admins see the queue read-only. Empty state per status, `loading.tsx`, `error.tsx`, a load-error message, and each card shows the error of a failed decision (level full, email already a member, already decided). After a decision the queue reloads with a confirmation (`?decided=<application id>`, built from the saved rows: member and invoice numbers). The org header links to it for owners, admins and platform admins.
+- **`/admin/applications`** (platform admin, read-only): applications waiting in each org, linking to that org's queue.
+- Server action `reviewApplication()` checks the session and the owner/admin role (403 otherwise), validates the id, decision and note with zod (`src/lib/domain/application-review.ts`), checks the application belongs to the slug's org and is still submitted, then calls `rpc("review_application")`. Errors are mapped to readable messages by `reviewErrorMessage()`.
+- **Approve** (one transaction in the database): member row (status `applied → pending_payment`, reason "Application approved", `member_no` = org name initials + the org's `member_no` counter, e.g. `SAA-00042`; `custom` = the answers; consent copied), an **open first invoice** for the level's dues (`INV-00042`, `period_start` = today in Manila, `period_end` +1 month / +1 year − 1 day, 31 December for calendar-year orgs, none for lifetime; due in 14 days; free levels get a ₱0.00 invoice), application `approved` with reviewer, note and time, one queued outbox email `application.approved` (payload: org, applicant, level, member and invoice numbers, amount, due date), one audit row `application.approve`.
+- **Reject**: application `rejected` with reviewer, note and time; no member is created (a member row older data already linked moves `applied → rejected`); one queued outbox email `application.rejected` (payload includes the note as `reason`); one audit row `application.reject`.
+- **Auto-approve levels**: trigger `applications_auto_approve` approves a new public application at once (anon or signed-in visitor; audit `application.auto_approve` with no actor). If that fails (level full, email already a member, ...) the application stays submitted in the queue and approving it there shows why. The join page confirmation says whether the level is approved right away.
+
+### Database
+
+Migration `20261209121939_application_review.sql` (no new tables):
+
+| Function | Use |
+|---|---|
+| `review_application(application, decision, notes)` | Owner/admin of the application's org: `approve` or `reject`. Returns `{status, member_id, member_no, invoice_id, invoice_no}`. Errors: 42501 not allowed, 22023 bad decision, AP001 already decided, AP002 note required to reject, AP003 note over 1000 characters, ML001/ML002 level full/archived, 23505 email already a member |
+| `decide_application(...)` | Internal (no client access): the transaction above, shared by the queue and auto-approve |
+| `allocate_number(org, counter)` | Internal: the counter upsert. `next_number()` keeps its officer check and now calls it, so numbers still come from one counter per org |
+| `member_no_prefix(org_name)` | Initials of the org name, up to 5 letters (`M` if none) |
+
+Seed applications (which already point at a member) are not auto-approved: the trigger only handles rows with `member_id` null, which every public submission has.
+
+### SQL tests
+
+- `applications_review.test.sql`: only owners/admins of the org can decide (treasurer, member, other org's admin, anon refused; internal functions not callable); approval creates the pending_payment member with the org's next number, the open first invoice, one queued email and an audit row; rejection needs a note, saves it, creates no member, queues one email; Org A numbers continue unaffected by Org B; auto-approve for anon and signed-in visitors; fallback to the queue when auto-approve fails; a full level refuses approval without using up a number.
+- `applications_join.test.sql` now applies for the review level Associate, since Regular auto-approves.

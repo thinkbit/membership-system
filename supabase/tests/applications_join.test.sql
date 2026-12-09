@@ -9,7 +9,7 @@
 -- Run with: bash supabase/tests/run.sh applications_join (local throwaway Postgres only).
 -- Runs in one transaction and rolls back.
 --
--- Org A = sample-alumni (a..01, active level c..11), Org B = sample-cycling (a..02, level c..21).
+-- Org A = sample-alumni (a..01, review level c..13; c..11 auto-approves since MEM-04-2), Org B = sample-cycling (a..02, level c..21).
 -- Seed actors: Org A owner b..01.
 \set ON_ERROR_STOP 1
 \set QUIET 1
@@ -72,17 +72,17 @@ set role anon;
 select tests.expect_ok($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
   values ('a0000000-0000-4000-8000-000000000001', 'Juana Dela Prueba', 'juana.prueba@example.com',
-          'c0000000-0000-4000-8000-000000000011', '2001-01-01T00:00:00Z', '2026-12-v1')$$,
+          'c0000000-0000-4000-8000-000000000013', '2001-01-01T00:00:00Z', '2026-12-v1')$$,
   'anon can apply for an active level with consent');
 select tests.expect_error($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id)
   values ('a0000000-0000-4000-8000-000000000001', 'No Consent', 'no.consent@example.com',
-          'c0000000-0000-4000-8000-000000000011')$$,
+          'c0000000-0000-4000-8000-000000000013')$$,
   '42501', 'anon cannot apply without consent');
 select tests.expect_error($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id, consent_at)
   values ('a0000000-0000-4000-8000-000000000001', 'Half Consent', 'half.consent@example.com',
-          'c0000000-0000-4000-8000-000000000011', now())$$,
+          'c0000000-0000-4000-8000-000000000013', now())$$,
   '42501', 'anon cannot apply with a consent time but no notice version');
 select tests.expect_error($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
@@ -97,17 +97,17 @@ select tests.expect_error($$insert into membership.applications
 select tests.expect_error($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version, status, decided_at)
   values ('a0000000-0000-4000-8000-000000000001', 'Self Approved', 'self.approved@example.com',
-          'c0000000-0000-4000-8000-000000000011', now(), '2026-12-v1', 'approved', now())$$,
+          'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1', 'approved', now())$$,
   '42501', 'anon cannot submit an approved application');
 select tests.expect_error($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version, notes)
   values ('a0000000-0000-4000-8000-000000000001', 'Noted', 'noted@example.com',
-          'c0000000-0000-4000-8000-000000000011', now(), '2026-12-v1', 'please approve')$$,
+          'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1', 'please approve')$$,
   '42501', 'anon cannot set reviewer notes');
 select tests.expect_error($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
   values ('a0000000-0000-4000-8000-000000000001', 'Bad Email', 'not-an-email',
-          'c0000000-0000-4000-8000-000000000011', now(), '2026-12-v1')$$,
+          'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1')$$,
   '23514', 'the DB refuses a malformed email');
 select tests.expect_error($$select count(*) from membership.applications$$, '42501', 'anon cannot read applications');
 reset role;
@@ -115,7 +115,7 @@ reset role;
 select tests.expect_error($$insert into membership.applications
   (org_id, applicant_name, applicant_email, level_id, consent_at)
   values ('a0000000-0000-4000-8000-000000000001', 'Half Consent', 'half.consent@example.com',
-          'c0000000-0000-4000-8000-000000000011', now())$$,
+          'c0000000-0000-4000-8000-000000000013', now())$$,
   '23514', 'the DB refuses a consent time without a notice version, even from the superuser');
 
 \echo '== 2. What was saved'

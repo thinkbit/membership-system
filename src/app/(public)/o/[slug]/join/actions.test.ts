@@ -115,6 +115,7 @@ describe("submitApplication", () => {
       orgName: "Sample Alumni Association",
       levelName: "Regular",
       email: "juana.prueba@example.com",
+      autoApproved: false,
     });
     expect(db.inserts).toHaveLength(1);
     const [{ table, values }] = db.inserts;
@@ -133,6 +134,12 @@ describe("submitApplication", () => {
     for (const key of ["reviewer_id", "notes", "decided_at", "member_id", "profile_id"]) {
       expect(values).not.toHaveProperty(key);
     }
+  });
+
+  it("tells the applicant when the level approves automatically", async () => {
+    data.levels = [{ ...level(LEVEL_ACTIVE, ORG_A, "Regular"), approval: "auto" }];
+    const state = await submitApplication("sample-alumni", EDITING, form(valid));
+    expect(state).toMatchObject({ status: "submitted", autoApproved: true });
   });
 
   it.each([
