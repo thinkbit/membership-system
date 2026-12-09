@@ -42,7 +42,7 @@ export function OrgSwitcher({ orgs }: { orgs: SwitcherOrg[] }) {
           <p className="px-2 py-1.5 text-sm text-muted-foreground">You are not part of an organization yet.</p>
         )}
         {orgs.map((org) => (
-          <DropdownMenuItem key={org.slug} onSelect={() => router.push(`/o/${org.slug}`)}>
+          <DropdownMenuItem key={org.slug} onSelect={() => router.push(`/o/${org.slug}/dashboard`)}>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{org.name}</span>
               <span className="text-xs text-muted-foreground">{org.roleLabel}</span>
