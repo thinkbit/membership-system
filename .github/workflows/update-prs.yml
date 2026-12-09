@@ -1,0 +1,99 @@
+name: Keep PRs up to date
+
+# Every time main changes (a PR is merged), bring every open team PR up to date with main,
+# so the organizer never has to resolve conflicts by hand:
+#   - merges cleanly  -> push the merge to the PR branch and re-run CI on it
+#   - has conflicts   -> starts "Resolve PR conflicts" (resolve-pr.yml): Claude resolves them following
+#                        CLAUDE.md, runs the checks and pushes; if it cannot, the PR is labelled needs-update
+# Forks and draft PRs are skipped. Turn off without editing files: repo variable UPDATE_PRS=off.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: update-prs
+  cancel-in-progress: false
+
+jobs:
+  list:
+    if: vars.UPDATE_PRS != 'off'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.prs.outputs.prs }}
+    steps:
+      - id: prs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          prs=$(gh pr list --repo "$REPO" --state open --base main --limit 50 \
+            --json number,headRefName,isDraft,isCrossRepository \
+            --jq '[.[] | select(.isDraft | not) | select(.isCrossRepository | not) | {number, branch: .headRefName}]')
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+          echo "Open team PRs: $prs"
+
+  update:
+    needs: list
+    if: needs.list.outputs.prs != '[]' && needs.list.outputs.prs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        pr: ${{ fromJSON(needs.list.outputs.prs) }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ matrix.pr.number }}
+      BRANCH: ${{ matrix.pr.branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.pr.branch }}
+          fetch-depth: 0
+
+      - name: Try to merge main
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          if git merge-base --is-ancestor origin/main HEAD; then
+            echo "result=current" >> "$GITHUB_OUTPUT"; echo "#$PR is already up to date."
+          elif git merge --no-edit -m "chore: merge main into $BRANCH (automatic)" origin/main; then
+            echo "result=clean" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+            echo "files=$(git diff --name-only --diff-filter=U | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+            git merge --abort
+          fi
+
+      - name: Push the clean merge and re-run CI
+        if: steps.merge.outputs.result == 'clean'
+        run: |
+          if git push origin "HEAD:$BRANCH"; then
+            # Pushes made with this token do not start workflows on their own; start CI explicitly.
+            gh workflow run ci.yml --repo "$REPO" --ref "$BRANCH" || true
+            echo "#$PR updated with main (no conflicts)."
+          else
+            echo "The builder pushed meanwhile; the next run will update #$PR."
+          fi
+
+      - name: Hand conflicts to Claude
+        if: steps.merge.outputs.result == 'conflict'
+        env:
+          FILES: ${{ steps.merge.outputs.files }}
+        run: |
+          echo "#$PR conflicts with main in: $FILES"
+          gh workflow run resolve-pr.yml --repo "$REPO" --ref main -f pr="$PR" -f branch="$BRANCH" -f files="$FILES"

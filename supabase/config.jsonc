@@ -79,7 +79,7 @@
       "enabled": true,
       // Specifies an ordered list of seed files to load during db reset.
       // Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-      "sql_paths": ["./seed.sql"]
+      "sql_paths": ["./seed.sql", "./seeds/members_bulk.sql"]
     },
 
     "network_restrictions": {
@@ -348,15 +348,15 @@
     //   }
     // },
 
-    // Multi-factor-authentication is available to Supabase Pro plan.
+    // Multi-factor-authentication. Authenticator-app (TOTP) 2FA is required for org officers (MEM-02-2).
     "mfa": {
       // Control how many MFA factors can be enrolled at once per user.
       "max_enrolled_factors": 10,
 
       // Control MFA via App Authenticator (TOTP)
       "totp": {
-        "enroll_enabled": false,
-        "verify_enabled": false
+        "enroll_enabled": true,
+        "verify_enabled": true
       },
 
       // Configure MFA via Phone Messaging

@@ -1,9 +1,9 @@
 "use client";
 
 import { useTransition } from "react";
-import { LogOut } from "lucide-react";
+import { LogOut, MonitorX } from "lucide-react";
 
-import { signOut } from "@/app/auth/actions";
+import { signOut, signOutEverywhere } from "@/app/auth/actions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,13 @@ export function UserMenu({ name, email, avatarUrl, role }: UserMenuProps) {
         >
           <LogOut aria-hidden="true" />
           {pending ? "Signing out…" : "Sign out"}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={pending}
+          onSelect={() => startTransition(() => signOutEverywhere())}
+        >
+          <MonitorX aria-hidden="true" />
+          Sign out on all devices
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

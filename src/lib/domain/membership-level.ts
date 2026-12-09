@@ -103,13 +103,17 @@ export const maxMembersSchema = z
   .string()
   .optional()
   .transform((raw, ctx): number | null => {
-    const value = (raw ?? "").trim().replace(/,/g, "");
-    if (value === "") return null;
+    const typed = (raw ?? "").trim();
+    if (typed === "") return null;
     const fail = (message: string) => {
       ctx.addIssue({ code: "custom", message });
       return z.NEVER;
     };
-    if (!/^-?\d+(\.\d+)?$/.test(value)) return fail("Enter a whole number, or leave it empty for no limit.");
+    // Commas only as thousands separators ("1,000"), so "1,0,0" is not silently read as 100.
+    if (!/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(typed)) {
+      return fail("Enter a whole number, or leave it empty for no limit.");
+    }
+    const value = typed.replace(/,/g, "");
     const count = Number(value);
     if (!Number.isInteger(count)) return fail("Enter a whole number of members.");
     if (count < 1) return fail("The maximum must be at least 1. Leave it empty for no limit.");

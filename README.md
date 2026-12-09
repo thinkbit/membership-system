@@ -48,6 +48,7 @@ Never commit `.env.local` or paste keys into chat, issues or code. Your local da
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generates Next route types, then `tsc --noEmit` |
 | `npm test` | Vitest unit tests |
+| `npm run test:e2e` | Playwright end-to-end tests in `e2e/` (needs the local stack, see "End-to-end tests") |
 | `npm run build` / `npm start` | Production build / serve |
 
 Run `npm run lint && npm run typecheck && npm test && npm run build` before every PR (CI runs the same).
@@ -71,7 +72,7 @@ The team shares one Supabase project; this app uses the `membership` schema.
    ```
    Everyone else is a `member` until an admin changes their row.
 
-6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments). Never run the seed against production.
+6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments) and `supabase/seeds/members_bulk.sql` (1,200 more fake members in the first org). Never run the seed against production.
 7. **Become an org officer:** `user_roles.admin` above is the *platform* admin (read-only across all orgs). To manage an org, add yourself to `org_roles`:
    ```sql
    insert into membership.org_roles (org_id, profile_id, role)
@@ -160,6 +161,10 @@ bash supabase/tests/run.sh org_onboarding                      # one file
 For each `supabase/tests/*.test.sql` file it creates a fresh database, applies `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins), every migration in file-name order and `supabase/seed.sql`, then runs the file. Every check prints `PASS`; the first `FAIL` or `ERROR` stops the run.
 
 Each test file's header comment says what it checks, and its module's notes in `docs/modules/` list it. `foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs).
+
+## End-to-end tests (Playwright)
+
+`e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.
 
 ## How auth works
 

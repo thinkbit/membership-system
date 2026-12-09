@@ -1,6 +1,8 @@
 import { cache } from "react";
 
 import { slugSchema } from "@/lib/domain/organization";
+import { requireOfficerMfa } from "@/lib/auth/mfa";
+import { isOfficerRole } from "@/lib/auth/mfa-rules";
 import { requireUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import type { OrganizationSettings, OrgRole } from "@/lib/supabase/types";
@@ -71,6 +73,10 @@ export const getMyOrganizations = cache(async (): Promise<OrgSummary[]> => {
  * Loads an org by slug for the signed-in user. Returns null when the slug is malformed, the org
  * does not exist, or RLS hides it (the user is not part of it): callers show a 404 either way,
  * so a visitor cannot tell "does not exist" from "not yours".
+ *
+ * Officers (owner, admin, treasurer) of the org must have passed authenticator-app 2FA in this
+ * session: otherwise this redirects to /mfa/setup or /mfa/verify. Every org page, layout and
+ * server action loads the org through here, so none of them is reachable without 2FA.
  */
 export const getOrganizationBySlug = cache(async (slug: string): Promise<OrgSummary | null> => {
   if (!slugSchema.safeParse(slug).success) return null;
@@ -92,6 +98,7 @@ export const getOrganizationBySlug = cache(async (slug: string): Promise<OrgSumm
 
   const access: OrgAccess | null = role?.role ?? (member ? "member" : user.role === "admin" ? "platform_admin" : null);
   if (!access) return null;
+  if (isOfficerRole(access)) await requireOfficerMfa(`/o/${org.slug}`);
 
   return {
     id: org.id,
