@@ -122,7 +122,7 @@ Functions (call with `supabase.rpc(...)`):
 | `is_admin()` | Platform admin check |
 | `next_number(org, counter)` | Atomic next `member_no` / `invoice_no` / `receipt_no` value (officers only) |
 | `change_member_status(member, new_status, reason)` | Status change with a reason in the history |
-| `create_organization(org_slug, org_name)` | New org owned by the caller |
+| `create_organization(org_slug, org_name)` | New org owned by the caller (max 5 created per user, else SQLSTATE 54000) |
 | `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
 | `log_audit(org_id, action, target_table, target_id, before, after)` | The only way to write `audit_log`; returns the row id. Officers may log anything in their org; members only actions on their own member row (`target_table = 'members'`) or own payments (`'payments'`). Called without a user (service role) it logs a system action with `actor_id` null |
 | `is_my_member_in_org(org, member)`, `try_uuid(text)` | Storage policy helpers (member row belongs to the caller **and** to that org; safe text→uuid cast) |
@@ -152,7 +152,7 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 ### Organizations in the app (MEM-01)
 
-- `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing.
+- `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing. Past 5 created orgs per user the form shows a limit message. The cap counts orgs a user created (`organizations.created_by`), so giving ownership away does not free a slot; deleting an org does.
 - `/o/[slug]` is the org's space. `src/lib/orgs.ts` loads the org through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404.
 - The header org switcher lists the orgs you belong to (officer or claimed member).
 
@@ -173,6 +173,7 @@ What each file checks. A new test is a new file plus one line here; no other cha
 - `org_onboarding.test.sql`: org creation, slug rejection and isolation between orgs.
 - `membership_levels.test.sql`: who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only).
 - `membership_levels_complete.test.sql`: the member limit, archiving, level order and the DB field rules.
+- `org_creation_limit.test.sql`: the cap of 5 organizations per user (MEM-B01).
 
 ## How auth works
 

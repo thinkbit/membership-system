@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
+  isOrgLimitError,
   isSlugTakenError,
+  MAX_ORGS_PER_USER,
   orgNameSchema,
   parseCreateOrganization,
   slugify,
@@ -107,5 +111,22 @@ describe("isSlugTakenError", () => {
     expect(isSlugTakenError({ code: "23505" })).toBe(true);
     expect(isSlugTakenError({ code: "42501" })).toBe(false);
     expect(isSlugTakenError(null)).toBe(false);
+  });
+});
+
+describe("isOrgLimitError", () => {
+  it("detects the per-user org cap (program_limit_exceeded) only", () => {
+    expect(isOrgLimitError({ code: "54000" })).toBe(true);
+    expect(isOrgLimitError({ code: "23505" })).toBe(false);
+    expect(isOrgLimitError(null)).toBe(false);
+  });
+
+  it("matches the cap in create_organization()", () => {
+    const sql = readFileSync(
+      new URL("../../../supabase/migrations/20261209010000_limit_orgs_per_user.sql", import.meta.url),
+      "utf8",
+    );
+    const match = sql.match(/v_max_orgs constant integer := (\d+);/);
+    expect(match?.[1]).toBe(String(MAX_ORGS_PER_USER));
   });
 });
