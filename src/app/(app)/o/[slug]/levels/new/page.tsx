@@ -22,7 +22,7 @@ export default async function NewLevelPage({ params }: PageProps<"/o/[slug]/leve
       <LevelForm
         slug={org.slug}
         levelId={null}
-        initialValues={{ name: "", description: "", dues: "", period: "year", approval: "auto", active: true }}
+        initialValues={{ name: "", description: "", dues: "", period: "year", approval: "auto", maxMembers: "" }}
       />
     </div>
   );

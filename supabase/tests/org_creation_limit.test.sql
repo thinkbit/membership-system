@@ -5,7 +5,7 @@
 --        -f supabase/migrations/20261207000000_init_membership_schema.sql \
 --        -f supabase/migrations/20261207010000_data_foundation.sql \
 --        -f supabase/migrations/20261207020000_foundation_fixes.sql \
---        -f supabase/migrations/20261209000000_limit_orgs_per_user.sql \
+--        -f supabase/migrations/20261209010000_limit_orgs_per_user.sql \
 --        -f supabase/seed.sql \
 --        -f supabase/tests/org_creation_limit.test.sql
 -- Runs in one transaction and rolls back.

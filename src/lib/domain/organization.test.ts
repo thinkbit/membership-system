@@ -123,7 +123,7 @@ describe("isOrgLimitError", () => {
 
   it("matches the cap in create_organization()", () => {
     const sql = readFileSync(
-      new URL("../../../supabase/migrations/20261209000000_limit_orgs_per_user.sql", import.meta.url),
+      new URL("../../../supabase/migrations/20261209010000_limit_orgs_per_user.sql", import.meta.url),
       "utf8",
     );
     const match = sql.match(/v_max_orgs constant integer := (\d+);/);

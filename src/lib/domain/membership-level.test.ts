@@ -5,8 +5,16 @@ import {
   duesInputValue,
   duesSchema,
   formatLevelDues,
-  isLevelInUseError,
+  findLevelWithName,
+  formatMaxMembers,
+  isLevelArchivedError,
+  isLevelFull,
+  isLevelFullError,
   isLevelNameTakenError,
+  levelFullMessage,
+  levelNameTakenMessage,
+  maxBelowSeatsMessage,
+  moveLevelId,
   parseLevelInput,
 } from "./membership-level";
 import { formatPhp, parsePhp } from "./money";
@@ -17,7 +25,7 @@ const valid = {
   dues: "1,500.50",
   period: "year",
   approval: "auto",
-  active: "on",
+  maxMembers: "",
 };
 
 describe("peso-to-centavo parsing", () => {
@@ -67,14 +75,33 @@ describe("parseLevelInput", () => {
         dues_centavos: 150050,
         period: "year",
         approval: "auto",
-        active: true,
+        max_members: null,
       },
     });
   });
 
-  it("treats a missing active checkbox as inactive", () => {
-    const result = parseLevelInput({ ...valid, active: undefined });
-    expect(result.ok && result.data.active).toBe(false);
+  it("treats an empty or missing maximum as no limit", () => {
+    expect(parseLevelInput({ ...valid, maxMembers: "  " })).toMatchObject({ ok: true, data: { max_members: null } });
+    expect(parseLevelInput({ ...valid, maxMembers: undefined })).toMatchObject({ ok: true, data: { max_members: null } });
+  });
+
+  it.each([
+    ["2", 2],
+    [" 25 ", 25],
+    ["1,000", 1000],
+    ["100000", 100000],
+  ])("accepts a maximum of %j", (maxMembers, expected) => {
+    expect(parseLevelInput({ ...valid, maxMembers })).toMatchObject({ ok: true, data: { max_members: expected } });
+  });
+
+  it.each([
+    ["0", "The maximum must be at least 1. Leave it empty for no limit."],
+    ["-3", "The maximum must be at least 1. Leave it empty for no limit."],
+    ["2.5", "Enter a whole number of members."],
+    ["ten", "Enter a whole number, or leave it empty for no limit."],
+    ["100001", "The maximum must be at most 100,000."],
+  ])("rejects a maximum of %j with a field message", (maxMembers, message) => {
+    expect(parseLevelInput({ ...valid, maxMembers })).toEqual({ ok: false, errors: { maxMembers: message } });
   });
 
   it("trims the name, collapses spaces and turns an empty description into null", () => {
@@ -98,7 +125,7 @@ describe("parseLevelInput", () => {
       dues: "-5",
       period: "weekly",
       approval: "maybe",
-      active: "on",
+      maxMembers: "0",
     });
     expect(result).toEqual({
       ok: false,
@@ -108,13 +135,22 @@ describe("parseLevelInput", () => {
         dues: "Dues cannot be negative.",
         period: "Choose a billing period: yearly, monthly or lifetime.",
         approval: "Choose automatic approval or officer review.",
+        maxMembers: "The maximum must be at least 1. Leave it empty for no limit.",
       },
     });
+  });
+
+  it("rejects an empty name with a field message", () => {
+    expect(parseLevelInput({ ...valid, name: "" })).toEqual({ ok: false, errors: { name: "Enter the level name." } });
   });
 
   it("rejects a name longer than 100 characters", () => {
     const result = parseLevelInput({ ...valid, name: "a".repeat(101) });
     expect(result).toEqual({ ok: false, errors: { name: "The name must be at most 100 characters." } });
+  });
+
+  it("accepts a name of exactly 100 characters", () => {
+    expect(parseLevelInput({ ...valid, name: "a".repeat(100) }).ok).toBe(true);
   });
 
   it("rejects dues with more than two decimals or that are not a number", () => {
@@ -132,10 +168,6 @@ describe("parseLevelInput", () => {
     const result = parseLevelInput({});
     expect(result.ok).toBe(false);
     if (!result.ok) expect(Object.keys(result.errors).sort()).toEqual(["approval", "dues", "name", "period"]);
-  });
-
-  it("rejects an unexpected active value", () => {
-    expect(parseLevelInput({ ...valid, active: "yes" }).ok).toBe(false);
   });
 });
 
@@ -166,11 +198,78 @@ describe("canManageLevels", () => {
   });
 });
 
+describe("duplicate names", () => {
+  const levels = [
+    { id: "1", name: "Regular", active: true },
+    { id: "2", name: "Young Alumni", active: false },
+  ];
+
+  it("finds a level with the same name, ignoring case and extra spaces", () => {
+    expect(findLevelWithName(levels, "  regular ")?.id).toBe("1");
+    expect(findLevelWithName(levels, "young   ALUMNI")?.id).toBe("2");
+    expect(findLevelWithName(levels, "Lifetime")).toBeNull();
+  });
+
+  it("skips the level being edited", () => {
+    expect(findLevelWithName(levels, "Regular", "1")).toBeNull();
+    expect(findLevelWithName(levels, "Regular", "2")?.id).toBe("1");
+  });
+
+  it("explains whether the name belongs to an archived level", () => {
+    expect(levelNameTakenMessage(levels[0])).toBe('A level named "Regular" already exists in this organization.');
+    expect(levelNameTakenMessage(levels[1])).toBe(
+      'An archived level is named "Young Alumni". Restore it or choose another name.',
+    );
+  });
+});
+
+describe("member limit", () => {
+  it("names the limit in the full-level message (same wording as the DB trigger)", () => {
+    expect(levelFullMessage("Board Seat", 2)).toBe('The level "Board Seat" is full: it allows at most 2 members.');
+    expect(levelFullMessage("Solo", 1)).toBe('The level "Solo" is full: it allows at most 1 member.');
+  });
+
+  it("is full once every seat is taken, never without a limit", () => {
+    expect(isLevelFull(2, 1)).toBe(false);
+    expect(isLevelFull(2, 2)).toBe(true);
+    expect(isLevelFull(null, 500)).toBe(false);
+  });
+
+  it("formats the maximum", () => {
+    expect(formatMaxMembers(null)).toBe("No limit");
+    expect(formatMaxMembers(1)).toBe("Up to 1 member");
+    expect(formatMaxMembers(1500)).toBe("Up to 1,500 members");
+  });
+
+  it("explains a maximum below the seats already taken", () => {
+    expect(maxBelowSeatsMessage(3)).toBe("3 members already hold this level. Enter at least 3, or leave it empty for no limit.");
+    expect(maxBelowSeatsMessage(1)).toBe("1 member already holds this level. Enter at least 1, or leave it empty for no limit.");
+  });
+});
+
+describe("moveLevelId", () => {
+  const ids = ["a", "b", "c"];
+
+  it("swaps with the neighbour", () => {
+    expect(moveLevelId(ids, "b", "up")).toEqual(["b", "a", "c"]);
+    expect(moveLevelId(ids, "b", "down")).toEqual(["a", "c", "b"]);
+    expect(ids).toEqual(["a", "b", "c"]);
+  });
+
+  it("returns null at the ends or for an unknown id", () => {
+    expect(moveLevelId(ids, "a", "up")).toBeNull();
+    expect(moveLevelId(ids, "c", "down")).toBeNull();
+    expect(moveLevelId(ids, "z", "up")).toBeNull();
+  });
+});
+
 describe("database errors", () => {
-  it("recognizes duplicate names and levels still in use", () => {
+  it("recognizes duplicate names, full levels and archived levels", () => {
     expect(isLevelNameTakenError({ code: "23505" })).toBe(true);
     expect(isLevelNameTakenError({ code: "23503" })).toBe(false);
-    expect(isLevelInUseError({ code: "23503" })).toBe(true);
-    expect(isLevelInUseError(null)).toBe(false);
+    expect(isLevelFullError({ code: "ML001" })).toBe(true);
+    expect(isLevelFullError(null)).toBe(false);
+    expect(isLevelArchivedError({ code: "ML002" })).toBe(true);
+    expect(isLevelArchivedError({ code: "ML001" })).toBe(false);
   });
 });
