@@ -17,6 +17,14 @@ export const LEVEL_NAME_MAX_LENGTH = 100;
 export const LEVEL_DESCRIPTION_MAX_LENGTH = 500;
 /** ₱10,000,000.00. Keeps dues far below the integer column limit (2,147,483,647 centavos). */
 export const LEVEL_MAX_DUES_CENTAVOS = 1_000_000_000;
+/** Upper bound for a level's maximum number of members (the DB only requires > 0). */
+export const LEVEL_MAX_MEMBERS_LIMIT = 100_000;
+
+/**
+ * Member statuses that take a seat on a level and count against `max_members`.
+ * Mirror of membership.is_level_seat_status() (migration 20261209000000); keep both in sync.
+ */
+export const LEVEL_SEAT_STATUSES = ["pending_payment", "active", "grace", "suspended"] as const;
 
 export const LEVEL_PERIOD_LABELS: Record<LevelPeriod, string> = {
   year: "Yearly",
@@ -87,11 +95,29 @@ const descriptionSchema = z
   )
   .transform((value) => (value === "" ? null : value));
 
-/** HTML checkboxes send "on" when ticked and nothing when unticked. */
-const checkboxSchema = z
-  .union([z.literal("on"), z.literal("true"), z.literal("false"), z.boolean(), z.null()])
+/**
+ * Maximum number of members, as typed ("", "25", "1,000"). Empty means no limit (null).
+ * Whole numbers from 1 to LEVEL_MAX_MEMBERS_LIMIT.
+ */
+export const maxMembersSchema = z
+  .string()
   .optional()
-  .transform((value) => value === true || value === "on" || value === "true");
+  .transform((raw, ctx): number | null => {
+    const value = (raw ?? "").trim().replace(/,/g, "");
+    if (value === "") return null;
+    const fail = (message: string) => {
+      ctx.addIssue({ code: "custom", message });
+      return z.NEVER;
+    };
+    if (!/^-?\d+(\.\d+)?$/.test(value)) return fail("Enter a whole number, or leave it empty for no limit.");
+    const count = Number(value);
+    if (!Number.isInteger(count)) return fail("Enter a whole number of members.");
+    if (count < 1) return fail("The maximum must be at least 1. Leave it empty for no limit.");
+    if (count > LEVEL_MAX_MEMBERS_LIMIT) {
+      return fail(`The maximum must be at most ${LEVEL_MAX_MEMBERS_LIMIT.toLocaleString("en-PH")}.`);
+    }
+    return count;
+  });
 
 export const levelInputSchema = z.object({
   name: nameSchema,
@@ -99,7 +125,7 @@ export const levelInputSchema = z.object({
   dues: duesSchema,
   period: z.enum(LEVEL_PERIODS, { error: "Choose a billing period: yearly, monthly or lifetime." }),
   approval: z.enum(LEVEL_APPROVALS, { error: "Choose automatic approval or officer review." }),
-  active: checkboxSchema,
+  maxMembers: maxMembersSchema,
 });
 
 /** Columns written to membership.membership_levels (dues already in centavos). */
@@ -109,13 +135,13 @@ export type LevelInput = {
   dues_centavos: number;
   period: LevelPeriod;
   approval: LevelApproval;
-  active: boolean;
+  max_members: number | null;
 };
 
-export type LevelField = "name" | "description" | "dues" | "period" | "approval" | "active";
+export type LevelField = "name" | "description" | "dues" | "period" | "approval" | "maxMembers";
 export type LevelFieldErrors = Partial<Record<LevelField, string>>;
 
-const LEVEL_FIELDS: readonly string[] = ["name", "description", "dues", "period", "approval", "active"];
+const LEVEL_FIELDS: readonly string[] = ["name", "description", "dues", "period", "approval", "maxMembers"];
 
 /** Validates the level form. Returns the row to write, or one message per invalid field. */
 export function parseLevelInput(
@@ -123,8 +149,8 @@ export function parseLevelInput(
 ): { ok: true; data: LevelInput } | { ok: false; errors: LevelFieldErrors } {
   const parsed = levelInputSchema.safeParse(input);
   if (parsed.success) {
-    const { dues, ...rest } = parsed.data;
-    return { ok: true, data: { ...rest, dues_centavos: dues } };
+    const { dues, maxMembers, ...rest } = parsed.data;
+    return { ok: true, data: { ...rest, dues_centavos: dues, max_members: maxMembers } };
   }
   const errors: LevelFieldErrors = {};
   for (const issue of parsed.error.issues) {
@@ -137,7 +163,66 @@ export function parseLevelInput(
   return { ok: false, errors };
 }
 
-/** Org roles that may create, edit and delete levels (matches the RLS write policies). */
+/** Key used to compare level names the way the DB unique index does (lower(btrim(name))). */
+export function levelNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * The existing level (archived ones included) that already uses `name` in this org, ignoring
+ * case and extra spaces, or null. `exceptId` skips the level being edited.
+ */
+export function findLevelWithName<T extends { id: string; name: string }>(
+  levels: readonly T[],
+  name: string,
+  exceptId: string | null = null,
+): T | null {
+  const key = levelNameKey(name);
+  return levels.find((level) => level.id !== exceptId && levelNameKey(level.name) === key) ?? null;
+}
+
+export function levelNameTakenMessage(existing: { name: string; active: boolean }): string {
+  return existing.active
+    ? `A level named "${existing.name}" already exists in this organization.`
+    : `An archived level is named "${existing.name}". Restore it or choose another name.`;
+}
+
+/** "Up to 2 members", "Up to 1 member", "No limit". */
+export function formatMaxMembers(maxMembers: number | null): string {
+  if (maxMembers === null) return "No limit";
+  return `Up to ${maxMembers.toLocaleString("en-PH")} member${maxMembers === 1 ? "" : "s"}`;
+}
+
+/** Shown when an approval would go over the level's maximum (same wording as the DB trigger). */
+export function levelFullMessage(levelName: string, maxMembers: number): string {
+  return `The level "${levelName}" is full: it allows at most ${maxMembers} member${maxMembers === 1 ? "" : "s"}.`;
+}
+
+/** Field message when an officer lowers the maximum below the members who already hold a seat. */
+export function maxBelowSeatsMessage(seatsTaken: number): string {
+  return `${seatsTaken} member${seatsTaken === 1 ? " already holds" : "s already hold"} this level. Enter at least ${seatsTaken}, or leave it empty for no limit.`;
+}
+
+/** True when the level has a maximum and every seat is taken. */
+export function isLevelFull(maxMembers: number | null, seatsTaken: number): boolean {
+  return maxMembers !== null && seatsTaken >= maxMembers;
+}
+
+/**
+ * New order after moving `id` one place up or down. Returns null when it cannot move (already
+ * first/last, or unknown id), so callers can skip the write.
+ */
+export function moveLevelId(ids: readonly string[], id: string, direction: "up" | "down"): string[] | null {
+  const from = ids.indexOf(id);
+  if (from === -1) return null;
+  const to = direction === "up" ? from - 1 : from + 1;
+  if (to < 0 || to >= ids.length) return null;
+  const next = [...ids];
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
+
+/** Org roles that may create, edit, archive and reorder levels (matches the RLS write policies). */
 export const LEVEL_MANAGER_ROLES = ["owner", "admin"] as const;
 
 export function canManageLevels(access: string | null | undefined): boolean {
@@ -149,7 +234,12 @@ export function isLevelNameTakenError(error: { code?: string } | null | undefine
   return error?.code === "23505";
 }
 
-/** Postgres foreign_key_violation: members or applications still use the level. */
-export function isLevelInUseError(error: { code?: string } | null | undefined): boolean {
-  return error?.code === "23503";
+/** Raised by the members_check_level_capacity trigger when an approval would exceed max_members. */
+export function isLevelFullError(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "ML001";
+}
+
+/** Raised by the members_check_level_capacity trigger when a member is put on an archived level. */
+export function isLevelArchivedError(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "ML002";
 }

@@ -89,14 +89,14 @@ Copy the Client ID and Secret into the Supabase Google provider settings, not in
 
 ## Data model
 
-Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) and `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies) and `20261209000000_membership_levels_complete.sql` (level member limit, archive-only levels, level order). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
 
 | Table | Purpose |
 |---|---|
 | `organizations` | Tenant (club / alumni group): `slug`, `name`, `logo_path`, `primary_color`, `settings` jsonb (`membership_year` calendar/anniversary, `grace_days`, `directory_enabled`, `plan`) |
 | `profiles` | One per auth user (`id = auth.users.id`), auto-created on sign-up. Not org-scoped |
 | `org_roles` | Org officers: `owner`, `admin`, `treasurer` (unique per org + profile) |
-| `membership_levels` | Levels/tiers: dues (centavos), period year/month/lifetime, approval auto/review, `max_members` |
+| `membership_levels` | Levels/tiers: dues (centavos), period year/month/lifetime, approval auto/review, `max_members`, `sort_order` (join page order), `active` (`false` = archived). Names are unique per org ignoring case. Levels are never deleted: archive them |
 | `members` | Membership in an org: `member_no`, level, status, `joined_on`/`expires_on`, directory opt-in, `batch`, `custom` jsonb, `profile_id` (null until claimed) |
 | `member_status_history` | Every status change (written by trigger; read-only) |
 | `applications` | Public apply form submissions (anon may insert), review status/notes |
@@ -126,6 +126,8 @@ Functions (call with `supabase.rpc(...)`):
 | `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
 | `log_audit(org_id, action, target_table, target_id, before, after)` | The only way to write `audit_log`; returns the row id. Officers may log anything in their org; members only actions on their own member row (`target_table = 'members'`) or own payments (`'payments'`). Called without a user (service role) it logs a system action with `actor_id` null |
 | `is_my_member_in_org(org, member)`, `try_uuid(text)` | Storage policy helpers (member row belongs to the caller **and** to that org; safe text→uuid cast) |
+| `set_level_order(org, level_ids[])` | Owner/admin: sets every level's `sort_order` from the array position (must list every level of the org once) |
+| `is_level_seat_status(status)` | True for statuses that take a seat on a level (`pending_payment`, `active`, `grace`, `suspended`) |
 
 Access (RLS): officers manage their own org (owner: everything; admin: everything except owner roles, finance included; treasurer: invoices/payments/receipts plus member status/dates). Members read their own member row, invoices, payments, receipts and sent announcements, and may submit pending payments for their own open invoices. Only officers queue outbox rows directly; nobody writes `audit_log` except through `log_audit()`. Anonymous visitors only read `public_organizations`, active levels and custom field definitions, and insert applications. Platform admins can read everything.
 
@@ -142,6 +144,12 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 "The member" means the caller's claimed member row (`members.profile_id = auth.uid()`) **in that org** (`is_my_member_in_org`). Officers are owner/admin/treasurer; platform admins can read private buckets but never write. Use unique file names (e.g. a uuid) so uploads never need to overwrite. Files from the public apply form (no member row yet) are uploaded by server code with the service role. `organizations.logo_path`, `profiles.photo_path` and `payments.proof_path` hold these object paths.
 
+### Membership levels (MEM-03)
+
+- `/o/[slug]/levels` lists the org's levels; owners and admins create, edit, reorder (up/down) and archive them. Validation lives in `src/lib/domain/membership-level.ts`; data access in `src/lib/levels.ts`.
+- **Member limit:** trigger `members_check_level_capacity` refuses to give a seat (`pending_payment`, `active`, `grace`, `suspended`) on a level whose `max_members` seats are all taken, raising SQLSTATE `ML001` with a message naming the limit (`The level "X" is full: it allows at most 2 members.`). `applied` members do not hold a seat yet, so the refusal happens at approval. Detect it with `isLevelFullError()`.
+- **Archive, never delete:** `active = false` hides a level from the join page and level pickers (use `getSelectableLevels()`); members already on it keep it and can still renew. Putting a new member on an archived level raises `ML002` (`isLevelArchivedError()`). There is no delete policy.
+
 ### Organizations in the app (MEM-01)
 
 - `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing.
@@ -150,7 +158,7 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 ### SQL tests (local Postgres only)
 
-`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only); `supabase/tests/membership_levels_complete.test.sql` checks the member limit, archiving, level order and the DB field rules (add `-f supabase/migrations/20261209000000_membership_levels_complete.sql` after the other migrations). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d <scratch-db> \
@@ -158,6 +166,7 @@ psql -v ON_ERROR_STOP=1 -d <scratch-db> \
   -f supabase/migrations/20261207000000_init_membership_schema.sql \
   -f supabase/migrations/20261207010000_data_foundation.sql \
   -f supabase/migrations/20261207020000_foundation_fixes.sql \
+  -f supabase/migrations/20261209000000_membership_levels_complete.sql \
   -f supabase/seed.sql \
   -f supabase/tests/foundation_fixes.test.sql   # prints PASS lines, rolls back
 ```
