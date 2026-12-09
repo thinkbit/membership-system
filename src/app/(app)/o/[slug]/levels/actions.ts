@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
@@ -35,20 +35,31 @@ export type LevelFormState = {
   values?: LevelFormValues;
 };
 
-const FORBIDDEN_MESSAGE = "Only owners and admins can change membership levels.";
 const MISSING_MESSAGE = "That level no longer exists.";
+const INVALID_REQUEST_MESSAGE = "That request was not valid. Reload the page and try again.";
+
+/*
+ * Server actions are public POST endpoints, and arguments passed with .bind() on the client are
+ * sent back by the browser, so every argument is untrusted: check its type here, never in the UI.
+ */
+const slugArgSchema = z.string();
 const levelIdSchema = z.uuid();
+const archiveArgSchema = z.boolean();
 const directionSchema = z.enum(["up", "down"]);
 
 /**
- * Resolves the org and checks the caller is an owner or admin of it. Server actions are plain
- * POST endpoints, so this runs on every write; RLS (membership_levels_*_managers) is the backstop.
+ * Resolves the org and checks the caller is an owner or admin of it. Runs first in every write
+ * action. Signed-out callers go to /login; everyone else who is not an owner or admin of this org
+ * (treasurer, member, platform admin, outsider, unknown or malformed slug) gets HTTP 403 from
+ * forbidden(), and nothing is written. RLS (membership_levels_*_managers) is the backstop.
+ * The org id always comes from this lookup, never from the request.
  */
-async function getManagedOrg(slug: string): Promise<{ org: OrgSummary } | { message: string }> {
+async function requireLevelManager(slug: unknown): Promise<OrgSummary> {
   await requireUser();
-  const org = await getOrganizationBySlug(slug);
-  if (!org || !canManageLevels(org.access)) return { message: FORBIDDEN_MESSAGE };
-  return { org };
+  const parsedSlug = slugArgSchema.safeParse(slug);
+  const org = parsedSlug.success ? await getOrganizationBySlug(parsedSlug.data) : null;
+  if (!org || !canManageLevels(org.access)) forbidden();
+  return org;
 }
 
 /** Every level of the org (archived included), or null when they cannot be read. */
@@ -120,10 +131,9 @@ export async function saveLevel(
   _prev: LevelFormState,
   formData: FormData,
 ): Promise<LevelFormState> {
+  const org = await requireLevelManager(slug);
+  if (!(formData instanceof FormData)) return { message: INVALID_REQUEST_MESSAGE };
   const values = readValues(formData);
-  const access = await getManagedOrg(slug);
-  if ("message" in access) return { message: access.message, values };
-  const { org } = access;
 
   if (levelId !== null && !levelIdSchema.safeParse(levelId).success) {
     return { message: MISSING_MESSAGE, values };
@@ -181,8 +191,8 @@ export async function saveLevel(
     await audit(supabase, org.id, "membership_level.update", before.id, auditSnapshot(before), parsed.data);
   }
 
-  revalidateLevelPages(slug);
-  redirect(`/o/${slug}/levels?saved=${before === null ? "created" : "updated"}`);
+  revalidateLevelPages(org.slug);
+  redirect(`/o/${org.slug}/levels?saved=${before === null ? "created" : "updated"}`);
 }
 
 export type ArchiveLevelState = { message?: string };
@@ -196,9 +206,9 @@ export async function setLevelArchived(
   levelId: string,
   archive: boolean,
 ): Promise<ArchiveLevelState> {
-  const access = await getManagedOrg(slug);
-  if ("message" in access) return { message: access.message };
-  const { org } = access;
+  const org = await requireLevelManager(slug);
+  // A crafted request could send "false" (a truthy string) and archive instead of restore.
+  if (!archiveArgSchema.safeParse(archive).success) return { message: INVALID_REQUEST_MESSAGE };
   if (!levelIdSchema.safeParse(levelId).success) return { message: MISSING_MESSAGE };
 
   const supabase = await createClient();
@@ -221,8 +231,8 @@ export async function setLevelArchived(
     { active: !archive },
   );
 
-  revalidateLevelPages(slug);
-  redirect(`/o/${slug}/levels?saved=${archive ? "archived" : "restored"}`);
+  revalidateLevelPages(org.slug);
+  redirect(`/o/${org.slug}/levels?saved=${archive ? "archived" : "restored"}`);
 }
 
 /**
@@ -230,27 +240,26 @@ export async function setLevelArchived(
  * place at the end. The whole order is written in one statement by set_level_order().
  */
 export async function moveLevel(slug: string, levelId: string, direction: string): Promise<void> {
-  const access = await getManagedOrg(slug);
-  if ("message" in access) redirect(`/o/${slug}/levels?error=forbidden`);
-  const { org } = access;
+  const org = await requireLevelManager(slug);
+  const listPath = `/o/${org.slug}/levels`;
   const dir = directionSchema.safeParse(direction);
-  if (!dir.success || !levelIdSchema.safeParse(levelId).success) redirect(`/o/${slug}/levels?error=order`);
+  if (!dir.success || !levelIdSchema.safeParse(levelId).success) redirect(`${listPath}?error=order`);
 
   const levels = await loadAllLevels(org.id);
-  if (!levels) redirect(`/o/${slug}/levels?error=order`);
+  if (!levels) redirect(`${listPath}?error=order`);
 
   const activeIds = levels.filter((level) => level.active).map((level) => level.id);
   const archivedIds = levels.filter((level) => !level.active).map((level) => level.id);
   const nextActive = moveLevelId(activeIds, levelId, dir.data);
   // Already first or last: nothing to write.
-  if (!nextActive) redirect(`/o/${slug}/levels`);
+  if (!nextActive) redirect(listPath);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_level_order", {
     org: org.id,
     level_ids: [...nextActive, ...archivedIds],
   });
-  if (error) redirect(`/o/${slug}/levels?error=order`);
+  if (error) redirect(`${listPath}?error=order`);
   await audit(
     supabase,
     org.id,
@@ -260,6 +269,6 @@ export async function moveLevel(slug: string, levelId: string, direction: string
     { order: nextActive },
   );
 
-  revalidateLevelPages(slug);
-  redirect(`/o/${slug}/levels?saved=moved`);
+  revalidateLevelPages(org.slug);
+  redirect(`${listPath}?saved=moved`);
 }

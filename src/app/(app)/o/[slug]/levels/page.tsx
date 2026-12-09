@@ -31,7 +31,6 @@ const SAVED_MESSAGES: Record<string, string> = {
 
 const ERROR_MESSAGES: Record<string, string> = {
   order: "We could not change the order. Please try again.",
-  forbidden: "Only owners and admins can change membership levels.",
 };
 
 async function loadLevels(orgId: string, { officerView }: { officerView: boolean }) {
