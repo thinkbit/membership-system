@@ -16,6 +16,19 @@ describe("isPublicRoute", () => {
   });
 });
 
+describe("isPublicRoute: join page (MEM-04)", () => {
+  it("opens /o/<slug>/join to signed-out visitors", () => {
+    expect(isPublicRoute("/o/sample-alumni/join")).toBe(true);
+    expect(isPublicRoute("/o/sample-alumni/join/")).toBe(true);
+  });
+
+  it("keeps every other org page signed-in only", () => {
+    for (const path of ["/o", "/o/sample-alumni", "/o/sample-alumni/levels", "/o/sample-alumni/join/x", "/o//join", "/o/a/b/join", "/o/sample-alumni/joined"]) {
+      expect(isPublicRoute(path), path).toBe(false);
+    }
+  });
+});
+
 describe("isAdminRoute", () => {
   it("matches /admin and its sub-paths only", () => {
     expect(isAdminRoute("/admin")).toBe(true);
