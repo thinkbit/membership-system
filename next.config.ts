@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  experimental: {
+    // Enables forbidden() (HTTP 403) in server actions, e.g. the membership level actions.
+    authInterrupts: true,
+  },
   turbopack: {
     rules: {
       "*.css": {
