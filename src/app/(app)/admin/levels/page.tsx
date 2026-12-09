@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Membership levels" };
  */
 export default async function AdminLevelsPage() {
   const supabase = await createClient();
-  const [{ data: levels }, { data: orgs }] = await Promise.all([
+  const [{ data: levels, error: levelsError }, { data: orgs, error: orgsError }] = await Promise.all([
     supabase
       .from("membership_levels")
       .select("id, org_id, name, dues_centavos, period, approval, active")
@@ -39,7 +39,14 @@ export default async function AdminLevelsPage() {
         </p>
       </div>
 
-      {rows.length === 0 ? (
+      {levelsError || orgsError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          We could not load the membership levels. Reload the page to try again.
+        </p>
+      ) : rows.length === 0 ? (
         <EmptyState icon={Layers} title="No membership levels yet" />
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
@@ -77,7 +84,7 @@ export default async function AdminLevelsPage() {
                     <td className="hidden px-4 py-3 md:table-cell">{LEVEL_APPROVAL_LABELS[level.approval]}</td>
                     <td className="px-4 py-3">
                       <Badge variant={level.active ? "secondary" : "outline"}>
-                        {level.active ? "Active" : "Inactive"}
+                        {level.active ? "Active" : "Archived"}
                       </Badge>
                     </td>
                   </tr>

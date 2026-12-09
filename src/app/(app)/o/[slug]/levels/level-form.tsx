@@ -67,12 +67,14 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
           id="name"
           name="name"
           defaultValue={values.name}
-          maxLength={LEVEL_NAME_MAX_LENGTH}
           required
           aria-invalid={errors.name ? true : undefined}
-          aria-describedby={describedBy("name")}
+          aria-describedby={describedBy("name", "name-hint")}
           placeholder="Regular"
         />
+        <p id="name-hint" className="text-xs text-muted-foreground">
+          Up to {LEVEL_NAME_MAX_LENGTH} characters. Must be unique in this organization.
+        </p>
         <FieldError field="name" message={errors.name} />
       </div>
 
@@ -182,23 +184,23 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
         <FieldError field="approval" message={errors.approval} />
       </fieldset>
 
-      <div className="space-y-1">
-        <label className="flex cursor-pointer items-start gap-2 text-sm has-focus-visible:rounded-md has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50">
-          <input
-            type="checkbox"
-            name="active"
-            defaultChecked={values.active}
-            aria-describedby="active-hint"
-            className="mt-0.5 size-4 accent-primary outline-none"
-          />
-          <span>
-            <span className="font-medium">Active</span>
-            <span id="active-hint" className="block text-xs text-muted-foreground">
-              Active levels appear on the public join page. Inactive levels stay in this list for officers.
-            </span>
-          </span>
-        </label>
-        <FieldError field="active" message={errors.active} />
+      <div className="space-y-2">
+        <Label htmlFor="maxMembers">Maximum members (optional)</Label>
+        <Input
+          id="maxMembers"
+          name="maxMembers"
+          defaultValue={values.maxMembers}
+          inputMode="numeric"
+          autoComplete="off"
+          className="sm:max-w-48"
+          aria-invalid={errors.maxMembers ? true : undefined}
+          aria-describedby={describedBy("maxMembers", "maxMembers-hint")}
+          placeholder="No limit"
+        />
+        <p id="maxMembers-hint" className="text-xs text-muted-foreground">
+          Approvals stop once this many members hold the level. Leave empty for no limit.
+        </p>
+        <FieldError field="maxMembers" message={errors.maxMembers} />
       </div>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
