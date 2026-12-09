@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { claimMemberships } from "@/lib/auth/claim";
 import { isAllowedEmailDomain } from "@/lib/auth/email-domain";
 import { sendCodeSchema, verifyCodeSchema } from "@/lib/auth/login-input";
 import { getAllowedEmailDomain, getSiteUrl } from "@/lib/env";
@@ -75,11 +76,29 @@ export async function verifyEmailCode(formData: FormData) {
   });
 
   if (error) redirect(loginUrl({ step: "code", email: parsed.data.email, error: "code", next }));
+  await claimMemberships(supabase);
   redirect(next);
 }
 
+/** Ends this browser's session only. */
 export async function signOut() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
+}
+
+/**
+ * "Sign out on all devices": revokes every session of this user on the Auth server. Other
+ * browsers are signed out on their next page load, because requireUser() validates the session
+ * with the Auth server (getUser), and their refresh tokens no longer work.
+ */
+export async function signOutEverywhere() {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut({ scope: "global" });
+  if (error) {
+    // Still end this browser's session, but tell the user the other devices may be signed in.
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/login?error=signout_all");
+  }
+  redirect("/login?signed_out=all");
 }

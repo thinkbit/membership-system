@@ -26,6 +26,8 @@ const ERRORS: Record<string, (domain: string) => string> = {
   rate: () => "Too many attempts. Wait a minute, then try again.",
   code: () => "That code is wrong or has expired. Check the latest email or request a new code.",
   auth: () => "Sign-in failed or was cancelled. Please try again.",
+  signout_all: () =>
+    "You are signed out here, but we could not reach the sign-in server to end your other sessions. Sign in, then try 'Sign out on all devices' again.",
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -40,6 +42,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
   const domain = getAllowedEmailDomain();
   const errorMessage = errorKey ? (ERRORS[errorKey] ?? ERRORS.auth)(domain) : null;
+  const infoMessage =
+    !errorMessage && params.signed_out === "all" ? "You are signed out on all your devices." : null;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
@@ -63,6 +67,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {infoMessage && (
+            <p role="status" className="rounded-md border bg-accent px-3 py-2 text-sm text-accent-foreground">
+              {infoMessage}
+            </p>
+          )}
           {errorMessage && (
             <p
               role="alert"
