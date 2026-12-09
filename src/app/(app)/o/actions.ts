@@ -19,7 +19,7 @@ export type CreateOrganizationState = {
 };
 
 /**
- * Creates an organization owned by the signed-in user, then opens /o/[slug].
+ * Creates an organization owned by the signed-in user, then continues the setup wizard (step 2 of 4).
  * Validation runs on the server; membership.create_organization() inserts the org and the
  * owner row in one transaction, so a rejected request never leaves a half-created org.
  */
@@ -55,5 +55,5 @@ export async function createOrganization(
     return { message: "We could not create the organization. Please try again.", values };
   }
 
-  redirect(`/o/${parsed.data.slug}`);
+  redirect(`/o/${parsed.data.slug}/setup?step=2`);
 }

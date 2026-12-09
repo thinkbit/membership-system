@@ -14,6 +14,25 @@ describe("isPublicRoute", () => {
       expect(isPublicRoute(path), path).toBe(false);
     }
   });
+
+  it("opens only the org landing page /o/<slug>", () => {
+    for (const path of ["/o/sample-alumni", "/o/sample-alumni/"]) {
+      expect(isPublicRoute(path), path).toBe(true);
+    }
+    for (const path of [
+      "/o",
+      "/o/",
+      "/o/new",
+      "/o/new/",
+      "/o/sample-alumni/settings",
+      "/o/sample-alumni/setup",
+      "/o/sample-alumni/dashboard",
+      "/o/sample-alumni/levels/new",
+      "/other/sample-alumni",
+    ]) {
+      expect(isPublicRoute(path), path).toBe(false);
+    }
+  });
 });
 
 describe("isPublicRoute: join page (MEM-04)", () => {
@@ -23,7 +42,7 @@ describe("isPublicRoute: join page (MEM-04)", () => {
   });
 
   it("keeps every other org page signed-in only", () => {
-    for (const path of ["/o", "/o/sample-alumni", "/o/sample-alumni/levels", "/o/sample-alumni/join/x", "/o//join", "/o/a/b/join", "/o/sample-alumni/joined"]) {
+    for (const path of ["/o", "/o/sample-alumni/levels", "/o/sample-alumni/join/x", "/o//join", "/o/a/b/join", "/o/sample-alumni/joined"]) {
       expect(isPublicRoute(path), path).toBe(false);
     }
   });
