@@ -48,7 +48,7 @@ supabase/tests/       SQL RLS checks for a local throwaway Postgres (see README 
 - References to another org-scoped row use a composite FK `(org_id, x_id) references t (org_id, id)` so rows can never point at another org.
 - New SECURITY DEFINER functions: `set search_path = ''`, schema-qualify every name, revoke from `public`/`anon` unless anon truly needs it.
 - Never grant `anon` access to member, finance or log tables. Public pages read through a narrow view or function (see `public_organizations`).
-- After changing SQL, add or update checks in `supabase/tests/` and run them on a local Postgres (README "SQL tests"), and update `src/lib/supabase/types.ts` in the same PR (currently hand-written with string unions for CHECK columns; if you regenerate with
+- After changing SQL, add checks in a new `supabase/tests/<topic>.test.sql` file and run `bash supabase/tests/run.sh` on a local Postgres (README "SQL tests"), and update `src/lib/supabase/types.ts` in the same PR (currently hand-written with string unions for CHECK columns; if you regenerate with
   `npx supabase gen types typescript --project-id <ref> --schema membership > src/lib/supabase/types.ts`, re-add the exported helper types at the bottom and `MemberStatus`/`OrgRole`/`OrganizationSettings`).
 - Server code must check access with `requireUser()` / `requireRole("admin")` from `@/lib/auth/session`; the proxy check is only optimistic.
 - Two kinds of roles: `user_roles` / `is_admin()` = **platform** admin (SaaS operators, read-only across orgs). `org_roles` = **org officers** (`owner`, `admin`, `treasurer`) per organization. Users without a `user_roles` row are `member` at platform level.
@@ -70,11 +70,17 @@ supabase/tests/       SQL RLS checks for a local throwaway Postgres (see README 
 - Stay inside your task's scope. When you build a page, replace its `<PlaceholderPage />` and keep the nav entry in `src/config/navigation.ts`.
 - UI: shadcn/ui components + Tailwind tokens (`bg-primary`, `text-muted-foreground`, `bg-brand`); no hardcoded colors. Mobile-first, check 375px and 1440px. Labels on inputs, `aria-label` on icon-only buttons, visible focus.
 
+## Avoiding merge conflicts (many people work at once)
+- **Update from `main` first.** Before opening the PR, and again before clicking "Fixes pushed": `git fetch origin && git merge origin/main`, resolve any conflicts, then rerun all checks. Never open a PR that GitHub shows as "has conflicts".
+- **Migration file names use the current UTC time**, never `000000`: `supabase/migrations/$(date -u +%Y%m%d%H%M%S)_short_name.sql`. No two files may share the number (Supabase identifies migrations by it). If, after updating from `main`, another migration has the same number as yours, rename yours to a later time and update every reference to it.
+- **SQL tests go in a new file** `supabase/tests/<topic>.test.sql`; never append to another task's test file. `bash supabase/tests/run.sh` runs every `*.test.sql` file automatically; add one line for your file to the README "SQL tests" list.
+- **Shared files: add, don't rewrite.** In `README.md` add a new bullet or a new section for your work; don't reword shared paragraphs or command blocks. In `src/lib/supabase/types.ts` add new tables and functions as their own blocks; don't reorder or reformat existing ones. In `src/config/navigation.ts` change only your own entries.
+
 ## Before opening a PR
 ```
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-All must pass (CI runs the same plus a license check). Build must work with placeholder env values: no network calls at build time.
+All must pass (CI runs the same plus a license check). Build must work with placeholder env values: no network calls at build time. If you touched SQL, also run `bash supabase/tests/run.sh` locally.
 
 ## Git
 - Branch: `feat/mem-XX-short-name` (or `fix/...`). Never push to `main`.

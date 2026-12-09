@@ -158,18 +158,21 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 ### SQL tests (local Postgres only)
 
-`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only); `supabase/tests/membership_levels_complete.test.sql` checks the member limit, archiving, level order and the DB field rules (add `-f supabase/migrations/20261209000000_membership_levels_complete.sql` after the other migrations). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+Run the SQL/RLS tests on a throwaway local Postgres 16 (never on a Supabase project):
 
 ```bash
-psql -v ON_ERROR_STOP=1 -d <scratch-db> \
-  -f supabase/tests/00_local_supabase_stub.sql \
-  -f supabase/migrations/20261207000000_init_membership_schema.sql \
-  -f supabase/migrations/20261207010000_data_foundation.sql \
-  -f supabase/migrations/20261207020000_foundation_fixes.sql \
-  -f supabase/migrations/20261209000000_membership_levels_complete.sql \
-  -f supabase/seed.sql \
-  -f supabase/tests/foundation_fixes.test.sql   # prints PASS lines, rolls back
+PGHOST=localhost PGUSER=postgres bash supabase/tests/run.sh    # every test file
+bash supabase/tests/run.sh org_onboarding                      # one file
 ```
+
+For each `supabase/tests/*.test.sql` file it creates a fresh database, applies `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins), every migration in file-name order and `supabase/seed.sql`, then runs the file. Every check prints `PASS`; the first `FAIL` or `ERROR` stops the run.
+
+What each file checks. A new test is a new file plus one line here; no other changes are needed:
+
+- `foundation_fixes.test.sql`: the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs).
+- `org_onboarding.test.sql`: org creation, slug rejection and isolation between orgs.
+- `membership_levels.test.sql`: who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only).
+- `membership_levels_complete.test.sql`: the member limit, archiving, level order and the DB field rules.
 
 ## How auth works
 
