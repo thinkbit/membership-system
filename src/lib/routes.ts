@@ -5,6 +5,12 @@
 /** Routes reachable without signing in. A prefix also covers its sub-paths. */
 export const PUBLIC_ROUTES = ["/login", "/auth", "/forbidden", "/apply", "/verify", "/directory"] as const;
 
+/**
+ * Public routes under a dynamic segment (no sign-in): the join page `/o/<slug>/join` (MEM-04).
+ * Only the exact page matches; every other `/o/...` page still needs sign-in.
+ */
+export const PUBLIC_ROUTE_PATTERNS: readonly RegExp[] = [/^\/o\/[^/]+\/join\/?$/];
+
 /** Routes that require the admin role. */
 export const ADMIN_ROUTES = ["/admin"] as const;
 
@@ -19,7 +25,11 @@ function matches(pathname: string, prefix: string): boolean {
 }
 
 export function isPublicRoute(pathname: string): boolean {
-  return PUBLIC_ROUTES.some((p) => matches(pathname, p)) || ORG_LANDING_PATTERN.test(pathname);
+  return (
+    PUBLIC_ROUTES.some((p) => matches(pathname, p)) ||
+    PUBLIC_ROUTE_PATTERNS.some((re) => re.test(pathname)) ||
+    ORG_LANDING_PATTERN.test(pathname)
+  );
 }
 
 export function isAdminRoute(pathname: string): boolean {

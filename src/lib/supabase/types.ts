@@ -353,6 +353,9 @@ export type Database = {
           notes: string | null;
           decided_at: string | null;
           created_at: string;
+          /** MEM-04-1: set by the DB on insert; immutable. */
+          consent_at: string | null;
+          privacy_notice_version: string | null;
         };
         Insert: {
           id?: string;
@@ -369,6 +372,8 @@ export type Database = {
           notes?: string | null;
           decided_at?: string | null;
           created_at?: string;
+          consent_at?: string | null;
+          privacy_notice_version?: string | null;
         };
         Update: {
           id?: string;
@@ -385,6 +390,8 @@ export type Database = {
           notes?: string | null;
           decided_at?: string | null;
           created_at?: string;
+          consent_at?: string | null;
+          privacy_notice_version?: string | null;
         };
         Relationships: [
           {
