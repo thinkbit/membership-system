@@ -156,6 +156,13 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 - `/o/[slug]` is the org's space. `src/lib/orgs.ts` loads the org through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404.
 - The header org switcher lists the orgs you belong to (officer or claimed member).
 
+### Officer dashboard (MEM-10)
+
+- `/o/[slug]/dashboard` shows an org's KPIs to its owners, admins and treasurers (platform admins read-only; members get 403). `/admin` lists every org with a link to its dashboard.
+- **Members by status**: one count per status on `members`, the same rows (and RLS) as the members table.
+- **Renewals due in 30 days**: active members whose `expires_on` is today through today + 29 days, using the Manila date (`renewalWindow()` in `src/lib/domain/dashboard.ts`).
+- **Dues collected this month / this year**: confirmed payments whose `confirmed_at` falls in the Manila calendar month or year (`manilaMonthPeriod()` / `manilaYearPeriod()`, half-open ranges starting at 00:00 Manila), shown with `formatPhp()`. Summed in the database by `membership.dues_collected_centavos(org, period_start, period_end)` (SECURITY INVOKER; finance officers and platform admins only; rejects an empty, reversed or longer-than-a-year period). Migration `20261209061600_dashboard_kpis.sql`; it adds no tables.
+
 ### SQL tests (local Postgres only)
 
 Run the SQL/RLS tests on a throwaway local Postgres 16 (never on a Supabase project):
@@ -173,6 +180,7 @@ What each file checks. A new test is a new file plus one line here; no other cha
 - `org_onboarding.test.sql`: org creation, slug rejection and isolation between orgs.
 - `membership_levels.test.sql`: who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only).
 - `membership_levels_complete.test.sql`: the member limit, archiving, level order and the DB field rules.
+- `dashboard_kpis.test.sql`: dues collected sums only confirmed payments of one org inside Manila month/year boundaries; members, anon and other orgs' officers are refused.
 
 ## How auth works
 

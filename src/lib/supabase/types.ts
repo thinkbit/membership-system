@@ -883,6 +883,10 @@ export type Database = {
         Args: { org: string; level_ids: string[] };
         Returns: undefined;
       };
+      dues_collected_centavos: {
+        Args: { org: string; period_start: string; period_end: string };
+        Returns: number;
+      };
     };
     Enums: {
       [_ in never]: never;

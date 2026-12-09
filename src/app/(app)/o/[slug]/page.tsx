@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Layers, Users } from "lucide-react";
+import { LayoutDashboard, Layers, Users } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { canViewDashboard } from "@/lib/domain/dashboard";
 import { accessLabel, getOrganizationBySlug } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,6 +39,14 @@ export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
           <span>/o/{org.slug}</span>
           <Badge variant="secondary">{accessLabel(org.access)}</Badge>
         </div>
+        {canViewDashboard(org.access) && (
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/o/${org.slug}/dashboard`}>
+              <LayoutDashboard aria-hidden="true" />
+              Dashboard
+            </Link>
+          </Button>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
