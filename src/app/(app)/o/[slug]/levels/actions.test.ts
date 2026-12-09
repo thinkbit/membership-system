@@ -119,7 +119,7 @@ function level(id: string, orgId: string, name: string, sortOrder: number, activ
 }
 
 function org(slug: string, id: string, access: OrgAccess): OrgSummary {
-  return { id, slug, name: slug, logoPath: null, primaryColor: null, access };
+  return { id, slug, name: slug, logoPath: null, primaryColor: null, settings: { membership_year: "calendar", grace_days: 30, directory_enabled: false, plan: "free" }, access };
 }
 
 function form(fields: Record<string, string>): FormData {

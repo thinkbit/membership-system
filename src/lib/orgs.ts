@@ -5,7 +5,7 @@ import { requireOfficerMfa } from "@/lib/auth/mfa";
 import { isOfficerRole } from "@/lib/auth/mfa-rules";
 import { requireUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import type { OrgRole } from "@/lib/supabase/types";
+import type { OrganizationSettings, OrgRole } from "@/lib/supabase/types";
 
 /** How the signed-in user relates to an org: an officer role, a claimed member, or a platform admin (read-only). */
 export type OrgAccess = OrgRole | "member" | "platform_admin";
@@ -16,8 +16,20 @@ export type OrgSummary = {
   name: string;
   logoPath: string | null;
   primaryColor: string | null;
+  settings: OrganizationSettings;
   access: OrgAccess;
 };
+
+/**
+ * Turns the signed-in user's pending officer invitations (matched on their confirmed email) into
+ * org roles. Cached per request; a no-op round trip when nothing is pending. Errors are ignored:
+ * the user then simply does not see the invited org yet, and the next request tries again.
+ */
+const claimMyInvitations = cache(async (): Promise<void> => {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("claim_my_invitations");
+  if (error) console.error("claim_my_invitations failed", error.code);
+});
 
 /**
  * Organizations the signed-in user belongs to (as officer or claimed member), sorted by name.
@@ -26,6 +38,7 @@ export type OrgSummary = {
  */
 export const getMyOrganizations = cache(async (): Promise<OrgSummary[]> => {
   const user = await requireUser();
+  await claimMyInvitations();
   const supabase = await createClient();
 
   const [{ data: roles }, { data: memberships }] = await Promise.all([
@@ -41,7 +54,7 @@ export const getMyOrganizations = cache(async (): Promise<OrgSummary[]> => {
 
   const { data: orgs } = await supabase
     .from("organizations")
-    .select("id, slug, name, logo_path, primary_color")
+    .select("id, slug, name, logo_path, primary_color, settings")
     .in("id", [...accessByOrg.keys()])
     .order("name");
 
@@ -51,6 +64,7 @@ export const getMyOrganizations = cache(async (): Promise<OrgSummary[]> => {
     name: o.name,
     logoPath: o.logo_path,
     primaryColor: o.primary_color,
+    settings: o.settings,
     access: accessByOrg.get(o.id) ?? "member",
   }));
 });
@@ -72,7 +86,7 @@ export const getOrganizationBySlug = cache(async (slug: string): Promise<OrgSumm
 
   const { data: org } = await supabase
     .from("organizations")
-    .select("id, slug, name, logo_path, primary_color")
+    .select("id, slug, name, logo_path, primary_color, settings")
     .eq("slug", slug)
     .maybeSingle();
   if (!org) return null;
@@ -92,6 +106,7 @@ export const getOrganizationBySlug = cache(async (slug: string): Promise<OrgSumm
     name: org.name,
     logoPath: org.logo_path,
     primaryColor: org.primary_color,
+    settings: org.settings,
     access,
   };
 });
