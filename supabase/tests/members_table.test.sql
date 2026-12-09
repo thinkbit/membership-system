@@ -8,7 +8,7 @@
 --        -f supabase/migrations/20261207000000_init_membership_schema.sql \
 --        -f supabase/migrations/20261207010000_data_foundation.sql \
 --        -f supabase/migrations/20261207020000_foundation_fixes.sql \
---        -f supabase/migrations/20261209000000_members_table_search.sql \
+--        -f supabase/migrations/20261209054600_members_table_search.sql \
 --        -f supabase/seed.sql \
 --        -f supabase/seeds/members_bulk.sql \
 --        -f supabase/tests/members_table.test.sql
@@ -21,6 +21,9 @@
 \set QUIET 1
 \pset tuples_only on
 \pset format unaligned
+
+-- The bulk fake members this test needs (supabase/tests/run.sh applies only seed.sql).
+\ir ../seeds/members_bulk.sql
 
 begin;
 

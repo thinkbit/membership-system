@@ -5,7 +5,7 @@ import { Layers } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatLevelDues, LEVEL_APPROVAL_LABELS } from "@/lib/domain/membership-level";
+import { formatLevelDues, formatMaxMembers, LEVEL_APPROVAL_LABELS } from "@/lib/domain/membership-level";
 import { getPublicJoinData } from "@/lib/levels";
 
 export async function generateMetadata({ params }: PageProps<"/apply/[slug]">): Promise<Metadata> {
@@ -14,8 +14,9 @@ export async function generateMetadata({ params }: PageProps<"/apply/[slug]">): 
 }
 
 /**
- * Public join page (no sign-in). Lists only ACTIVE levels with their dues. The application form
- * itself is built in MEM-04; this page never shows private data.
+ * Public join page (no sign-in). Lists only ACTIVE (not archived) levels, in the order officers
+ * set, with their description, dues and member limit. The application form itself is built in
+ * MEM-04; this page never shows private data. loading.tsx and error.tsx cover the other states.
  */
 export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
   const data = await getPublicJoinData((await params).slug);
@@ -36,7 +37,7 @@ export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
           description="This organization is not accepting applications right now."
         />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ol aria-label="Membership levels" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {levels.map((level) => (
             <li key={level.id}>
               <Card className="h-full">
@@ -48,14 +49,19 @@ export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
                   {level.description && <p className="text-muted-foreground">{level.description}</p>}
-                  <Badge variant="outline">
-                    {level.approval === "review" ? LEVEL_APPROVAL_LABELS.review : "Instant approval"}
-                  </Badge>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant="outline">
+                      {level.approval === "review" ? LEVEL_APPROVAL_LABELS.review : "Instant approval"}
+                    </Badge>
+                    {level.max_members !== null && (
+                      <Badge variant="outline">{formatMaxMembers(level.max_members)}</Badge>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
     </div>
   );
