@@ -71,7 +71,7 @@ The team shares one Supabase project; this app uses the `membership` schema.
    ```
    Everyone else is a `member` until an admin changes their row.
 
-6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments). Never run the seed against production.
+6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments) and `supabase/seeds/members_bulk.sql` (1,200 more fake members in the first org). Never run the seed against production.
 7. **Become an org officer:** `user_roles.admin` above is the *platform* admin (read-only across all orgs). To manage an org, add yourself to `org_roles`:
    ```sql
    insert into membership.org_roles (org_id, profile_id, role)
@@ -89,7 +89,7 @@ Copy the Client ID and Secret into the Supabase Google provider settings, not in
 
 ## Data model
 
-Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) and `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies) and `20261209000000_members_table_search.sql` (members search and sort indexes). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
 
 | Table | Purpose |
 |---|---|
@@ -148,9 +148,18 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 - `/o/[slug]` is the org's space. `src/lib/orgs.ts` loads the org through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404.
 - The header org switcher lists the orgs you belong to (officer or claimed member).
 
+### Members table (MEM-05)
+
+- `/o/[slug]/members` is the members table for org owners, admins and treasurers (platform admins read-only; members get 403). Columns: member number, name, email, level, status, expiry date.
+- Search (name, email or member number, case-insensitive "contains"), status and level filters, sorting (name, member number, expiry date; blanks last) and 25-row pages with the total count all live in the URL (`?q=&status=&level=&sort=&dir=&page=`). The server validates every param with `parseMemberListParams()` in `src/lib/domain/member-list.ts` (bad values fall back to defaults) and strips search text to letters, digits, space and `@ . - + '`, so it can never act as a wildcard or a PostgREST filter.
+- `/o/[slug]/members/[id]` is the member detail page. It loads the member by org id **and** member id, so another org's member id (or a malformed one) shows the same 404.
+- `/admin/members` lists every org with its member count for platform admins, linking to each org's table.
+- Migration `20261209000000_members_table_search.sql` adds `pg_trgm` (schema `extensions`) trigram indexes for search and an `(org_id, full_name, id)` index for the default sort. No new tables; the existing `members` RLS applies.
+- `supabase/seeds/members_bulk.sql` (run by `npm run db:reset` after `seed.sql`) adds 1,200 fake members to Sample Alumni Association (about 1,235 in total), to check that the table stays fast.
+
 ### SQL tests (local Postgres only)
 
-`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only). `supabase/tests/members_table.test.sql` checks members table access (officers of the org only, another org's member id is not found), search and filters, and that each page query takes under 1 second with 1,235 members; it needs `20261209000000_members_table_search.sql` and `supabase/seeds/members_bulk.sql` before it. It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d <scratch-db> \
