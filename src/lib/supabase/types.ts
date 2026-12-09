@@ -63,6 +63,7 @@ export type Database = {
           primary_color: string | null;
           settings: OrganizationSettings;
           created_at: string;
+          created_by: string | null;
         };
         Insert: {
           id?: string;
@@ -72,6 +73,7 @@ export type Database = {
           primary_color?: string | null;
           settings?: Partial<OrganizationSettings>;
           created_at?: string;
+          created_by?: string | null;
         };
         Update: {
           id?: string;
@@ -81,6 +83,7 @@ export type Database = {
           primary_color?: string | null;
           settings?: OrganizationSettings;
           created_at?: string;
+          created_by?: string | null;
         };
         Relationships: [];
       };

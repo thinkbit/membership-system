@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isOrgLimitError,
   isSlugTakenError,
+  MAX_ORGS_PER_USER,
   orgNameSchema,
   parseCreateOrganization,
   slugify,
@@ -107,5 +109,17 @@ describe("isSlugTakenError", () => {
     expect(isSlugTakenError({ code: "23505" })).toBe(true);
     expect(isSlugTakenError({ code: "42501" })).toBe(false);
     expect(isSlugTakenError(null)).toBe(false);
+  });
+});
+
+describe("isOrgLimitError", () => {
+  it("detects the per-user org cap (program_limit_exceeded) only", () => {
+    expect(isOrgLimitError({ code: "54000" })).toBe(true);
+    expect(isOrgLimitError({ code: "23505" })).toBe(false);
+    expect(isOrgLimitError(null)).toBe(false);
+  });
+
+  it("matches the cap in create_organization()", () => {
+    expect(MAX_ORGS_PER_USER).toBe(5);
   });
 });
