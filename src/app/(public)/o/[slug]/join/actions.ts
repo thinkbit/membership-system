@@ -8,6 +8,7 @@ import {
   parseApplicationInput,
   PRIVACY_NOTICE_VERSION,
   readAnswers,
+  submitErrorMessage,
   type ApplicationFieldErrors,
 } from "@/lib/domain/application";
 import { getPublicJoinData } from "@/lib/levels";
@@ -24,7 +25,14 @@ export type JoinFormValues = {
 
 export type JoinFormState =
   | { status: "editing"; errors?: ApplicationFieldErrors; message?: string; values?: JoinFormValues }
-  | { status: "submitted"; orgName: string; levelName: string; email: string };
+  | {
+      status: "submitted";
+      orgName: string;
+      levelName: string;
+      email: string;
+      /** The level approves automatically (MEM-04-2): the database approves the application at once. */
+      autoApproved: boolean;
+    };
 
 const INVALID_REQUEST_MESSAGE = "That request was not valid. Reload the page and try again.";
 const LOAD_FAILED_MESSAGE = "We could not load this organization's join form. Please try again.";
@@ -109,9 +117,18 @@ export async function submitApplication(slug: unknown, _prev: JoinFormState, for
     if (error.code === "42501") {
       return { status: "editing", errors: { levelId: LEVEL_UNAVAILABLE_MESSAGE }, values: echoedValues };
     }
+    // AP004/AP005: too many applications (abuse limits); the visitor can try again later.
+    const limitMessage = submitErrorMessage(error.code);
+    if (limitMessage) return { status: "editing", message: limitMessage, values: echoedValues };
     console.error("submit application failed", error.code);
     return { status: "editing", message: SAVE_FAILED_MESSAGE, values: echoedValues };
   }
 
-  return { status: "submitted", orgName: org.name, levelName: level.name, email: parsed.data.applicant_email };
+  return {
+    status: "submitted",
+    orgName: org.name,
+    levelName: level.name,
+    email: parsed.data.applicant_email,
+    autoApproved: level.approval === "auto",
+  };
 }

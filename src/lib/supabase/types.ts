@@ -356,6 +356,8 @@ export type Database = {
           /** MEM-04-1: set by the DB on insert; immutable. */
           consent_at: string | null;
           privacy_notice_version: string | null;
+          /** MEM-04-2: why auto-approve failed; written only by the database. */
+          auto_approve_error: string | null;
         };
         Insert: {
           id?: string;
@@ -374,6 +376,7 @@ export type Database = {
           created_at?: string;
           consent_at?: string | null;
           privacy_notice_version?: string | null;
+          auto_approve_error?: string | null;
         };
         Update: {
           id?: string;
@@ -392,6 +395,7 @@ export type Database = {
           created_at?: string;
           consent_at?: string | null;
           privacy_notice_version?: string | null;
+          auto_approve_error?: string | null;
         };
         Relationships: [
           {
@@ -961,6 +965,15 @@ export type Database = {
       dues_collected_centavos: {
         Args: { org: string; period_start: string; period_end: string };
         Returns: number;
+      };
+      // MEM-04-2: owner/admin approve or reject. Returns ApplicationDecisionResult.
+      review_application: {
+        Args: { application: string; decision: "approve" | "reject"; notes?: string | null };
+        Returns: Json;
+      };
+      member_no_prefix: {
+        Args: { org_name: string };
+        Returns: string;
       };
     };
     Enums: {

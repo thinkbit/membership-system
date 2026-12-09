@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { OrgBanner } from "@/components/org-banner";
 import { Badge } from "@/components/ui/badge";
+import { canViewApplications } from "@/lib/domain/application-review";
 import { canManageOrganization } from "@/lib/domain/organization-settings";
 import { getOrgLogoUrl } from "@/lib/org-logo";
 import { accessLabel, type OrgSummary } from "@/lib/orgs";
@@ -26,6 +27,11 @@ export function OrgHeader({ org }: { org: OrgSummary }) {
         <Link href={`${base}/levels`} className={linkClass}>
           Levels
         </Link>
+        {canViewApplications(org.access) && (
+          <Link href={`${base}/applications`} className={linkClass}>
+            Applications
+          </Link>
+        )}
         {canManageOrganization(org.access) && (
           <Link href={`${base}/settings`} className={linkClass}>
             Settings

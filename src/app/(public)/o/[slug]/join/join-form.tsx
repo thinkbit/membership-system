@@ -48,7 +48,17 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-function Confirmation({ orgName, levelName, email }: { orgName: string; levelName: string; email: string }) {
+function Confirmation({
+  orgName,
+  levelName,
+  email,
+  autoApproved,
+}: {
+  orgName: string;
+  levelName: string;
+  email: string;
+  autoApproved: boolean;
+}) {
   return (
     <section
       aria-labelledby="join-confirmation-title"
@@ -62,7 +72,11 @@ function Confirmation({ orgName, levelName, email }: { orgName: string; levelNam
         Thank you for applying to {orgName} as <span className="font-medium text-foreground">{levelName}</span>.
       </p>
       <p className="mt-2 text-sm text-muted-foreground">
-        We will email <span className="font-medium break-all text-foreground">{email}</span> about the next steps.
+        {autoApproved
+          ? "This level is approved right away. We will email "
+          : "An officer will review your application. We will email "}
+        <span className="font-medium break-all text-foreground">{email}</span>
+        {autoApproved ? " your member number and your first invoice." : " with the decision."}
       </p>
     </section>
   );
@@ -134,7 +148,14 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
   );
 
   if (state.status === "submitted") {
-    return <Confirmation orgName={state.orgName} levelName={state.levelName} email={state.email} />;
+    return (
+      <Confirmation
+        orgName={state.orgName}
+        levelName={state.levelName}
+        email={state.email}
+        autoApproved={state.autoApproved}
+      />
+    );
   }
 
   const values: JoinFormValues = state.values ?? {
