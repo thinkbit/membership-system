@@ -8,6 +8,7 @@ import {
   parseApplicationInput,
   PRIVACY_NOTICE_VERSION,
   readAnswers,
+  submitErrorMessage,
   type ApplicationFieldErrors,
 } from "@/lib/domain/application";
 import { getPublicJoinData } from "@/lib/levels";
@@ -116,6 +117,9 @@ export async function submitApplication(slug: unknown, _prev: JoinFormState, for
     if (error.code === "42501") {
       return { status: "editing", errors: { levelId: LEVEL_UNAVAILABLE_MESSAGE }, values: echoedValues };
     }
+    // AP004/AP005: too many applications (abuse limits); the visitor can try again later.
+    const limitMessage = submitErrorMessage(error.code);
+    if (limitMessage) return { status: "editing", message: limitMessage, values: echoedValues };
     console.error("submit application failed", error.code);
     return { status: "editing", message: SAVE_FAILED_MESSAGE, values: echoedValues };
   }

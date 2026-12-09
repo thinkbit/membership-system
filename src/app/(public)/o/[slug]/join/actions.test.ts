@@ -208,6 +208,15 @@ describe("submitApplication", () => {
     expect(state.status === "editing" && state.errors?.levelId).toMatch(/not open for applications/);
   });
 
+  it.each([
+    ["AP004", /several applications from this email/],
+    ["AP005", /many applications right now/],
+  ])("explains the abuse limit %s and keeps what was typed", async (code, expected) => {
+    db.insertError = { code, message: "limit" };
+    const state = await submitApplication("sample-alumni", EDITING, form(valid));
+    expect(state).toMatchObject({ status: "editing", message: expect.stringMatching(expected), values: { email: valid.email } });
+  });
+
   it("shows a retry message when the database fails", async () => {
     db.insertError = { code: "08006", message: "connection failure" };
     vi.spyOn(console, "error").mockImplementation(() => {});

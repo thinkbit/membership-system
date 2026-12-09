@@ -7,7 +7,9 @@
 --   * rejecting needs a note, saves it, creates no member, queues one email
 --   * Org A member numbers continue from Org A's counter whatever happens in Org B
 --   * a new application for an auto-approve level is approved at once (anon or signed-in
---     visitor); if that fails it stays submitted in the queue
+--     visitor); if that fails it stays submitted in the queue with the reason recorded
+--   * abuse protection: 3 public applications per email per org per 24 h, 30 per org per 10 min
+--   * next_number() keeps its grants and checks after being re-created
 -- Run with: bash supabase/tests/run.sh applications_review (local throwaway Postgres only).
 -- Runs in one transaction and rolls back.
 --
@@ -301,5 +303,87 @@ select tests.expect_count($$select count(*) from membership.members where email 
 select tests.expect_count(format($$select value from membership.org_counters
   where org_id = 'a0000000-0000-4000-8000-000000000001' and name = 'member_no'$$), :a_mid,
   'no member number is used up');
+
+\echo '== 7. The auto-approve failure reason is recorded for officers'
+select tests.expect_count(format($$select count(*) from membership.applications
+  where applicant_name = 'Already Member' and auto_approve_error = 'A member with this email address already exists in this organization.'$$),
+  1, 'the queue shows why auto-approve failed');
+select set_config('request.jwt.claim.sub', '', false) \g /dev/null
+set role anon;
+select tests.expect_ok($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version, auto_approve_error)
+  values ('a0000000-0000-4000-8000-000000000001', 'Fake Reason', 'fake.reason@example.com',
+          'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1', 'Approve me, I am special')$$,
+  'anon tries to set a failure reason');
+reset role;
+select tests.expect_count($$select count(*) from membership.applications
+  where applicant_email = 'fake.reason@example.com' and auto_approve_error is null$$,
+  1, 'only the database writes the failure reason');
+
+\echo '== 8. Abuse protection for public submissions'
+select set_config('request.jwt.claim.sub', '', false) \g /dev/null
+set role anon;
+select tests.expect_ok($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
+  select 'a0000000-0000-4000-8000-000000000001', 'Repeat Applicant', 'Repeat.Applicant@example.com',
+         'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1'$$, 'a first application from an email');
+select tests.expect_ok($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
+  values ('a0000000-0000-4000-8000-000000000001', 'Repeat Applicant', 'repeat.applicant@example.com',
+          'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1'),
+         ('a0000000-0000-4000-8000-000000000001', 'Repeat Applicant', 'REPEAT.applicant@example.com',
+          'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1')$$, 'a second and third (any letter case)');
+select tests.expect_error($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
+  values ('a0000000-0000-4000-8000-000000000001', 'Repeat Applicant', 'repeat.applicant@example.com',
+          'c0000000-0000-4000-8000-000000000013', now(), '2026-12-v1')$$,
+  'AP004', 'a fourth from the same email in 24 hours is refused');
+select tests.expect_ok($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
+  values ('a0000000-0000-4000-8000-000000000002', 'Repeat Applicant', 'repeat.applicant@example.com',
+          'c0000000-0000-4000-8000-000000000023', now(), '2026-12-v1')$$,
+  'the same email can still apply to another org');
+-- Fill Org B's 10-minute window up to 30 with distinct emails, then one more.
+reset role;
+select count(*) as b_recent from membership.applications
+  where org_id = 'a0000000-0000-4000-8000-000000000002' and created_at > now() - interval '10 minutes' \gset
+create temp table b_fill as select generate_series(1, 30 - :b_recent) as n;
+grant select on b_fill to anon;
+set role anon;
+select tests.expect_ok($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
+  select 'a0000000-0000-4000-8000-000000000002', 'Flood ' || n, 'flood.' || n || '@example.com',
+         'c0000000-0000-4000-8000-000000000023', now(), '2026-12-v1' from b_fill$$,
+  'Org B takes up to 30 applications in 10 minutes');
+select tests.expect_error($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
+  values ('a0000000-0000-4000-8000-000000000002', 'Flood Extra', 'flood.extra@example.com',
+          'c0000000-0000-4000-8000-000000000023', now(), '2026-12-v1')$$,
+  'AP005', 'the 31st in 10 minutes is refused');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-000000000003', false) \g /dev/null
+select tests.expect_ok($$insert into membership.applications
+  (org_id, applicant_name, applicant_email, level_id, consent_at, privacy_notice_version)
+  values ('a0000000-0000-4000-8000-000000000002', 'Added By Owner', 'added.by.owner@example.com',
+          'c0000000-0000-4000-8000-000000000023', now(), '2026-12-v1')$$,
+  'the org owner is not limited');
+reset role;
+
+\echo '== 9. next_number() keeps its grants and checks'
+select set_config('request.jwt.claim.sub', '', false) \g /dev/null
+set role anon;
+select tests.expect_error($$select membership.next_number('a0000000-0000-4000-8000-000000000001', 'member_no')$$,
+  '42501', 'anon still cannot call next_number');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-000000000001', false) \g /dev/null
+select tests.expect_error($$select membership.next_number('a0000000-0000-4000-8000-000000000001', 'ticket_no')$$,
+  '22023', 'an unknown counter is still refused');
+select value as before_next from membership.org_counters
+  where org_id = 'a0000000-0000-4000-8000-000000000001' and name = 'invoice_no' \gset
+select tests.expect_count($$select membership.next_number('a0000000-0000-4000-8000-000000000001', 'invoice_no')$$,
+  :before_next + 1, 'next_number still returns the next value of the same counter');
+reset role;
 
 rollback;

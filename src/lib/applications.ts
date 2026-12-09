@@ -41,6 +41,7 @@ export type ApplicationRow = Pick<
   | "notes"
   | "member_id"
   | "consent_at"
+  | "auto_approve_error"
   | "decided_at"
   | "created_at"
 >;
@@ -65,7 +66,7 @@ export async function getApplications(orgId: string, status: ApplicationStatus):
   const supabase = await createClient();
   let query = supabase
     .from("applications")
-    .select("id, applicant_name, applicant_email, level_id, answers, status, notes, member_id, consent_at, decided_at, created_at")
+    .select("id, applicant_name, applicant_email, level_id, answers, status, notes, member_id, consent_at, auto_approve_error, decided_at, created_at")
     .eq("org_id", orgId)
     .eq("status", status);
   query =

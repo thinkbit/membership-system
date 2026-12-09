@@ -206,3 +206,23 @@ export function readAnswers(formData: FormData): Record<string, string> {
   }
   return answers;
 }
+
+export const TOO_MANY_FROM_EMAIL_MESSAGE =
+  "We already received several applications from this email address today. Please try again tomorrow.";
+export const TOO_MANY_FOR_ORG_MESSAGE =
+  "This organization is receiving many applications right now. Please try again in a few minutes.";
+
+/**
+ * Message for a database error on submit, or null when it is not one the visitor can act on.
+ * AP004/AP005 come from the abuse limits in trigger applications_before_insert (MEM-04-2).
+ */
+export function submitErrorMessage(code: string | undefined): string | null {
+  switch (code) {
+    case "AP004":
+      return TOO_MANY_FROM_EMAIL_MESSAGE;
+    case "AP005":
+      return TOO_MANY_FOR_ORG_MESSAGE;
+    default:
+      return null;
+  }
+}

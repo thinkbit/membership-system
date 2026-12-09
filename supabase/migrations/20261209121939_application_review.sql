@@ -22,9 +22,81 @@
 -- application already points at, from older data, moves applied -> rejected); one queued outbox
 -- email `application.rejected`, one audit_log row.
 --
+--   applications.auto_approve_error            why auto-approve failed, shown to officers in the
+--                                              queue (set only by the database)
+--   trigger applications_before_insert         abuse protection for public submissions: at most
+--                                              3 applications per email per org per 24 hours and
+--                                              30 per org per 10 minutes (officers are exempt)
+--
 -- Error codes: 42501 not allowed, 22023 bad decision, AP001 application already decided,
--- AP002 note required to reject, AP003 note too long, ML001/ML002 level full/archived (level
--- triggers), 23505 a member with this email already exists in the org.
+-- AP002 note required to reject, AP003 note too long, AP004 too many applications from this
+-- email, AP005 too many applications to this org right now, ML001/ML002 level full/archived
+-- (level triggers), 23505 a member with this email already exists in the org.
+
+-- ---------------------------------------------------------------------------------------------
+-- 0. Auto-approve failure reason and abuse protection for public submissions
+-- ---------------------------------------------------------------------------------------------
+alter table membership.applications
+  add column auto_approve_error text,
+  add constraint applications_auto_approve_error_length
+    check (auto_approve_error is null or char_length(auto_approve_error) <= 500);
+
+comment on column membership.applications.auto_approve_error is
+  'Why the automatic approval of this application failed (set by trigger applications_auto_approve). Null otherwise.';
+
+create index applications_org_email_created_idx
+  on membership.applications (org_id, lower(applicant_email), created_at desc);
+create index applications_org_created_idx on membership.applications (org_id, created_at desc);
+
+-- SECURITY DEFINER so the counts see every application (anon cannot read them). Inside it
+-- current_user is the owner, so the API role is read from the `role` setting PostgREST sets.
+create or replace function membership.applications_before_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_role text := coalesce(nullif(current_setting('role', true), ''), 'none');
+  v_count integer;
+begin
+  -- Only the database writes the failure reason.
+  new.auto_approve_error := null;
+
+  -- Seed data, the service role and SQL editor are not limited, nor are the org's managers.
+  if v_role not in ('anon', 'authenticated')
+     or membership.has_org_role(new.org_id, array['owner', 'admin']) then
+    return new;
+  end if;
+
+  select count(*) into v_count
+  from membership.applications a
+  where a.org_id = new.org_id
+    and lower(a.applicant_email) = lower(new.applicant_email)
+    and a.created_at > now() - interval '24 hours';
+  if v_count >= 3 then
+    raise exception 'Too many applications from this email address. Please try again tomorrow.'
+      using errcode = 'AP004';
+  end if;
+
+  select count(*) into v_count
+  from membership.applications a
+  where a.org_id = new.org_id
+    and a.created_at > now() - interval '10 minutes';
+  if v_count >= 30 then
+    raise exception 'This organization is receiving many applications right now. Please try again in a few minutes.'
+      using errcode = 'AP005';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function membership.applications_before_insert() from public, anon, authenticated;
+
+create trigger applications_before_insert
+  before insert on membership.applications
+  for each row execute function membership.applications_before_insert();
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Counters: one internal allocator, next_number() keeps its caller check
@@ -304,9 +376,17 @@ begin
     begin
       perform membership.decide_application(new.id, 'approve', null, null, 'application.auto_approve');
     exception when others then
-      -- Level full, email already a member, ...: keep the application (it was submitted) and
-      -- leave it in the review queue, where approving shows the reason.
+      -- Level full, email already a member, ...: keep the application (it was submitted), leave
+      -- it in the review queue and record why, so officers see the reason on its card.
       raise warning 'auto-approve of application % failed: % %', new.id, sqlstate, sqlerrm;
+      update membership.applications a
+        set auto_approve_error = left(
+          case
+            when sqlstate = '23505' then 'A member with this email address already exists in this organization.'
+            when sqlstate in ('ML001', 'ML002') then sqlerrm
+            else 'Automatic approval failed (error ' || sqlstate || '). Review it here.'
+          end, 500)
+        where a.id = new.id;
     end;
   end if;
   return null;

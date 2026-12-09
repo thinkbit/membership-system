@@ -10,7 +10,10 @@ import {
   NAME_REQUIRED_MESSAGE,
   parseApplicationInput,
   readAnswers,
+  submitErrorMessage,
   toJoinFormField,
+  TOO_MANY_FOR_ORG_MESSAGE,
+  TOO_MANY_FROM_EMAIL_MESSAGE,
   type ApplicationContext,
   type JoinFormField,
 } from "./application";
@@ -206,5 +209,17 @@ describe("readAnswers", () => {
     formData.set(answerFieldName("__proto__"), "x");
     formData.set("answer:f-file", new Blob(["x"]));
     expect(readAnswers(formData)).toEqual({ "f-course": "BS Math" });
+  });
+});
+
+describe("submitErrorMessage", () => {
+  it("explains the abuse limits (MEM-04-2)", () => {
+    expect(submitErrorMessage("AP004")).toBe(TOO_MANY_FROM_EMAIL_MESSAGE);
+    expect(submitErrorMessage("AP005")).toBe(TOO_MANY_FOR_ORG_MESSAGE);
+  });
+
+  it("returns null for other errors, which get the generic retry message", () => {
+    expect(submitErrorMessage("42501")).toBeNull();
+    expect(submitErrorMessage(undefined)).toBeNull();
   });
 });

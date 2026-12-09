@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { CircleCheck, FileCheck } from "lucide-react";
+import { AlertTriangle, CircleCheck, FileCheck } from "lucide-react";
+import { z } from "zod";
 
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -43,13 +44,14 @@ const EMPTY_STATES: Record<ApplicationStatus, { title: string; description: stri
 
 /** Confirmation after a decision (?decided=<application id>), built from the saved rows. */
 async function loadDecision(orgId: string, raw: unknown): Promise<string | null> {
-  if (typeof raw !== "string" || !/^[0-9a-f-]{36}$/i.test(raw)) return null;
+  const id = z.uuid().safeParse(raw);
+  if (!id.success) return null;
   const supabase = await createClient();
   const { data: app } = await supabase
     .from("applications")
     .select("applicant_name, status, member_id")
     .eq("org_id", orgId)
-    .eq("id", raw)
+    .eq("id", id.data)
     .maybeSingle();
   if (!app || app.status === "submitted") return null;
   if (app.status === "rejected" || !app.member_id) return decisionMessage(app.applicant_name, { status: "rejected" });
@@ -238,6 +240,14 @@ function ApplicationCard({
         )}
       </dl>
 
+      {app.status === "submitted" && app.auto_approve_error && (
+        <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <span className="font-medium">Automatic approval failed:</span> {app.auto_approve_error}
+          </span>
+        </p>
+      )}
       {app.status === "approved" && app.member_id && (
         <Link
           href={`/o/${slug}/members/${app.member_id}`}
