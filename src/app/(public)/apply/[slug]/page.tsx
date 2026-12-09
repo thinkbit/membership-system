@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Layers } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatLevelDues, formatMaxMembers, LEVEL_APPROVAL_LABELS } from "@/lib/domain/membership-level";
 import { getPublicJoinData } from "@/lib/levels";
 
@@ -15,8 +17,8 @@ export async function generateMetadata({ params }: PageProps<"/apply/[slug]">): 
 
 /**
  * Public join page (no sign-in). Lists only ACTIVE (not archived) levels, in the order officers
- * set, with their description, dues and member limit. The application form itself is built in
- * MEM-04; this page never shows private data. loading.tsx and error.tsx cover the other states.
+ * set, with their description, dues and member limit. "Apply" opens the join form
+ * /o/<slug>/join with that level picked (MEM-04); this page never shows private data. loading.tsx and error.tsx cover the other states.
  */
 export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
   const data = await getPublicJoinData((await params).slug);
@@ -27,7 +29,7 @@ export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Join {org.name}</h1>
-        <p className="text-sm text-muted-foreground">Choose a membership level. The application form is coming soon.</p>
+        <p className="text-sm text-muted-foreground">Choose a membership level to apply.</p>
       </div>
 
       {levels.length === 0 ? (
@@ -58,6 +60,13 @@ export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
                     )}
                   </div>
                 </CardContent>
+                <CardFooter className="mt-auto">
+                  <Button asChild className="w-full">
+                    <Link href={`/o/${org.slug}/join?level=${level.id}`} aria-label={`Apply for ${level.name}`}>
+                      Apply
+                    </Link>
+                  </Button>
+                </CardFooter>
               </Card>
             </li>
           ))}
