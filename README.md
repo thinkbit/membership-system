@@ -90,7 +90,7 @@ Copy the Client ID and Secret into the Supabase Google provider settings, not in
 
 ## Data model
 
-Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies) and `20261209000000_membership_levels_complete.sql` (level member limit, archive-only levels, level order). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`. Migrations are in `supabase/migrations/` and apply in file-name order; the first three set up the platform `user_roles`, the data model below, and the outbox/audit log hardening, invoice uniqueness and Storage policies. Each later migration's header comment says what it adds, and its module's notes in `docs/modules/` describe it. Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
 
 | Table | Purpose |
 |---|---|
@@ -123,7 +123,7 @@ Functions (call with `supabase.rpc(...)`):
 | `is_admin()` | Platform admin check |
 | `next_number(org, counter)` | Atomic next `member_no` / `invoice_no` / `receipt_no` value (officers only) |
 | `change_member_status(member, new_status, reason)` | Status change with a reason in the history |
-| `create_organization(org_slug, org_name)` | New org owned by the caller |
+| `create_organization(org_slug, org_name)` | New org owned by the caller (max 5 created per user, else SQLSTATE 54000) |
 | `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
 | `log_audit(org_id, action, target_table, target_id, before, after)` | The only way to write `audit_log`; returns the row id. Officers may log anything in their org; members only actions on their own member row (`target_table = 'members'`) or own payments (`'payments'`). Called without a user (service role) it logs a system action with `actor_id` null |
 | `is_my_member_in_org(org, member)`, `try_uuid(text)` | Storage policy helpers (member row belongs to the caller **and** to that org; safe text→uuid cast) |
@@ -145,25 +145,11 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 "The member" means the caller's claimed member row (`members.profile_id = auth.uid()`) **in that org** (`is_my_member_in_org`). Officers are owner/admin/treasurer; platform admins can read private buckets but never write. Use unique file names (e.g. a uuid) so uploads never need to overwrite. Files from the public apply form (no member row yet) are uploaded by server code with the service role. `organizations.logo_path`, `profiles.photo_path` and `payments.proof_path` hold these object paths.
 
-### Membership levels (MEM-03)
+## Module notes
 
-- `/o/[slug]/levels` lists the org's levels; owners and admins create, edit, reorder (up/down) and archive them. Validation lives in `src/lib/domain/membership-level.ts`; data access in `src/lib/levels.ts`.
-- **Member limit:** trigger `members_check_level_capacity` refuses to give a seat (`pending_payment`, `active`, `grace`, `suspended`) on a level whose `max_members` seats are all taken, raising SQLSTATE `ML001` with a message naming the limit (`The level "X" is full: it allows at most 2 members.`). `applied` members do not hold a seat yet, so the refusal happens at approval. Detect it with `isLevelFullError()`.
-- **Archive, never delete:** `active = false` hides a level from the join page and level pickers (use `getSelectableLevels()`); members already on it keep it and can still renew. Putting a new member on an archived level raises `ML002` (`isLevelArchivedError()`). There is no delete policy.
+Each module documents its screens, rules, tables, functions and SQL tests in its own file, `docs/modules/<KEY>.md` (for example `docs/modules/MEM-03.md`). When you work on a module, add to or edit only that module's file; don't add module sections to this README.
 
-- **Security (MEM-03-3):** every level action (create, edit, reorder, archive) runs `requireLevelManager()` first: signed-out callers go to `/login`; anyone who is not an owner or admin of that org gets HTTP 403 from `forbidden()` (enabled by `experimental.authInterrupts` in `next.config.ts`) and nothing is written. Every argument, including the ones bound with `.bind()`, is validated on the server; the org id always comes from the slug lookup, never from the request. Trigger `membership_levels_lock_identity` refuses any change of a level's `org_id` or `id`.
-
-### End-to-end tests (Playwright)
-
-`e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.
-
-### Organizations in the app (MEM-01)
-
-- `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing.
-- `/o/[slug]` is the org's space. `src/lib/orgs.ts` loads the org through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404.
-- The header org switcher lists the orgs you belong to (officer or claimed member).
-
-### SQL tests (local Postgres only)
+## SQL tests (local Postgres only)
 
 Run the SQL/RLS tests on a throwaway local Postgres 16 (never on a Supabase project):
 
@@ -174,13 +160,11 @@ bash supabase/tests/run.sh org_onboarding                      # one file
 
 For each `supabase/tests/*.test.sql` file it creates a fresh database, applies `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins), every migration in file-name order and `supabase/seed.sql`, then runs the file. Every check prints `PASS`; the first `FAIL` or `ERROR` stops the run.
 
-What each file checks. A new test is a new file plus one line here; no other changes are needed:
+Each test file's header comment says what it checks, and its module's notes in `docs/modules/` list it. `foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs).
 
-- `foundation_fixes.test.sql`: the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs).
-- `org_onboarding.test.sql`: org creation, slug rejection and isolation between orgs.
-- `membership_levels.test.sql`: who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only).
-- `membership_levels_complete.test.sql`: the member limit, archiving, level order and the DB field rules.
-- `membership_levels_security.test.sql`: MEM-03-3 access checks: anon sees active levels only; an Org A admin, a treasurer, a member and a platform admin cannot write levels; a level can never move to another org.
+## End-to-end tests (Playwright)
+
+`e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.
 
 ## How auth works
 

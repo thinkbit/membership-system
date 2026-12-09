@@ -10,6 +10,9 @@ export const SLUG_MIN_LENGTH = 3;
 export const SLUG_MAX_LENGTH = 63;
 export const ORG_NAME_MAX_LENGTH = 200;
 
+/** Per-user cap enforced by membership.create_organization() (MEM-B01). Keep in sync with the SQL. */
+export const MAX_ORGS_PER_USER = 5;
+
 /** Slugs that would collide with app routes or look official. Compared in lowercase. */
 export const RESERVED_SLUGS: readonly string[] = [
   "new",
@@ -88,4 +91,9 @@ export function parseCreateOrganization(
 /** Postgres unique_violation (organizations_slug_key). */
 export function isSlugTakenError(error: { code?: string } | null | undefined): boolean {
   return error?.code === "23505";
+}
+
+/** Postgres program_limit_exceeded, raised by create_organization() past MAX_ORGS_PER_USER. */
+export function isOrgLimitError(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "54000";
 }
