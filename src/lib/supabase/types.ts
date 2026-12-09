@@ -1,7 +1,7 @@
 /**
  * Database types for the `membership` schema.
  *
- * HAND-WRITTEN to match supabase/migrations/*.sql (init + data foundation + foundation fixes). Text columns with a
+ * HAND-WRITTEN to match supabase/migrations/*.sql (init + data foundation + foundation fixes + org invites). Text columns with a
  * CHECK (status, role, ...) are typed as string unions here; `supabase gen types` would emit
  * plain `string` for them. Keep this file in sync with every migration, or regenerate:
  *
@@ -720,6 +720,63 @@ export type Database = {
           },
         ];
       };
+      // Officer invitations. Clients cannot insert/update/delete: write with rpc("invite_officer", ...) and
+      // rpc("claim_my_invitations"). Owners and admins of the org can read them.
+      org_invites: {
+        Row: {
+          id: string;
+          org_id: string;
+          email: string;
+          role: OrgRole;
+          invited_by: string | null;
+          created_at: string;
+          accepted_at: string | null;
+          accepted_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          email: string;
+          role: OrgRole;
+          invited_by?: string | null;
+          created_at?: string;
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          email?: string;
+          role?: OrgRole;
+          invited_by?: string | null;
+          created_at?: string;
+          accepted_at?: string | null;
+          accepted_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "org_invites_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "org_invites_invited_by_fkey";
+            columns: ["invited_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "org_invites_accepted_by_fkey";
+            columns: ["accepted_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       // Append-only. Clients cannot insert/update/delete: write with rpc("log_audit", ...).
       audit_log: {
         Row: {
@@ -853,6 +910,14 @@ export type Database = {
         Returns: undefined;
       };
       claim_my_memberships: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
+      invite_officer: {
+        Args: { org: string; invitee_email: string; invitee_role: OrgRole };
+        Returns: string;
+      };
+      claim_my_invitations: {
         Args: Record<PropertyKey, never>;
         Returns: number;
       };

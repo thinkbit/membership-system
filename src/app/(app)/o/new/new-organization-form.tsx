@@ -81,7 +81,7 @@ export function NewOrganizationForm() {
       </div>
 
       <Button type="submit" disabled={pending} className="w-full sm:w-auto">
-        {pending ? "Creating…" : "Create organization"}
+        {pending ? "Creating…" : "Create and continue"}
       </Button>
     </form>
   );

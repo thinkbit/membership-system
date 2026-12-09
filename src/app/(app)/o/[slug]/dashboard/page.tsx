@@ -3,17 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Layers, Users } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { accessLabel, getOrganizationBySlug } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
-export async function generateMetadata({ params }: PageProps<"/o/[slug]">): Promise<Metadata> {
+export async function generateMetadata({ params }: PageProps<"/o/[slug]/dashboard">): Promise<Metadata> {
   const org = await getOrganizationBySlug((await params).slug);
-  return { title: org?.name ?? "Organization" };
+  return { title: org ? `Dashboard · ${org.name}` : "Dashboard" };
 }
 
-export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
+export default async function OrgDashboardPage({ params }: PageProps<"/o/[slug]/dashboard">) {
   const org = await getOrganizationBySlug((await params).slug);
   if (!org) notFound();
 
@@ -31,12 +30,11 @@ export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{org.name}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>/o/{org.slug}</span>
-          <Badge variant="secondary">{accessLabel(org.access)}</Badge>
-        </div>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+        <p className="text-sm text-muted-foreground">
+          {org.name} · /o/{org.slug} · {accessLabel(org.access)}
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

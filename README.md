@@ -89,7 +89,7 @@ Copy the Client ID and Secret into the Supabase Google provider settings, not in
 
 ## Data model
 
-Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) and `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below), `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies) and `20261209000000_org_invites.sql` (officer invitations). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
 
 | Table | Purpose |
 |---|---|
@@ -106,6 +106,7 @@ Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in 
 | `receipts` | One per confirmed payment (`receipt_no`, PDF path) |
 | `announcements` | Messages to member segments (scheduled/sent) |
 | `outbox` | Simulated email queue. **Nothing ever sends real email.** Only org officers (owner/admin/treasurer) insert directly (status `queued`). Emails triggered by a member (application received, proof submitted, ...) are written by server code or a SECURITY DEFINER function that takes the recipient from the database, never from user input |
+| `org_invites` | Officer invitations (`email`, `role`, `accepted_at`). One pending invite per org + email. Written only by `invite_officer()` / `claim_my_invitations()`; owners and admins of the org read them |
 | `audit_log` | Append-only actor/action/before/after log. No client insert/update/delete: write only with `log_audit()`, which sets `actor_id` from `auth.uid()` |
 | `org_counters` | Per-org sequences for `member_no`, `invoice_no`, `receipt_no` |
 | `user_roles` | Platform admins (unchanged from the init migration) |
@@ -124,6 +125,8 @@ Functions (call with `supabase.rpc(...)`):
 | `change_member_status(member, new_status, reason)` | Status change with a reason in the history |
 | `create_organization(org_slug, org_name)` | New org owned by the caller |
 | `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
+| `invite_officer(org, invitee_email, invitee_role)` | Owner/admin invites an officer (`admin`/`treasurer`; only an owner may invite an owner). Stores the invite and queues exactly one `outbox` row (template `officer_invite`) in one transaction. Errors: `42501` not allowed, `22023` bad email/role, `MI001` already an officer |
+| `claim_my_invitations()` | Turns the caller's pending invitations (matched on their confirmed email) into `org_roles` rows. Called by `getMyOrganizations()` on every signed-in page load, so signing in with the invited email is enough |
 | `log_audit(org_id, action, target_table, target_id, before, after)` | The only way to write `audit_log`; returns the row id. Officers may log anything in their org; members only actions on their own member row (`target_table = 'members'`) or own payments (`'payments'`). Called without a user (service role) it logs a system action with `actor_id` null |
 | `is_my_member_in_org(org, member)`, `try_uuid(text)` | Storage policy helpers (member row belongs to the caller **and** to that org; safe text→uuid cast) |
 
@@ -144,13 +147,17 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 ### Organizations in the app (MEM-01)
 
-- `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing.
-- `/o/[slug]` is the org's space. `src/lib/orgs.ts` loads the org through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404.
-- The header org switcher lists the orgs you belong to (officer or claimed member).
+- **Setup wizard (4 steps).** Step 1 is `/o/new` (name + URL name, validated with `src/lib/domain/organization.ts`, then `create_organization()` makes the caller the owner; a taken slug returns a field error and creates nothing). Steps 2 to 4 are `/o/[slug]/setup?step=2|3|4`: branding (logo + brand colour), membership year (`calendar`/`anniversary`) and grace days (0 to 365), and officer invites. Every step can be skipped and is editable later in Settings. Finishing lands on `/o/[slug]/dashboard`.
+- **Settings** `/o/[slug]/settings` (owners and admins only; a treasurer or member is sent to `/forbidden`): name, logo, brand colour, membership year, grace days, current officers and invitations. Server actions (`src/app/(app)/o/[slug]/actions.ts`) re-check the role and validate with `src/lib/domain/organization-settings.ts`; RLS is the backstop. A colour must be `#RRGGBB` (empty clears it). Logos go to bucket `org-logos` at `<org_id>/<uuid>.<ext>` (2 MB, jpg/png/webp, checked by file signature); the old logo is deleted after the new one is saved. Changes are written to the audit log (`organization.*`).
+- **Org header.** `src/app/(app)/o/[slug]/layout.tsx` shows the logo, name and brand colour (`OrgBanner`) above every org page, plus the org's own links.
+- **Officer invites.** The invite form calls `invite_officer()`: one `officer_invite` outbox row (status `queued`, payload has role, org name and slug) per invitation; no email is sent. Only company addresses (`ALLOWED_EMAIL_DOMAIN`) can sign in, so other domains are rejected in the form. The invitee signs in with that email and `claim_my_invitations()` grants the role, so the org appears in their switcher.
+- **Public landing page** `/o/[slug]` (no sign-in, listed in `src/lib/routes.ts`): org name, logo, brand colour and a join link to `/apply/[slug]`, read through the `public_organizations` view. No members, officers or finance data. Signed-in members and officers of that org see an "Open dashboard" button (so owners can preview their page). A malformed or unknown slug is a 404; deeper paths (`/o/[slug]/...`) and `/o/new` still require sign-in.
+- `src/lib/orgs.ts` loads orgs through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404. The header org switcher lists the orgs you belong to (officer or claimed member).
+- Loading and error states: `loading.tsx` / `error.tsx` for `/o/new`, `/o/[slug]/...` and the public landing page; empty states for "no pending invitations".
 
 ### SQL tests (local Postgres only)
 
-`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs); `supabase/tests/org_onboarding.test.sql` checks org creation, slug rejection and isolation between orgs (run it the same way, as the last `-f`). `supabase/tests/membership_levels.test.sql` checks who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only). `supabase/tests/org_invites.test.sql` checks officer invites (one queued outbox row, who may invite, claiming with the invited email, org isolation) and the settings/branding update rules. It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
 
 ```bash
 psql -v ON_ERROR_STOP=1 -d <scratch-db> \
@@ -158,6 +165,7 @@ psql -v ON_ERROR_STOP=1 -d <scratch-db> \
   -f supabase/migrations/20261207000000_init_membership_schema.sql \
   -f supabase/migrations/20261207010000_data_foundation.sql \
   -f supabase/migrations/20261207020000_foundation_fixes.sql \
+  -f supabase/migrations/20261209000000_org_invites.sql \
   -f supabase/seed.sql \
   -f supabase/tests/foundation_fixes.test.sql   # prints PASS lines, rolls back
 ```
@@ -168,7 +176,7 @@ psql -v ON_ERROR_STOP=1 -d <scratch-db> \
 - For email codes in the shared project, set the Supabase "Magic Link" email template to show `{{ .Token }}` (locally `supabase/templates/magic_link.html` already does).
 - `/auth/callback` exchanges the code, then **checks the email domain server-side**; other domains are signed out and sent to `/login?error=domain`.
 - `src/proxy.ts` refreshes the session on every request, redirects signed-out users to `/login`, and returns a 403 page for `/admin/*` unless `membership.user_roles.role = 'admin'`.
-- Public routes (no sign-in): `/apply`, `/directory`, `/verify/*`.
+- Public routes (no sign-in): `/apply`, `/directory`, `/verify/*` and the org landing page `/o/[slug]`.
 - Server helpers: `getCurrentUser()`, `requireUser()`, `requireRole("admin")` in `src/lib/auth/session.ts`.
 
 Note: Supabase still creates an `auth.users` row for a rejected domain before the callback signs it out. Such users can't use the app. To block them at sign-up too, set the Google consent screen to Internal (above) or add a Supabase "Before User Created" auth hook.

@@ -8,12 +8,18 @@ export const PUBLIC_ROUTES = ["/login", "/auth", "/forbidden", "/apply", "/verif
 /** Routes that require the admin role. */
 export const ADMIN_ROUTES = ["/admin"] as const;
 
+/**
+ * Public org landing page: exactly /o/<slug> (optional trailing slash). /o/new and every deeper
+ * path (/o/<slug>/settings, /levels, ...) stay behind sign-in.
+ */
+const ORG_LANDING_PATTERN = /^\/o\/(?!new\/?$)[^/]+\/?$/;
+
 function matches(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
 export function isPublicRoute(pathname: string): boolean {
-  return PUBLIC_ROUTES.some((p) => matches(pathname, p));
+  return PUBLIC_ROUTES.some((p) => matches(pathname, p)) || ORG_LANDING_PATTERN.test(pathname);
 }
 
 export function isAdminRoute(pathname: string): boolean {
