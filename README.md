@@ -89,7 +89,7 @@ Copy the Client ID and Secret into the Supabase Google provider settings, not in
 
 ## Data model
 
-Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies) and `20261209000000_membership_levels_complete.sql` (level member limit, archive-only levels, level order). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`. Migrations are in `supabase/migrations/` and apply in file-name order; the first three set up the platform `user_roles`, the data model below, and the outbox/audit log hardening, invoice uniqueness and Storage policies. Each later migration's header comment says what it adds, and its module's notes in `docs/modules/` describe it. Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
 
 | Table | Purpose |
 |---|---|
@@ -144,19 +144,11 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 "The member" means the caller's claimed member row (`members.profile_id = auth.uid()`) **in that org** (`is_my_member_in_org`). Officers are owner/admin/treasurer; platform admins can read private buckets but never write. Use unique file names (e.g. a uuid) so uploads never need to overwrite. Files from the public apply form (no member row yet) are uploaded by server code with the service role. `organizations.logo_path`, `profiles.photo_path` and `payments.proof_path` hold these object paths.
 
-### Membership levels (MEM-03)
+## Module notes
 
-- `/o/[slug]/levels` lists the org's levels; owners and admins create, edit, reorder (up/down) and archive them. Validation lives in `src/lib/domain/membership-level.ts`; data access in `src/lib/levels.ts`.
-- **Member limit:** trigger `members_check_level_capacity` refuses to give a seat (`pending_payment`, `active`, `grace`, `suspended`) on a level whose `max_members` seats are all taken, raising SQLSTATE `ML001` with a message naming the limit (`The level "X" is full: it allows at most 2 members.`). `applied` members do not hold a seat yet, so the refusal happens at approval. Detect it with `isLevelFullError()`.
-- **Archive, never delete:** `active = false` hides a level from the join page and level pickers (use `getSelectableLevels()`); members already on it keep it and can still renew. Putting a new member on an archived level raises `ML002` (`isLevelArchivedError()`). There is no delete policy.
+Each module documents its screens, rules, tables, functions and SQL tests in its own file, `docs/modules/<KEY>.md` (for example `docs/modules/MEM-03.md`). When you work on a module, add to or edit only that module's file; don't add module sections to this README.
 
-### Organizations in the app (MEM-01)
-
-- `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing. Past 5 created orgs per user the form shows a limit message. The cap counts orgs a user created (`organizations.created_by`), so giving ownership away does not free a slot; deleting an org does.
-- `/o/[slug]` is the org's space. `src/lib/orgs.ts` loads the org through RLS; a malformed slug, a missing org and an org you do not belong to all render the same 404.
-- The header org switcher lists the orgs you belong to (officer or claimed member).
-
-### SQL tests (local Postgres only)
+## SQL tests (local Postgres only)
 
 Run the SQL/RLS tests on a throwaway local Postgres 16 (never on a Supabase project):
 
@@ -167,13 +159,7 @@ bash supabase/tests/run.sh org_onboarding                      # one file
 
 For each `supabase/tests/*.test.sql` file it creates a fresh database, applies `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins), every migration in file-name order and `supabase/seed.sql`, then runs the file. Every check prints `PASS`; the first `FAIL` or `ERROR` stops the run.
 
-What each file checks. A new test is a new file plus one line here; no other changes are needed:
-
-- `foundation_fixes.test.sql`: the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs).
-- `org_onboarding.test.sql`: org creation, slug rejection and isolation between orgs.
-- `membership_levels.test.sql`: who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only).
-- `membership_levels_complete.test.sql`: the member limit, archiving, level order and the DB field rules.
-- `org_creation_limit.test.sql`: the cap of 5 organizations per user (MEM-B01).
+Each test file's header comment says what it checks, and its module's notes in `docs/modules/` list it. `foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs).
 
 ## How auth works
 
