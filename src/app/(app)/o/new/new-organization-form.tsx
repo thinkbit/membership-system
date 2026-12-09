@@ -6,7 +6,7 @@ import { createOrganization, type CreateOrganizationState } from "@/app/(app)/o/
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { slugify } from "@/lib/domain/organization";
+import { SLUG_MAX_LENGTH, slugify } from "@/lib/domain/organization";
 
 const initialState: CreateOrganizationState = {};
 
@@ -64,7 +64,7 @@ export function NewOrganizationForm() {
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          maxLength={80}
+          maxLength={SLUG_MAX_LENGTH}
           required
           aria-invalid={slugError ? true : undefined}
           aria-describedby={slugError ? "slug-error slug-hint" : "slug-hint"}
