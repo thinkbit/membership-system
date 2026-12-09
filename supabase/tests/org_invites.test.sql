@@ -6,7 +6,7 @@
 --        -f supabase/migrations/20261207000000_init_membership_schema.sql \
 --        -f supabase/migrations/20261207010000_data_foundation.sql \
 --        -f supabase/migrations/20261207020000_foundation_fixes.sql \
---        -f supabase/migrations/20261209000000_org_invites.sql \
+--        -f supabase/migrations/20261209054500_org_invites.sql \
 --        -f supabase/seed.sql \
 --        -f supabase/tests/org_invites.test.sql
 -- Runs in one transaction and rolls back.

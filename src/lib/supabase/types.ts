@@ -940,6 +940,14 @@ export type Database = {
         Args: { value: string };
         Returns: string | null;
       };
+      is_level_seat_status: {
+        Args: { status: string };
+        Returns: boolean;
+      };
+      set_level_order: {
+        Args: { org: string; level_ids: string[] };
+        Returns: undefined;
+      };
     };
     Enums: {
       [_ in never]: never;

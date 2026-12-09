@@ -133,13 +133,13 @@ select tests.expect_error($$insert into membership.membership_levels (org_id, na
   values ('a0000000-0000-4000-8000-000000000001', 'Anon Level')$$, '42501', 'anon cannot create a level');
 reset role;
 
-\echo '== 6. Levels in use cannot be deleted'
+\echo '== 6. Levels are archived, never deleted (MEM-03-2 dropped the delete policy)'
 select set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-000000000001', false) \g /dev/null
 set role authenticated;
-select tests.expect_error($$delete from membership.membership_levels where id = 'c0000000-0000-4000-8000-000000000011'$$,
-  '23503', 'level with members cannot be deleted');
+select tests.expect_rows($$delete from membership.membership_levels where id = 'c0000000-0000-4000-8000-000000000011'$$,
+  0, 'owner cannot delete a level with members');
 select tests.expect_rows($$delete from membership.membership_levels where id = 'c0000000-0000-4000-8000-0000000000f1'$$,
-  1, 'owner deletes an unused level');
+  0, 'owner cannot delete an unused level either');
 reset role;
 
 \echo '== 7. Platform admin is read-only'
