@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Layers, Users } from "lucide-react";
 
@@ -24,8 +25,8 @@ export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
   ]);
 
   const stats = [
-    { label: "Members", value: members.count ?? 0, icon: Users },
-    { label: "Membership levels", value: levels.count ?? 0, icon: Layers },
+    { label: "Members", value: members.count ?? 0, icon: Users, href: null },
+    { label: "Membership levels", value: levels.count ?? 0, icon: Layers, href: `/o/${org.slug}/levels` },
   ];
 
   return (
@@ -39,7 +40,7 @@ export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {stats.map(({ label, value, icon: Icon }) => (
+        {stats.map(({ label, value, icon: Icon, href }) => (
           <Card key={label}>
             <CardHeader>
               <CardDescription className="flex items-center gap-2">
@@ -48,7 +49,18 @@ export default async function OrgHomePage({ params }: PageProps<"/o/[slug]">) {
               </CardDescription>
               <CardTitle className="text-3xl">{value}</CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">In {org.name} only.</CardContent>
+            <CardContent className="text-sm text-muted-foreground">
+              {href ? (
+                <Link
+                  href={href}
+                  className="rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  View {label.toLowerCase()}
+                </Link>
+              ) : (
+                <>In {org.name} only.</>
+              )}
+            </CardContent>
           </Card>
         ))}
       </div>
