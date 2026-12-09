@@ -71,7 +71,7 @@ The team shares one Supabase project; this app uses the `membership` schema.
    ```
    Everyone else is a `member` until an admin changes their row.
 
-6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments). Never run the seed against production.
+6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments) and `supabase/seeds/members_bulk.sql` (1,200 more fake members in the first org). Never run the seed against production.
 7. **Become an org officer:** `user_roles.admin` above is the *platform* admin (read-only across all orgs). To manage an org, add yourself to `org_roles`:
    ```sql
    insert into membership.org_roles (org_id, profile_id, role)
