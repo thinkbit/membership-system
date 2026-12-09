@@ -48,6 +48,7 @@ Never commit `.env.local` or paste keys into chat, issues or code. Your local da
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generates Next route types, then `tsc --noEmit` |
 | `npm test` | Vitest unit tests |
+| `npm run test:e2e` | Playwright end-to-end tests in `e2e/` (needs the local stack, see "End-to-end tests") |
 | `npm run build` / `npm start` | Production build / serve |
 
 Run `npm run lint && npm run typecheck && npm test && npm run build` before every PR (CI runs the same).
@@ -150,6 +151,12 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 - **Member limit:** trigger `members_check_level_capacity` refuses to give a seat (`pending_payment`, `active`, `grace`, `suspended`) on a level whose `max_members` seats are all taken, raising SQLSTATE `ML001` with a message naming the limit (`The level "X" is full: it allows at most 2 members.`). `applied` members do not hold a seat yet, so the refusal happens at approval. Detect it with `isLevelFullError()`.
 - **Archive, never delete:** `active = false` hides a level from the join page and level pickers (use `getSelectableLevels()`); members already on it keep it and can still renew. Putting a new member on an archived level raises `ML002` (`isLevelArchivedError()`). There is no delete policy.
 
+- **Security (MEM-03-3):** every level action (create, edit, reorder, archive) runs `requireLevelManager()` first: signed-out callers go to `/login`; anyone who is not an owner or admin of that org gets HTTP 403 from `forbidden()` (enabled by `experimental.authInterrupts` in `next.config.ts`) and nothing is written. Every argument, including the ones bound with `.bind()`, is validated on the server; the org id always comes from the slug lookup, never from the request. Trigger `membership_levels_lock_identity` refuses any change of a level's `org_id` or `id`.
+
+### End-to-end tests (Playwright)
+
+`e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.
+
 ### Organizations in the app (MEM-01)
 
 - `/o/new` creates an org (name + URL name). The server validates with `src/lib/domain/organization.ts` (slug: 3-63 chars, lowercase letters, numbers, single hyphens, not a reserved word) and calls `create_organization()`, which makes the caller the owner. A taken slug returns a field error and creates nothing.
@@ -173,6 +180,7 @@ What each file checks. A new test is a new file plus one line here; no other cha
 - `org_onboarding.test.sql`: org creation, slug rejection and isolation between orgs.
 - `membership_levels.test.sql`: who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only).
 - `membership_levels_complete.test.sql`: the member limit, archiving, level order and the DB field rules.
+- `membership_levels_security.test.sql`: MEM-03-3 access checks: anon sees active levels only; an Org A admin, a treasurer, a member and a platform admin cannot write levels; a level can never move to another org.
 
 ## How auth works
 
