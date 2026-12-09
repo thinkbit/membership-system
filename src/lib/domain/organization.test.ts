@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -120,6 +122,11 @@ describe("isOrgLimitError", () => {
   });
 
   it("matches the cap in create_organization()", () => {
-    expect(MAX_ORGS_PER_USER).toBe(5);
+    const sql = readFileSync(
+      new URL("../../../supabase/migrations/20261209000000_limit_orgs_per_user.sql", import.meta.url),
+      "utf8",
+    );
+    const match = sql.match(/v_max_orgs constant integer := (\d+);/);
+    expect(match?.[1]).toBe(String(MAX_ORGS_PER_USER));
   });
 });

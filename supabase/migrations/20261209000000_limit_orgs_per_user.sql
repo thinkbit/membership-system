@@ -1,7 +1,8 @@
 -- MEM-B01: limit how many organizations one user can create (spam guard once Google sign-in is open).
 --
 -- organizations.created_by records who called create_organization(). The cap counts those rows, so
--- handing ownership to someone else does not free a slot; deleting an org does.
+-- handing ownership to someone else does not free a slot. Deleting an org does free one: the cap
+-- limits live orgs, which is enough for a spam guard (a delete-and-recreate loop leaves nothing behind).
 
 alter table membership.organizations
   add column created_by uuid references membership.profiles (id) on delete set null;
@@ -10,6 +11,18 @@ create index organizations_created_by_idx on membership.organizations (created_b
 
 comment on column membership.organizations.created_by is
   'Profile that created the org via create_organization(). Used for the per-user org cap.';
+
+-- Backfill orgs created before this migration so they count toward the cap: the earliest owner
+-- row is the creator (create_organization() inserts it in the same transaction as the org).
+update membership.organizations o
+set created_by = (
+  select r.profile_id
+  from membership.org_roles r
+  where r.org_id = o.id and r.role = 'owner'
+  order by r.created_at, r.profile_id
+  limit 1
+)
+where o.created_by is null;
 
 create or replace function membership.create_organization(org_slug text, org_name text)
 returns uuid
