@@ -54,7 +54,11 @@ jobs:
                for anything concrete.
             4. Post ONE summary comment with `gh pr comment`, in plain English, in this shape:
                - First line exactly one of: "**Verdict: ready to merge**" or "**Verdict: changes needed**".
-               - "Blocking" list: only issues that must be fixed before merge (or "None").
+               - "Blocking" list: only issues that must be fixed before merge (or "None"). Only list
+                 something here if you confirmed it from the code. A doubt about a library or framework
+                 API you could not check (for example a Next.js prop) goes under "Not verified", not here.
+                 This repo uses a recent Next.js 16: error.tsx receives `error` and `retry` (stable since
+                 16.3), so `retry` is correct.
                - "Done when" checklist: each item with ✅ met, ❌ not met, or ⚠️ can't tell from the code.
                - "Non-blocking suggestions": short list, or "None".
                - "Not verified": what you could not check (for example, you did not run the app).
