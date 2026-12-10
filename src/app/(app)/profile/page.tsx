@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -56,6 +56,39 @@ export default async function ProfilePage() {
           <ProfileForm initial={{ displayName: profile.displayName ?? "", phone: profile.phone ?? "" }} />
         </CardContent>
       </Card>
+
+      {memberships.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>Member directory</h2>
+            </CardTitle>
+            <CardDescription>
+              Choose for each club whether you are listed in its member directory and which details are shown.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-md border">
+              {memberships.map((m) => (
+                <li key={m.memberId}>
+                  <Link
+                    href={`/memberships/${m.memberId}/directory/settings`}
+                    className="flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-medium break-words">{m.orgName}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {m.directoryEnabled ? "Directory on" : "Directory not turned on yet"}
+                      </span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

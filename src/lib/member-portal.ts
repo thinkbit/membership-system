@@ -38,6 +38,8 @@ export type PortalMembership = {
   memberNo: string | null;
   fullName: string;
   joinedOn: string | null;
+  /** MEM-08-5: the org has turned on its member directory (settings.directory_enabled). */
+  directoryEnabled: boolean;
   summary: DashboardSummary;
 };
 
@@ -98,7 +100,7 @@ async function toPortalMemberships(rows: MemberRow[], now: Date): Promise<Portal
   const levelIds = [...new Set(rows.map((r) => r.level_id))];
 
   const [orgs, levels, invoices] = await Promise.all([
-    supabase.from("organizations").select("id, name, slug, logo_path, primary_color").in("id", orgIds),
+    supabase.from("organizations").select("id, name, slug, logo_path, primary_color, settings").in("id", orgIds),
     supabase.from("membership_levels").select("id, org_id, name").in("id", levelIds),
     supabase.from("invoices").select("member_id, amount_centavos, status").in("member_id", memberIds).eq("status", "open"),
   ]);
@@ -123,6 +125,7 @@ async function toPortalMemberships(rows: MemberRow[], now: Date): Promise<Portal
           memberNo: r.member_no,
           fullName: r.full_name,
           joinedOn: r.joined_on,
+          directoryEnabled: org.settings?.directory_enabled === true,
           summary: buildDashboardSummary({
             member: { status, expires_on: r.expires_on },
             levelName: levelByKey.get(`${r.org_id}/${r.level_id}`) ?? null,

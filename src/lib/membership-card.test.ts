@@ -59,6 +59,7 @@ function membership(overrides: Partial<PortalMembership> & { status?: PortalMemb
     memberNo: "SAA-00001",
     fullName: "Ana Sample",
     joinedOn: "2026-01-15",
+    directoryEnabled: false,
     summary: {
       status,
       statusLabel: "Active",

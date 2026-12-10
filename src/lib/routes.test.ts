@@ -68,6 +68,27 @@ describe("isPublicRoute: member verify page (MEM-08)", () => {
   });
 });
 
+describe("isPublicRoute: member directory (MEM-08-5)", () => {
+  it("opens a club's public directory to signed-out visitors", () => {
+    expect(isPublicRoute("/o/sample-alumni/directory")).toBe(true);
+    expect(isPublicRoute("/o/sample-alumni/directory/")).toBe(true);
+    expect(isPublicRoute("/directory")).toBe(true);
+  });
+
+  it("keeps the members-only directory and its settings behind sign-in", () => {
+    for (const path of [
+      "/memberships/e0000000-0000-4000-8000-000000000001/directory",
+      "/memberships/e0000000-0000-4000-8000-000000000001/directory/settings",
+      "/o/sample-alumni/directory/settings",
+      "/o/sample-alumni/settings",
+      "/o//directory",
+      "/o/a/b/directory",
+    ]) {
+      expect(isPublicRoute(path), path).toBe(false);
+    }
+  });
+});
+
 describe("isAdminRoute", () => {
   it("matches /admin and its sub-paths only", () => {
     expect(isAdminRoute("/admin")).toBe(true);

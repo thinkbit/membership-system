@@ -11,12 +11,14 @@ import { BrandingForm } from "../_components/branding-form";
 import { InviteForm } from "../_components/invite-form";
 import { InvitesList } from "../_components/invites-list";
 import { MembershipYearForm } from "../_components/membership-year-form";
+import { DirectorySettingForm } from "./directory-setting-form";
 
 export const metadata: Metadata = { title: "Organization settings" };
 
 const SAVED_MESSAGES: Record<string, string> = {
   branding: "Name and branding saved.",
   year: "Membership year and grace period saved.",
+  directory: "Member directory setting saved.",
 };
 
 /** Owners and admins only: a treasurer or member is sent to /forbidden (RLS blocks their writes too). */
@@ -33,7 +35,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Organization settings</h1>
-        <p className="text-sm text-muted-foreground">Name, branding, membership year and officers of {org.name}.</p>
+        <p className="text-sm text-muted-foreground">Name, branding, membership year, member directory and officers of {org.name}.</p>
       </div>
 
       {saved && (
@@ -72,6 +74,20 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
             mode="settings"
             initial={{ membershipYear: org.settings.membership_year, graceDays: org.settings.grace_days }}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2 className="text-lg font-semibold">Member directory</h2>
+          </CardTitle>
+          <CardDescription>
+            {org.settings.directory_enabled ? "On: members can find each other." : "Off (the default): no directory is shown."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DirectorySettingForm slug={org.slug} enabled={org.settings.directory_enabled} />
         </CardContent>
       </Card>
 
