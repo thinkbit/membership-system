@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { safeNextPath } from "@/lib/routes";
 
+import { CODE_SEPARATORS } from "./code-input";
+
 /**
  * Officer 2FA rules (MEM-02-2). Pure functions, so the server helpers in ./mfa.ts stay thin
  * and the rules are unit-tested.
@@ -62,7 +64,7 @@ export function hasVerifiedTotp(factors: readonly FactorLike[] | null | undefine
 /** Authenticator apps show 6 digits. Spaces (e.g. "123 456") are allowed and removed. */
 export const totpCodeSchema = z
   .string()
-  .transform((value) => value.replace(/\s+/g, ""))
+  .transform((value) => value.replace(CODE_SEPARATORS, ""))
   .pipe(z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app."));
 
 /** Supabase factor ids are uuids. */

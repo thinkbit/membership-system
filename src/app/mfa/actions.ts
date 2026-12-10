@@ -16,6 +16,9 @@ export type CodeFormState = { message?: string };
 
 const FRIENDLY_NAME = "Authenticator app";
 
+const START_FAILED =
+  "We could not start the setup. Select 'Set up authenticator app' to try again. If it keeps failing, contact the platform team.";
+
 const enrolSchema = z.object({ factorId: factorIdSchema, code: totpCodeSchema });
 
 function codeErrorMessage(error: { code?: string; status?: number }): string {
@@ -23,9 +26,9 @@ function codeErrorMessage(error: { code?: string; status?: number }): string {
     return "Too many attempts. Wait a minute, then try again.";
   }
   if (error.code === "mfa_challenge_expired") {
-    return "That took too long. Enter the current code from your app.";
+    return "That took too long. Enter the code your app shows now.";
   }
-  return "That code is wrong or has expired. Enter the current 6-digit code from your authenticator app.";
+  return "That code is wrong or has expired. Enter the 6-digit code your authenticator app shows now.";
 }
 
 /**
@@ -36,12 +39,12 @@ function codeErrorMessage(error: { code?: string; status?: number }): string {
 async function startTotpEnrolment(): Promise<EnrolmentState> {
   const status = await getOfficerMfaStatus();
   if (status.step !== "enrol") {
-    return { status: "idle", message: "Two-step verification is already set up for your account." };
+    return { status: "idle", message: "Two-step verification is already set up for your account. Reload the page to continue." };
   }
 
   const supabase = await createClient();
   const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
-  if (listError) return { status: "idle", message: "We could not start the setup. Please try again." };
+  if (listError) return { status: "idle", message: START_FAILED };
 
   for (const factor of factors.all) {
     if (factor.factor_type === "totp" && factor.status === "unverified") {
@@ -56,7 +59,7 @@ async function startTotpEnrolment(): Promise<EnrolmentState> {
       message:
         error?.code === "mfa_totp_enroll_not_enabled"
           ? "Authenticator apps are not enabled for this site yet. Ask the platform team to turn on TOTP 2FA."
-          : "We could not start the setup. Please try again.",
+          : START_FAILED,
     };
   }
 
@@ -66,7 +69,9 @@ async function startTotpEnrolment(): Promise<EnrolmentState> {
 /** Step 2 of 2FA setup: the first code from the app verifies the factor and upgrades the session to aal2. */
 async function confirmTotpEnrolment(prev: EnrolmentState, formData: FormData): Promise<EnrolmentState> {
   const next = safeNextPath(formData.get("next")?.toString());
-  if (prev.status !== "scan") return { status: "idle", message: "Start the setup again." };
+  if (prev.status !== "scan") {
+    return { status: "idle", message: "The setup was interrupted. Select 'Set up authenticator app' to start again." };
+  }
 
   const parsed = enrolSchema.safeParse({
     factorId: formData.get("factorId")?.toString() ?? "",
@@ -78,7 +83,9 @@ async function confirmTotpEnrolment(prev: EnrolmentState, formData: FormData): P
 
   const status = await getOfficerMfaStatus();
   if (status.step === "done") redirect(next);
-  if (status.step !== "enrol") return { status: "idle", message: "Two-step verification is already set up." };
+  if (status.step !== "enrol") {
+    return { status: "idle", message: "Two-step verification is already set up. Reload the page to continue." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.mfa.challengeAndVerify({

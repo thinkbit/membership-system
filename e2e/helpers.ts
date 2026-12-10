@@ -29,10 +29,10 @@ async function readSignInCode(email: string, after: number): Promise<string> {
 export async function signIn(page: Page, email: string) {
   await page.goto("/login");
   const sentAt = Date.now();
-  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in code" }).click();
-  await expect(page.getByLabel("Sign-in code")).toBeVisible();
-  await page.getByLabel("Sign-in code").fill(await readSignInCode(email, sentAt));
+  await expect(page.getByLabel("6-digit code")).toBeVisible();
+  await page.getByLabel("6-digit code").fill(await readSignInCode(email, sentAt));
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
