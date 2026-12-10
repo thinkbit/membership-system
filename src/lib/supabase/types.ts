@@ -1111,6 +1111,24 @@ export type Database = {
         Args: { org_slug: string; member_number: string; client_key: string };
         Returns: { full_name: string; level_name: string; standing: "active" | "lapsed" }[];
       };
+      // MEM-04-5: custom fields builder. Owner/admin reorder; blocklist mirror of isGovernmentIdLabel().
+      set_custom_field_order: {
+        Args: { org: string; field_ids: string[] };
+        Returns: undefined;
+      };
+      is_government_id_label: {
+        Args: { label: string };
+        Returns: boolean;
+      };
+      custom_field_label_key: {
+        Args: { label: string };
+        Returns: string;
+      };
+      // MEM-04-5: Storage RLS helper for applicant uploads (bucket custom-field-files).
+      can_upload_application_file: {
+        Args: { object_name: string };
+        Returns: boolean;
+      };
     };
     Enums: {
       [_ in never]: never;

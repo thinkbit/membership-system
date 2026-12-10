@@ -5,7 +5,7 @@
 - **`/o/[slug]/join`** (public, no sign-in): a visitor picks one of the org's **active** levels (dues shown in ₱ with `formatLevelDues()`), fills in full name, email and the org's custom fields, accepts the privacy notice and submits. A confirmation screen follows. An unknown or malformed slug shows the not-found page; an org with no active level shows an empty state. `?level=<id>` preselects a level; the "Apply" buttons on `/apply/[slug]` link here. `loading.tsx` and `error.tsx` cover the other states.
 - The route is public through `PUBLIC_ROUTE_PATTERNS` in `src/lib/routes.ts` (exactly `/o/<slug>/join`; every other `/o/...` page still needs sign-in). It lives in the `(public)` route group, so the signed-in org layout does not wrap it.
 - **Validation** (`src/lib/domain/application.ts`, zod, run on the server in `submitApplication()`): name required (trimmed, max 200), valid email (trimmed, lowercased, max 254), a level that is one of the org's active levels, the privacy checkbox, and custom field answers (required fields, text max 500, choice must be a listed option, date `YYYY-MM-DD`). Any error returns field messages and nothing is saved. The org and its active levels always come from the slug, never from the request, so an archived level or another org's level is refused even in an edited request; RLS checks the same again.
-- **Custom fields:** `text`, `choice` and `date` fields are shown (data access: `getJoinFormFields()` in `src/lib/applications.ts`); answers go to `applications.answers` keyed by field id. `file` fields are not collected yet (they need a service-role upload).
+- **Custom fields:** `text`, `choice` and `date` fields are shown (data access: `getJoinFormFields()` in `src/lib/applications.ts`); answers go to `applications.answers` keyed by field id. `file` fields are collected since MEM-04-5 (see below).
 - **Consent:** the row stores `privacy_notice_version` (`PRIVACY_NOTICE_VERSION`; bump it whenever the notice text in `join-form.tsx` changes) and `consent_at`, which the database sets to `now()`.
 - A saved application has status `submitted`. Review, approval, auto-approve levels and outcome emails are MEM-04-2.
 
@@ -103,3 +103,62 @@ axe was run with the copy of `axe-core` that ESLint already installs (`eslint-pl
 **App shell** (seen on the queue): the organization switcher and user menu buttons had an `aria-label` that did not include their visible text (axe `label-content-name-mismatch`, serious). They now use screen-reader-only text instead.
 
 **Tests**: `join-form.test.tsx` (44 px controls, one column, privacy notice before the checkbox, consent label, radio ids), `review-form.test.tsx` (visible labels, buttons do not submit on their own, 44 px), `application.test.ts` (error order and summary). `e2e/join-and-review.spec.ts` now confirms the approval in the dialog and finds the name and email fields by exact label.
+
+## Custom fields builder and file answers (MEM-04-5)
+
+**Builder** `/o/[slug]/fields` (org header link "Join form"; owners and admins only, everyone else gets 403 from the pages and the actions):
+- A table of the org's fields in join form order: label, Required/Optional, type, what the answer looks like (choice options, file limits). Move up/down buttons reorder (`set_custom_field_order()`, one statement). The pencil opens `/o/[slug]/fields/[fieldId]/edit`; "Add field" opens `/o/[slug]/fields/new`. Empty state, `loading.tsx`, `error.tsx`.
+- Form (`field-form.tsx`): label, type (text, choice, date, file), options (shown for choice only, one per line) and a Required checkbox. A failed save shows a summary (`role="alert"`) and moves focus to the first invalid field. Delete is on the edit page, behind a confirmation dialog; answers already given stay with past applications and members.
+- Rules (`src/lib/domain/custom-field.ts`, zod, checked again by the database): label 1–100 characters (spaces collapsed), unique in the org in any case, **not a government ID**; a choice field needs 1–50 distinct options of at most 100 characters (other types keep none); at most 30 fields and 2 file fields per org; a file field keeps its type and other fields cannot become file fields (so stored files stay with their field); a field never moves to another org.
+- Server actions `saveCustomField()`, `deleteCustomField()`, `moveCustomField()` (`fields/actions.ts`) resolve the org from the slug, check the owner/admin role, validate every argument, map the database's refusals (CF001–CF004, 23505, 23514) to field messages, write an audit row (`custom_field.create|update|delete|reorder`) and revalidate the builder, join page and queue.
+
+**Government ID blocklist** (`isGovernmentIdLabel()`, mirrored by `membership.is_government_id_label()`):
+- The label is normalized first (`labelMatchKey()` / `custom_field_label_key()`): accents removed, lower case, apostrophes dropped ("Driver's" → "drivers", "Gov't" → "govt"), every other run of punctuation or spaces turned into one space, and spelled-out letters joined ("T.I.N." → "tin", "S S S" → "sss"). Then it is matched on whole words, so "Martin", "meeting" or "Latin honors" are not blocked.
+- Blocked: TIN, SSS, SSN, GSIS, UMID / Unified Multi-Purpose ID, HDMF / Pag-IBIG, PhilHealth, PhilSys / PhilID / ePhilID / National ID / Philippine Identification, passport / pasaporte, driver's / driving license / LTO / lisensya, PRC, postal ID, voter's ID / certificate / COMELEC, senior citizen ID / OSCA, PWD ID, NBI and police clearance, social security, tax ID / taxpayer identification, "government(-issued) ID" and "valid ID". A few long words are also matched with spaces removed ("Pass port", "Phil Health").
+- Message: "Government IDs are not collected. Fields such as TIN, SSS, … are blocked to protect applicants' privacy. Ask for something else."
+- Rows saved before this stage are not re-checked by the database (only a rename is), but `toJoinFormField()` never shows such a field on the join page and the builder marks it "Hidden from join page".
+- Keep the TypeScript patterns and the SQL function in step: both test files use the same sample labels.
+
+**File answers on the join page**:
+- A file field is a file input (`accept` = jpg/png/webp/pdf, hint "JPG, PNG, WebP or PDF, up to 5 MB. Only the organization's owners and admins can open it."). After a failed submit the browser drops chosen files, so the hint asks for the file again.
+- `submitApplication()` reads only files for this org's file fields, refuses anything over 5 MB without reading it, and takes the type from the first bytes (`sniffCustomFieldFileType()`), never from the name or the browser's type. Nothing is saved if a file is refused.
+- The server makes the application id (`randomUUID()`), stores each file's path `<org_id>/applications/<application_id>/<field_id>.<ext>` as that field's answer in the same insert, then uploads the bytes to the private bucket `custom-field-files` (`upsert: false`). No user-supplied file name is used. If an upload fails after the insert, the confirmation names the file that did not arrive.
+- No service-role key is needed: Storage RLS lets a visitor upload exactly the paths their own application declares, for 15 minutes after submitting, and never overwrite or delete them.
+- Approval copies the answers (paths included) to `members.custom` as before.
+- `next.config.ts`: the server action body limit is now 11 MB (two 5 MB files plus the form) and `proxyClientMaxBodySize` matches it, so the proxy does not cut such a request short.
+- `PRIVACY_NOTICE_VERSION` is now `2026-12-v3`: the notice says uploaded files are opened only by owners and admins, and that the org does not ask for government ID numbers.
+
+**Review queue**: a file answer shows "Download PDF document" (or JPG/PNG/WebP image) instead of the path. The link goes to the route `/o/[slug]/applications/[applicationId]/files/[fieldId]`, which checks the caller is an owner or admin of the org (403 otherwise), checks the application's own answer is that application's path for that field (404 otherwise, so a crafted URL cannot reach another file), and redirects (303, `no-store`) to a 60-second signed download link. Platform admins see "PDF document attached (only owners and admins can open it)".
+
+### Database
+
+Migration `20261210174912_custom_fields_builder.sql` (no new tables):
+
+| Object | Use |
+|---|---|
+| `custom_field_label_key(label)`, `is_government_id_label(label)` | The blocklist in SQL (immutable). |
+| trigger `custom_fields_validate` | CF001 government ID label (insert or rename), CF002 bad choice options or options on a non-choice field, CF003 a third file field (advisory lock per org), CF004 type change to or from file, 42501 moving a field to another org. |
+| `set_custom_field_order(org, field_ids)` | Owner/admin: rewrites `sort_order`; `field_ids` must list every field of the org once (22023 otherwise). |
+| trigger `applications_validate_file_answers` | Public submissions (`anon`/`authenticated`): `created_at` is always `now()` (it is the start of the upload window and the abuse limits count from it, so it can no longer be back-dated), and a file field's answer must be `<org_id>/applications/<id>/<field_id>.(jpg|png|webp|pdf)` (AP006). |
+| `can_upload_application_file(name)` | Storage RLS helper (SECURITY DEFINER): true when the object name is a file answer of an application created in the last 15 minutes. |
+| policy `custom_field_files_insert_application` | anon/authenticated insert into `custom-field-files` for 3-folder paths `<org>/applications/<app>/…` through the helper. No update/delete policy. |
+| policy `custom_field_files_select_application_managers` | Read applicant files: owners and admins of the org only. Not treasurers or members (the existing 2-folder member-file policies do not match these paths), and deliberately not platform admins, who see every other table read-only: these are applicants' documents. |
+
+Uploaded files are not deleted when a field, application or org is deleted (no client may delete them); retention is left to a later task.
+
+### SQL tests
+
+- `supabase/tests/custom_fields_builder.test.sql` (57 checks): the blocklist on the same sample labels as the Vitest file (mixed case, extra spaces, punctuation) and labels that must pass; the label key; owner adds text, choice, date and file fields; TIN, SSS number, Passport no. and PhilHealth ID refused on insert and rename; choice without options, duplicate, blank, non-text or more than 50 options refused; options on a text field refused; third file field refused; file type locked; treasurer cannot add or reorder; another org's admin cannot delete; reorder and its 22023 checks; a field cannot change org; file answers must be the application's own path (another application's, another extension, a member path, a non-text value all AP006); a back-dated `created_at` is replaced; a visitor uploads the declared file once, cannot replace or delete it, cannot upload any other path, another org's path, a member folder or another bucket, nor after 15 minutes; only the org owner reads applicant files (visitor, treasurer, member, other org's admin and platform admin cannot; the treasurer still reads member files).
+
+### Tests
+
+- `custom-field.test.ts`: blocklist (the four task examples; mixed case; extra spaces and tabs; punctuation such as `T.I.N.`, `T-I-N`, `TIN#`, `(TIN)`, `S.S.S. No.`, `Phil-Health ID`, `PhilHealth_ID`, `Pag-IBIG`; other IDs; spaced-out spellings) and labels that must pass; builder validation; file type sniffing; storage path build/parse.
+- `application.test.ts`: file fields on the join form, required files, 5 MB limit, refused types, files for unknown fields ignored, government ID fields never shown; `readFiles()`.
+- `join/actions.test.ts`: path stored as the answer and upload after the insert, type from bytes not name, no client file name in the path, HTML/GIF/oversize refused with nothing saved, exactly 5 MB accepted, re-choose hint after errors, upload failure named on the confirmation, no upload when the insert fails. `join-form.test.tsx`: file inputs, hint, privacy notice text.
+- `fields/actions.test.ts` (40 tests): 403 for treasurer, member, platform admin and outsiders on every action; create/edit/delete/reorder for owners and admins; blocked labels; choice without options; duplicate labels; 30-field and 2-file-field limits; file type lock; database error mapping. `field-form.test.tsx`: labelled controls, options only for choice, locked types, 44 px controls.
+- `applications/[applicationId]/files/[fieldId]/route.test.ts`: signed link for owners and admins only, 403 otherwise, 404 for another org's application, a path that is not the application's own, a text answer, malformed ids or a missing file.
+
+### Accessibility
+
+axe-core 4.14 (run from a local script with the copy ESLint installs, not a project dependency) reports **no violations at any level** at 375 px and 1440 px, light and dark, on: the builder list (with a legacy blocked field), the add form, the add form with errors (blocked label, choice without options), the edit form of a file field, the delete dialog, the join page with text, choice, date and file fields, the join page with errors, the confirmation after uploading a file, and the review queue with a file answer.
+

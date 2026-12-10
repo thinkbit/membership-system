@@ -88,3 +88,61 @@ describe("JoinForm markup (MEM-04-4)", () => {
     expect(html).toContain('id="level-c2"');
   });
 });
+
+describe("JoinForm file fields (MEM-04-5)", () => {
+  const html = renderToStaticMarkup(
+    <JoinForm
+      slug="sample-alumni"
+      orgName="Sample Alumni Association"
+      initialLevelId=""
+      levels={[{ id: "c1", name: "Regular", description: null, duesLabel: "₱500.00 / year", needsReview: false }]}
+      fields={[
+        { id: "f4", label: "Diploma copy", fieldType: "file", options: [], required: true },
+        { id: "f5", label: "Photo", fieldType: "file", options: [], required: false },
+      ]}
+    />,
+  );
+  const fileInputs = html.match(/<input[^>]*type="file"[^>]*>/g) ?? [];
+
+  it("shows a labelled file input per file field, limited to the allowed types", () => {
+    expect(fileInputs).toHaveLength(2);
+    expect(html).toMatch(/<label[^>]*for="field-f4"[^>]*>Diploma copy<\/label>/);
+    expect(html).toMatch(/<label[^>]*for="field-f5"[^>]*>Photo \(optional\)<\/label>/);
+    for (const tag of fileInputs) {
+      expect(tag).toContain('accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"');
+      expect(tag).toMatch(/name="answer:f[45]"/);
+    }
+    expect(fileInputs[0]).toContain("required");
+  });
+
+  it("explains the limits and who can open the file", () => {
+    expect(fileInputs[0]).toContain('aria-describedby="field-f4-hint"');
+    expect(html).toContain("JPG, PNG, WebP or PDF, up to 5 MB. Only the organization&#x27;s owners and admins can open it.");
+  });
+
+  it("says in the privacy notice that files are private and government IDs are not asked for", () => {
+    const notice = html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    expect(notice).toMatch(/including any files you upload/);
+    expect(notice).toMatch(/only its owners and admins can open your files/);
+    expect(notice).toMatch(/can open your files\. Sample Alumni Association does not ask for government ID numbers\./);
+  });
+
+  it("is at least 44 px tall", () => {
+    for (const tag of fileInputs) expect(tag).toMatch(/\bmin-h-11\b/);
+  });
+});
+
+describe("Confirmation when a file could not be attached (MEM-04-5)", () => {
+  it("names the missing file", () => {
+    const html = renderToStaticMarkup(
+      <Confirmation
+        orgName="Sample Alumni Association"
+        levelName="Regular"
+        email="juana.prueba@example.com"
+        autoApproved={false}
+        filesNotAttached={["Diploma copy"]}
+      />,
+    ).replace(/<[^>]+>/g, "");
+    expect(html).toContain("Your application was sent, but we could not attach Diploma copy.");
+  });
+});
