@@ -250,3 +250,77 @@ describe("updateProfilePhoto", () => {
     expect(db.removed).toEqual([{ bucket: "member-photos", paths: [`${ORG}/${MEMBER}/old.png`] }]);
   });
 });
+
+// MEM-08-3: security checks of the profile actions as crafted requests.
+describe("profile actions: fields a member may not change", () => {
+  it("ignores email, status, level, member number and expiry date sent with the profile form", async () => {
+    const result = await updateProfile(
+      {},
+      form({
+        display_name: "Ana",
+        phone: "",
+        email: "someone.else@example.com",
+        status: "active",
+        level_id: "c0000000-0000-4000-8000-000000000009",
+        member_no: "SAA-99999",
+        expires_on: "2099-12-31",
+        photo_path: `${OTHER_ORG}/${OTHER_MEMBER}/x.png`,
+      }),
+    );
+    expect(result.saved).toBe(true);
+    // Exactly two columns are written, on the caller's own profile, and nothing else is touched.
+    expect(db.updates).toEqual([
+      { table: "profiles", values: { display_name: "Ana", phone: null }, filters: [["id", USER_ID]] },
+    ]);
+    expect(db.updates.some((u) => u.table === "members")).toBe(false);
+  });
+
+  it("validates with zod: an over-long name is refused before any write", async () => {
+    const result = await updateProfile({}, form({ display_name: "A".repeat(101), phone: "" }));
+    expect(result.errors?.display_name).toBeDefined();
+    expect(db.updates).toHaveLength(0);
+  });
+
+  it("never shows the database's own error text", async () => {
+    db.updateError = { code: "XX000", message: "relation membership.profiles: secret detail" };
+    const result = await updateProfile({}, form({ display_name: "Ana", phone: "" }));
+    expect(JSON.stringify(result)).not.toContain("secret detail");
+    db.updateError = null;
+    db.uploadError = { code: "500", message: "bucket member-photos internal detail" };
+    const photo = await updateProfilePhoto({}, form({ photo: new File([PNG_BYTES], "me.png") }));
+    expect(JSON.stringify(photo)).not.toContain("internal detail");
+  });
+});
+
+describe("profile photo: JPG, PNG or WebP up to 2 MB, checked on the server", () => {
+  const WEBP_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0, 0, 0, 0]);
+  const GIF_BYTES = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0]);
+
+  it("accepts a WebP photo", async () => {
+    const result = await updateProfilePhoto({}, form({ photo: new File([WEBP_BYTES], "me.webp") }));
+    expect(result).toEqual({ saved: "uploaded" });
+    expect(db.uploads[0]).toMatchObject({ bucket: "member-photos", contentType: "image/webp" });
+    expect(db.uploads[0].path).toMatch(/\.webp$/);
+  });
+
+  it("accepts a photo of exactly 2 MB", async () => {
+    const bytes = new Uint8Array(2 * 1024 * 1024);
+    bytes.set(PNG_BYTES);
+    expect(await updateProfilePhoto({}, form({ photo: new File([bytes], "me.png") }))).toEqual({ saved: "uploaded" });
+  });
+
+  it("refuses a GIF or an SVG even when the browser calls it image/png", async () => {
+    for (const file of [
+      new File([GIF_BYTES], "me.png", { type: "image/png" }),
+      new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], "me.png", { type: "image/png" }),
+    ]) {
+      expect((await updateProfilePhoto({}, form({ photo: file }))).error).toBe("Upload a JPG, PNG or WebP image.");
+    }
+    expect(db.uploads).toHaveLength(0);
+  });
+
+  it("stores photos only in the private member-photos bucket", async () => {
+    await updateProfilePhoto({}, form({ photo: new File([PNG_BYTES], "me.png"), bucket: "org-logos" }));
+    expect(db.uploads.map((u) => u.bucket)).toEqual(["member-photos"]);
+  });
+});
