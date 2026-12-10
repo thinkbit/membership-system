@@ -31,6 +31,10 @@ export type PortalMembership = {
   orgId: string;
   orgName: string;
   orgSlug: string;
+  /** Path in bucket org-logos, or null. */
+  orgLogoPath: string | null;
+  /** Brand colour (#RRGGBB) or null. */
+  orgColor: string | null;
   memberNo: string | null;
   fullName: string;
   joinedOn: string | null;
@@ -94,7 +98,7 @@ async function toPortalMemberships(rows: MemberRow[], now: Date): Promise<Portal
   const levelIds = [...new Set(rows.map((r) => r.level_id))];
 
   const [orgs, levels, invoices] = await Promise.all([
-    supabase.from("organizations").select("id, name, slug").in("id", orgIds),
+    supabase.from("organizations").select("id, name, slug, logo_path, primary_color").in("id", orgIds),
     supabase.from("membership_levels").select("id, org_id, name").in("id", levelIds),
     supabase.from("invoices").select("member_id, amount_centavos, status").in("member_id", memberIds).eq("status", "open"),
   ]);
@@ -114,6 +118,8 @@ async function toPortalMemberships(rows: MemberRow[], now: Date): Promise<Portal
           orgId: r.org_id,
           orgName: org.name,
           orgSlug: org.slug,
+          orgLogoPath: org.logo_path,
+          orgColor: org.primary_color,
           memberNo: r.member_no,
           fullName: r.full_name,
           joinedOn: r.joined_on,

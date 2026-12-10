@@ -183,6 +183,7 @@ Each test file's header comment says what it checks, and its module's notes in `
 - `/auth/callback` exchanges the code, then **checks the email domain server-side**; other domains are signed out and sent to `/login?error=domain`.
 - `src/proxy.ts` refreshes the session on every request, redirects signed-out users to `/login`, and returns a 403 page for `/admin/*` unless `membership.user_roles.role = 'admin'`.
 - Public routes (no sign-in): `/apply`, `/directory`, `/verify/*` and the org landing page `/o/[slug]`.
+- Also public: the join page `/o/[slug]/join` and the member verify page `/o/[slug]/verify/[memberNo]` (QR code on the membership card; name, level and Active/Lapsed only).
 - Server helpers: `getCurrentUser()`, `requireUser()`, `requireRole("admin")` in `src/lib/auth/session.ts`.
 
 Note: Supabase still creates an `auth.users` row for a rejected domain before the callback signs it out. Such users can't use the app. To block them at sign-up too, set the Google consent screen to Internal (above) or add a Supabase "Before User Created" auth hook.
