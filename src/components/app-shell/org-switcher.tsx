@@ -30,8 +30,10 @@ export function OrgSwitcher({ orgs }: { orgs: SwitcherOrg[] }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="max-w-48 gap-2" aria-label="Switch organization">
+        {/* No aria-label: the accessible name must contain the visible org name (WCAG 2.5.3). */}
+        <Button variant="outline" size="sm" className="max-w-48 gap-2">
           <Building2 aria-hidden="true" />
+          <span className="sr-only">Switch organization, current: </span>
           <span className="truncate">{active?.name ?? "Organizations"}</span>
           <ChevronsUpDown aria-hidden="true" className="opacity-60" />
         </Button>

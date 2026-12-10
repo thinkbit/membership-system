@@ -5,6 +5,7 @@ import { AlertTriangle, CircleCheck, FileCheck } from "lucide-react";
 import { z } from "zod";
 
 import { EmptyState } from "@/components/empty-state";
+import { FormAlert } from "@/components/form-alert";
 import { Badge } from "@/components/ui/badge";
 import {
   getApplicationCounts,
@@ -125,12 +126,7 @@ export default async function ApplicationsPage({ params, searchParams }: PagePro
       )}
 
       {!result.ok ? (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          We could not load the applications. Reload the page to try again.
-        </p>
+        <FormAlert>We could not load the applications. Reload the page to try again.</FormAlert>
       ) : (
         <>
           <nav aria-label="Filter applications by status" className="flex flex-wrap gap-2">
@@ -140,7 +136,7 @@ export default async function ApplicationsPage({ params, searchParams }: PagePro
                 href={s === "submitted" ? basePath : `${basePath}?status=${s}`}
                 aria-current={s === status ? "page" : undefined}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                  "inline-flex min-h-11 items-center rounded-full border px-4 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-9",
                   s === status ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent",
                 )}
               >
@@ -241,8 +237,8 @@ function ApplicationCard({
       </dl>
 
       {app.status === "submitted" && app.auto_approve_error && (
-        <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <p className="flex items-start gap-2 rounded-md border border-destructive/60 px-3 py-2 text-sm">
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
           <span>
             <span className="font-medium">Automatic approval failed:</span> {app.auto_approve_error}
           </span>
@@ -257,7 +253,12 @@ function ApplicationCard({
         </Link>
       )}
       {app.status === "submitted" && canReview && (
-        <ReviewForm slug={slug} applicationId={app.id} applicantName={app.applicant_name} />
+        <ReviewForm
+          slug={slug}
+          applicationId={app.id}
+          applicantName={app.applicant_name}
+          levelLabel={level ? `${level.name} · ${formatLevelDues(level.dues_centavos, level.period)}` : undefined}
+        />
       )}
     </li>
   );

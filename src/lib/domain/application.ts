@@ -6,8 +6,9 @@ import { z } from "zod";
  * the DB and its RLS policy stay the last line of defense.
  */
 
-/** Bump this whenever the privacy notice text in the join form changes. Stored on each application. */
-export const PRIVACY_NOTICE_VERSION = "2026-12-v1";
+/** Bump this whenever the privacy notice or consent checkbox text in the join form changes. Stored on each application.
+ * v2 (MEM-04-4): the checkbox now lists what the applicant agrees to. */
+export const PRIVACY_NOTICE_VERSION = "2026-12-v2";
 
 /** DB check applications_name_length: 1 to 200 characters after trimming. */
 export const APPLICANT_NAME_MAX_LENGTH = 200;
@@ -225,4 +226,25 @@ export function submitErrorMessage(code: string | undefined): string | null {
     default:
       return null;
   }
+}
+
+/** A field of the join form in screen order: a fixed field, or a custom field answer by id. */
+export type JoinFormErrorTarget = { field: ApplicationField } | { answer: string };
+
+/**
+ * The invalid fields of a rejected join form submission, in the order they appear on the screen
+ * (level, name, email, custom fields in `fieldIds` order, consent). The form moves focus to the
+ * first one and the error summary counts them.
+ */
+export function joinFormErrorTargets(errors: ApplicationFieldErrors, fieldIds: readonly string[]): JoinFormErrorTarget[] {
+  const targets: JoinFormErrorTarget[] = [];
+  for (const field of ["levelId", "name", "email"] as const) if (errors[field]) targets.push({ field });
+  for (const id of fieldIds) if (errors.answers?.[id]) targets.push({ answer: id });
+  if (errors.consent) targets.push({ field: "consent" });
+  return targets;
+}
+
+/** Text of the error summary shown above a rejected join form. */
+export function joinFormErrorSummary(count: number): string {
+  return count === 1 ? "Fix the field marked below, then submit again." : `Fix the ${count} fields marked below, then submit again.`;
 }

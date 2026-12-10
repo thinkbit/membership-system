@@ -16,13 +16,27 @@ describe("ReviewForm", () => {
     expect(html).toMatch(/<textarea[^>]*maxLength="1000"/);
   });
 
-  it("offers approve and reject buttons that name the applicant for screen readers", () => {
+  it("offers Approve and Reject buttons that name the applicant for screen readers", () => {
+    const text = (button: string) => button.replace(/<[^>]+>/g, "");
+    const buttons = html.match(/<button[^>]*>.*?<\/button>/g) ?? [];
+    const approve = buttons.find((b) => text(b).startsWith("Approve"));
+    const reject = buttons.find((b) => text(b).startsWith("Reject"));
+    // Visible text first, then the name in a screen-reader-only span: "Approve Juana Prueba".
+    expect(text(approve ?? "")).toBe("Approve Juana Prueba");
+    expect(text(reject ?? "")).toBe("Reject Juana Prueba");
+    expect(approve).toContain('<span class="sr-only"> Juana Prueba</span>');
+    // No aria-label that would hide the visible text from voice control users.
+    expect(approve).not.toContain("aria-label");
+  });
+
+  it("asks for confirmation: the buttons only open a dialog and do not submit", () => {
     const buttons = html.match(/<button[^>]*>/g) ?? [];
-    const approve = buttons.find((b) => b.includes('value="approve"'));
-    const reject = buttons.find((b) => b.includes('value="reject"'));
-    expect(approve).toContain('name="decision"');
-    expect(approve).toContain('aria-label="Approve Juana Prueba"');
-    expect(reject).toContain('name="decision"');
-    expect(reject).toContain('aria-label="Reject Juana Prueba"');
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button).toContain('type="button"');
+    expect(html).not.toContain('type="submit"');
+  });
+
+  it("makes the buttons 44 px tall on phones", () => {
+    for (const button of html.match(/<button[^>]*>/g) ?? []) expect(button).toMatch(/class="[^"]*\bh-11\b/);
   });
 });
