@@ -48,6 +48,26 @@ describe("isPublicRoute: join page (MEM-04)", () => {
   });
 });
 
+describe("isPublicRoute: member verify page (MEM-08)", () => {
+  it("opens /o/<slug>/verify/<member no> to signed-out visitors", () => {
+    expect(isPublicRoute("/o/sample-alumni/verify/SAA-00001")).toBe(true);
+    expect(isPublicRoute("/o/sample-alumni/verify/SAA-00001/")).toBe(true);
+  });
+
+  it("does not open other paths under /verify or other org pages", () => {
+    for (const path of [
+      "/o/sample-alumni/verify",
+      "/o/sample-alumni/verify/",
+      "/o/sample-alumni/verify/SAA-00001/edit",
+      "/o/sample-alumni/members/SAA-00001",
+      "/o//verify/SAA-00001",
+      "/o/a/b/verify/SAA-00001",
+    ]) {
+      expect(isPublicRoute(path), path).toBe(false);
+    }
+  });
+});
+
 describe("isAdminRoute", () => {
   it("matches /admin and its sub-paths only", () => {
     expect(isAdminRoute("/admin")).toBe(true);

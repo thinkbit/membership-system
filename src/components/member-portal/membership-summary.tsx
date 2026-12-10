@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { CalendarClock, ChevronRight, Receipt, UserRound } from "lucide-react";
+import { CalendarClock, ChevronRight, IdCard, Receipt, UserRound } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMemberDate } from "@/lib/domain/member-list";
 import type { ExpiryTone } from "@/lib/domain/member-portal";
+import { cardAvailability } from "@/lib/domain/membership-card";
 import type { MemberStatus } from "@/lib/domain/member-status";
 import type { PortalMembership } from "@/lib/member-portal";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
   const membershipHref = `/memberships/${m.memberId}`;
   const titleId = `membership-${m.memberId}-title`;
   const hasDues = summary.openDues.count > 0;
+  const hasCard = cardAvailability(summary.status, m.memberNo).kind === "card";
 
   return (
     <Card>
@@ -111,6 +113,14 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
             View open invoices
           </Link>
         </Button>
+        {hasCard && (
+          <Button asChild variant="outline">
+            <Link href={`/card#card-${m.memberId}`}>
+              <IdCard aria-hidden="true" />
+              Membership card
+            </Link>
+          </Button>
+        )}
         <Button asChild variant="outline">
           <Link href="/profile">
             <UserRound aria-hidden="true" />

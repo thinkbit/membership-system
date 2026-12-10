@@ -39,3 +39,36 @@ The dashboard reads use the existing RLS: own `members` row, own `invoices` (`is
 - `src/lib/domain/member-portal.test.ts`: open dues total, days until expiry (Manila today, year ends, leap years), expiry text, the whole dashboard summary, profile validation and photo checks.
 - `src/app/(app)/profile/actions.test.ts`: profile and photo server actions (bad phone rejected before any write, the folder comes from the session, fake images refused, cleanup on failure).
 - `src/lib/member-portal.test.ts`: loaders filter on the caller's profile id, so another member's id is not found.
+
+## Stage 2: Complete (MEM-08-2)
+
+### Screens
+
+- **`/card` membership card** (signed-in members): one card per linked membership with the org name, logo and brand colour, member name, member number, level, "Valid until" date and a QR code. Lapsed and suspended cards say so. **Download PNG** saves a 1712 x 1080 px PNG.
+  - Pending payment: a message ("Your card is on its way") and a link to the open invoices, instead of a card. Applicants, rejected or archived memberships and members without a number also get a message.
+  - No linked membership: empty state. Loading skeleton (`card/loading.tsx`) and error state with retry (`card/error.tsx`).
+  - The dashboard's membership cards have a **Membership card** quick action (only when a card exists).
+- **`/o/[slug]/verify/[memberNo]`** (public, no sign-in, `noindex`): org banner plus the member's **name, level and Active or Lapsed**. Nothing else: no email, phone, expiry or payment data. Unknown club, unknown number or a member without a card shows **"No member found"** (`not-found.tsx`). It has its own loading and error states.
+- `/verify/[memberNo]` (old path without a club) no longer looks anything up. It tells visitors to scan the card's QR code.
+- Loading and error states for the dashboard (`(app)/(dashboard)/loading.tsx` and `error.tsx`; the route group keeps them off every other page) and `/memberships/[memberId]`.
+
+### Rules
+
+- **Card = one SVG** (`buildCardSvg` in `src/lib/domain/membership-card.ts`). The page shows that SVG as an image and **Download PNG** draws the same SVG onto a canvas at 2x, so the PNG matches the screen. The SVG is self-contained: the org logo is embedded as a `data:` URI read from `org-logos` and checked by its bytes (`getLogoDataUri`). Every text value is XML-escaped and only `data:image/(png|jpeg|webp)` logos are embedded. Fonts are Arial/Helvetica/sans-serif.
+- **QR code** (`qrcode-generator`, MIT, error correction M) encodes the absolute URL `<site>/o/<slug>/verify/<member no>`. The site is `NEXT_PUBLIC_SITE_URL`, or this request's host when that is unset.
+- **Who gets a card** (`cardAvailability`): active, grace, lapsed and suspended members with a member number.
+- **Verify standing:** active and grace are **Active**; lapsed and suspended are **Lapsed**. Applied, pending payment, rejected and archived are not found.
+
+### Database
+
+Migration `20261210174321_member_verify.sql` (no new tables) adds `membership.verify_member(org_slug, member_number)`: SECURITY DEFINER, `search_path = ''`, executable by anon. It returns at most one row `(full_name, level_name, standing)` for that org only, matching the member number ignoring case and spaces. Anon still has no access to `members`.
+
+### SQL tests
+
+- `member_verify.test.sql`: anon gets active/lapsed for each status, nothing for archived, pending payment, applicants, unknown or another org's numbers, wildcards and over-long input. The result has only the three columns, and anon still cannot read `members` or `invoices`.
+
+### Unit tests
+
+- `src/lib/domain/membership-card.test.ts`: who gets a card (pending payment sees a message), verify links and member number validation, the QR code **decoded back** (with `jsqr`, dev only) to the verify URL, card SVG contents, escaping and logo checks.
+- `src/lib/membership-card.test.ts`: the verify lookup sends only validated input and keeps only name, level and standing; logo embedding; cards vs messages.
+- `src/lib/routes.test.ts`: `/o/<slug>/verify/<member no>` is public, nothing else under it.
