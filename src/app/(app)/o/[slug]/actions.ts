@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 
 import { isAllowedEmailDomain } from "@/lib/auth/email-domain";
 import { requireUser } from "@/lib/auth/session";
@@ -29,19 +29,19 @@ import type { Json } from "@/lib/supabase/types";
 /** "wizard" continues to the next setup step; "settings" returns to the settings page. */
 export type FormMode = "wizard" | "settings";
 
-const FORBIDDEN_MESSAGE = "Only owners and admins can change organization settings.";
-
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 /**
  * Resolves the org and checks the caller is an owner or admin of it. Server actions are plain POST
- * endpoints, so this runs on every write; RLS (organizations_update_managers, org-logos storage
- * policies, invite_officer()) is the backstop.
+ * endpoints, so this runs first on every write; RLS (organizations_update_managers, org-logos
+ * storage policies, invite_officer()) is the backstop. Signed-out callers go to /login, officers
+ * without 2FA to /mfa (getOrganizationBySlug), and everyone else who is not an owner or admin of
+ * this org (treasurer, member, platform admin, outsider, bad slug) gets HTTP 403 (MEM-02-3).
  */
-async function getManagedOrg(slug: string): Promise<{ org: OrgSummary } | { message: string }> {
+async function getManagedOrg(slug: unknown): Promise<{ org: OrgSummary }> {
   await requireUser();
-  const org = await getOrganizationBySlug(slug);
-  if (!org || !canManageOrganization(org.access)) return { message: FORBIDDEN_MESSAGE };
+  const org = typeof slug === "string" ? await getOrganizationBySlug(slug) : null;
+  if (!org || !canManageOrganization(org.access)) forbidden();
   return { org };
 }
 
@@ -100,9 +100,7 @@ export async function saveBranding(
     primary_color: formData.get("primary_color")?.toString() ?? "",
   };
 
-  const access = await getManagedOrg(slug);
-  if ("message" in access) return { message: access.message, values };
-  const { org } = access;
+  const { org } = await getManagedOrg(slug);
   if (!hasName) values.name = org.name;
 
   const parsed = parseBranding({
@@ -202,9 +200,7 @@ export async function saveMembershipYear(
     grace_days: formData.get("grace_days")?.toString() ?? "",
   };
 
-  const access = await getManagedOrg(slug);
-  if ("message" in access) return { message: access.message, values };
-  const { org } = access;
+  const { org } = await getManagedOrg(slug);
 
   const parsed = parseMembershipYear(values);
   if (!parsed.ok) return { errors: parsed.errors, values };
@@ -259,9 +255,7 @@ export async function inviteOfficer(slug: string, _prev: InviteState, formData: 
     role: formData.get("role")?.toString() ?? "",
   };
 
-  const access = await getManagedOrg(slug);
-  if ("message" in access) return { message: "Only owners and admins can invite officers.", values };
-  const { org } = access;
+  const { org } = await getManagedOrg(slug);
 
   const parsed = parseInvite(values);
   if (!parsed.ok) return { errors: parsed.errors, values };

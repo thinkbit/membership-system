@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import { z } from "zod";
 
 import { ArchiveLevelForm } from "@/app/(app)/o/[slug]/levels/archive-level-form";
@@ -16,7 +16,7 @@ export default async function EditLevelPage({ params }: PageProps<"/o/[slug]/lev
   const { slug, levelId } = await params;
   const org = await getOrganizationBySlug(slug);
   if (!org) notFound();
-  if (!canManageLevels(org.access)) redirect("/forbidden");
+  if (!canManageLevels(org.access)) forbidden();
   if (!z.uuid().safeParse(levelId).success) notFound();
 
   // Throws LevelsLoadError on a failed read; levels/error.tsx shows it with a retry button.

@@ -36,12 +36,24 @@ export function isAdminRoute(pathname: string): boolean {
   return ADMIN_ROUTES.some((p) => matches(pathname, p));
 }
 
+/** Placeholder origin used only to check that a path cannot leave the site. */
+const CHECK_ORIGIN = "https://same-origin.invalid";
+
 /**
  * Sanitizes a post-login redirect target to prevent open redirects:
  * only same-origin absolute paths are allowed.
+ *
+ * Control characters are rejected because URL parsers (and browsers reading a Location header)
+ * silently drop tabs and newlines: "/\t/evil.example" would become "//evil.example" (MEM-02-3).
+ * The final URL check is a second line of defense for any other trick.
  */
 export function safeNextPath(next: string | null | undefined, fallback = "/"): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(next)) {
+    return fallback;
+  }
+  try {
+    if (new URL(next, CHECK_ORIGIN).origin !== CHECK_ORIGIN) return fallback;
+  } catch {
     return fallback;
   }
   return next;
