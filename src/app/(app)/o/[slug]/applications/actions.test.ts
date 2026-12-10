@@ -205,3 +205,20 @@ describe("reviewApplication: database errors", () => {
     expect(state.message).toBe("We could not save the decision. Please try again.");
   });
 });
+
+describe("reviewApplication: double approval (MEM-04-3)", () => {
+  it("approves once when the same application is sent twice (double-click, two tabs)", async () => {
+    // Both tabs loaded the queue while the application was submitted. The first call wins; the
+    // database then refuses the second (review_application raises AP001 after its row lock).
+    await expect(review({ decision: "approve" })).rejects.toMatchObject({
+      url: `/o/sample-alumni/applications?decided=${APP_A}`,
+    });
+    db.rpcError = { code: "AP001", message: "This application was already approved." };
+    const second = await review({ decision: "approve" });
+
+    expect(db.rpcs).toHaveLength(1);
+    expect(second.message).toMatch(/already decided/);
+    expect(nav.redirect).toHaveBeenCalledTimes(1);
+  });
+});
+
