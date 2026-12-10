@@ -12,6 +12,7 @@ import {
   NAME_REQUIRED_MESSAGE,
   parseApplicationInput,
   readAnswers,
+  readFiles,
   submitErrorMessage,
   toJoinFormField,
   TOO_MANY_FOR_ORG_MESSAGE,
@@ -48,6 +49,7 @@ describe("parseApplicationInput: required fields", () => {
         level_id: ACTIVE_LEVEL,
         answers: {},
       },
+      files: [],
     });
   });
 
@@ -198,8 +200,78 @@ describe("toJoinFormField", () => {
     expect(toJoinFormField({ id: "f2", label: "Notes", field_type: "text", options: null, required: false })?.options).toEqual([]);
   });
 
-  it("skips file fields, which the join form does not collect yet", () => {
-    expect(toJoinFormField({ id: "f3", label: "Diploma copy", field_type: "file", options: [], required: true })).toBeNull();
+  it("maps file fields (MEM-04-5)", () => {
+    expect(toJoinFormField({ id: "f3", label: "Diploma copy", field_type: "file", options: [], required: true })).toEqual({
+      id: "f3",
+      label: "Diploma copy",
+      fieldType: "file",
+      options: [],
+      required: true,
+    });
+  });
+
+  it.each(["TIN", "sss  NUMBER", "Passport no.", "PhilHealth ID"])(
+    "never shows a field saved earlier with the government ID label %j",
+    (label) => {
+      expect(toJoinFormField({ id: "f4", label, field_type: "text", options: [], required: true })).toBeNull();
+    },
+  );
+
+  it("skips unknown field types", () => {
+    expect(toJoinFormField({ id: "f5", label: "Signature", field_type: "drawing", options: [], required: false })).toBeNull();
+  });
+});
+
+describe("parseApplicationInput: file fields (MEM-04-5)", () => {
+  const diploma: JoinFormField = { id: "f-diploma", label: "Diploma copy", fieldType: "file", options: [], required: true };
+  const photo: JoinFormField = { id: "f-photo", label: "Photo", fieldType: "file", options: [], required: false };
+  const fileContext: ApplicationContext = { levelIds: [ACTIVE_LEVEL], fields: [diploma, photo] };
+
+  it("accepts allowed files and lists them for upload, without touching the text answers", () => {
+    const result = parseApplicationInput(
+      { ...valid, answers: { "f-diploma": "a/b.pdf" }, files: { "f-diploma": { size: 1024, type: "application/pdf" } } },
+      fileContext,
+    );
+    expect(result).toEqual({
+      ok: true,
+      data: expect.objectContaining({ answers: {} }),
+      files: [{ fieldId: "f-diploma", type: "application/pdf" }],
+    });
+  });
+
+  it.each(["image/jpeg", "image/png", "image/webp", "application/pdf"] as const)("accepts %s", (type) => {
+    const result = parseApplicationInput({ ...valid, files: { "f-diploma": { size: 10, type } } }, fileContext);
+    expect(result.ok && result.files).toEqual([{ fieldId: "f-diploma", type }]);
+  });
+
+  it("requires a file for a required field and skips an empty optional one", () => {
+    expect(errorsOf(valid, fileContext)).toEqual({ answers: { "f-diploma": '"Diploma copy" is required. Choose a file.' } });
+    expect(
+      errorsOf({ ...valid, files: { "f-diploma": { size: 0, type: null }, "f-photo": { size: 0, type: null } } }, fileContext),
+    ).toEqual({ answers: { "f-diploma": '"Diploma copy" is required. Choose a file.' } });
+  });
+
+  it("refuses files over 5 MB", () => {
+    const result = errorsOf({ ...valid, files: { "f-diploma": { size: 5 * 1024 * 1024 + 1, type: "application/pdf" } } }, fileContext);
+    expect(result).toEqual({ answers: { "f-diploma": '"Diploma copy" must be 5 MB or smaller.' } });
+    const atLimit = parseApplicationInput({ ...valid, files: { "f-diploma": { size: 5 * 1024 * 1024, type: "image/png" } } }, fileContext);
+    expect(atLimit.ok).toBe(true);
+  });
+
+  it("refuses other file types", () => {
+    expect(errorsOf({ ...valid, files: { "f-diploma": { size: 10, type: null } } }, fileContext)).toEqual({
+      answers: { "f-diploma": '"Diploma copy" must be a JPG, PNG, WebP or PDF file.' },
+    });
+    const crafted = { size: 10, type: "text/html" } as unknown as { size: number; type: null };
+    expect(errorsOf({ ...valid, files: { "f-diploma": crafted } }, fileContext).answers?.["f-diploma"]).toMatch(/JPG, PNG/);
+  });
+
+  it("ignores files for fields of another org or of another type", () => {
+    const result = parseApplicationInput(
+      { ...valid, files: { "f-diploma": { size: 10, type: "image/png" }, "f-other": { size: 10, type: "image/png" } } },
+      fileContext,
+    );
+    expect(result.ok && result.files).toEqual([{ fieldId: "f-diploma", type: "image/png" }]);
   });
 });
 
@@ -211,6 +283,20 @@ describe("readAnswers", () => {
     formData.set(answerFieldName("__proto__"), "x");
     formData.set("answer:f-file", new Blob(["x"]));
     expect(readAnswers(formData)).toEqual({ "f-course": "BS Math" });
+  });
+});
+
+describe("readFiles", () => {
+  it("reads answer:<id> entries that are files and ignores text", () => {
+    const formData = new FormData();
+    const file = new File(["%PDF-1.7"], "diploma.pdf", { type: "application/pdf" });
+    formData.set(answerFieldName("f-diploma"), file);
+    formData.set(answerFieldName("f-course"), "BS Math");
+    formData.set(answerFieldName("__proto__"), new File(["x"], "x.pdf"));
+    formData.set("logo", new File(["x"], "x.png"));
+    const files = readFiles(formData);
+    expect(Object.keys(files)).toEqual(["f-diploma"]);
+    expect(files["f-diploma"].name).toBe("diploma.pdf");
   });
 });
 

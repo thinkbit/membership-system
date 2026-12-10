@@ -9,6 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  CUSTOM_FIELD_FILE_ACCEPT,
+  CUSTOM_FIELD_FILE_HINT,
+} from "@/lib/domain/custom-field";
+import {
   ANSWER_TEXT_MAX_LENGTH,
   answerFieldName,
   APPLICANT_EMAIL_MAX_LENGTH,
@@ -67,11 +71,14 @@ export function Confirmation({
   levelName,
   email,
   autoApproved,
+  filesNotAttached = [],
 }: {
   orgName: string;
   levelName: string;
   email: string;
   autoApproved: boolean;
+  /** Labels of file fields whose upload failed after the application was saved. */
+  filesNotAttached?: string[];
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   // The form is replaced by this message: move focus to it so keyboard and screen reader users
@@ -103,6 +110,12 @@ export function Confirmation({
           ? " your member number and first invoice, or the decision if an officer needs to review it."
           : " with the decision."}
       </p>
+      {filesNotAttached.length > 0 && (
+        <FormAlert className="mt-4 text-left">
+          Your application was sent, but we could not attach {filesNotAttached.join(" and ")}. {orgName} may ask you
+          to send {filesNotAttached.length === 1 ? "it" : "them"} another way.
+        </FormAlert>
+      )}
     </section>
   );
 }
@@ -119,9 +132,10 @@ function PrivacyNotice({ orgName }: { orgName: string }) {
         Privacy notice
       </h2>
       <p>
-        {orgName} collects your name, email address, chosen level and the answers on this form to review your
-        application and, if approved, to manage your membership and dues. Only the organization&apos;s officers can
-        see your application.
+        {orgName} collects your name, email address, chosen level and the answers on this form (including any files
+        you upload) to review your application and, if approved, to manage your membership and dues. Only the
+        organization&apos;s officers can see your application, and only its owners and admins can open your files.{" "}
+        {orgName} does not ask for government ID numbers.
       </p>
       <p>
         Your data is processed under the Data Privacy Act of 2012 (RA 10173). You may ask {orgName} to access, correct
@@ -135,13 +149,17 @@ function CustomFieldInput({
   field,
   value,
   error,
+  chooseAgain,
 }: {
   field: JoinFormField;
   value: string;
   error?: string;
+  /** A file was chosen before the form came back with errors: the browser does not keep it. */
+  chooseAgain?: boolean;
 }) {
   const id = `field-${field.id}`;
   const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
   const label = `${field.label}${field.required ? "" : " (optional)"}`;
   const common = {
     id,
@@ -151,6 +169,32 @@ function CustomFieldInput({
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error ? errorId : undefined,
   } as const;
+
+  if (field.fieldType === "file") {
+    return (
+      <div className="space-y-2">
+        <Label htmlFor={id}>{label}</Label>
+        <input
+          id={id}
+          name={answerFieldName(field.id)}
+          type="file"
+          accept={CUSTOM_FIELD_FILE_ACCEPT}
+          required={field.required}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={[error ? errorId : null, hintId].filter(Boolean).join(" ")}
+          className={cn(
+            controlClass,
+            "h-auto min-h-11 cursor-pointer py-2 file:mr-3 file:h-7 file:cursor-pointer file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium file:text-secondary-foreground",
+          )}
+        />
+        <p id={hintId} className="text-xs text-muted-foreground">
+          {CUSTOM_FIELD_FILE_HINT} Only the organization&apos;s owners and admins can open it.
+          {chooseAgain && !error && " Choose the file again before you submit: files are not kept when the form has errors."}
+        </p>
+        <FieldError id={errorId} message={error} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2">
@@ -199,6 +243,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
         levelName={state.levelName}
         email={state.email}
         autoApproved={state.autoApproved}
+        filesNotAttached={state.filesNotAttached}
       />
     );
   }
@@ -209,6 +254,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
     levelId: initialLevelId,
     consent: false,
     answers: {},
+    files: [],
   };
   const errors = state.errors ?? {};
   const answerErrors = errors.answers ?? {};
@@ -296,6 +342,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             field={field}
             value={values.answers[field.id] ?? ""}
             error={answerErrors[field.id]}
+            chooseAgain={values.files.includes(field.id)}
           />
         ))}
       </fieldset>
