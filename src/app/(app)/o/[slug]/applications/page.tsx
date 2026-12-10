@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { AlertTriangle, CircleCheck, FileCheck } from "lucide-react";
+import { AlertTriangle, CircleCheck, Download, FileCheck } from "lucide-react";
 import { z } from "zod";
 
 import { EmptyState } from "@/components/empty-state";
@@ -20,6 +20,7 @@ import {
   canViewApplications,
   decisionMessage,
   describeAnswers,
+  type DescribedAnswer,
   parseQueueStatus,
   type ApplicationStatus,
 } from "@/lib/domain/application-review";
@@ -184,7 +185,7 @@ function ApplicationCard({
   slug: string;
   canReview: boolean;
   level: { name: string; dues_centavos: number; period: "year" | "month" | "lifetime" } | undefined;
-  answers: { label: string; value: string }[];
+  answers: DescribedAnswer[];
 }) {
   const headingId = `application-${app.id}`;
   return (
@@ -223,9 +224,25 @@ function ApplicationCard({
           </div>
         )}
         {answers.map((answer) => (
-          <div key={answer.label}>
+          <div key={answer.fieldId}>
             <dt className="text-muted-foreground">{answer.label}</dt>
-            <dd className="break-words">{answer.value}</dd>
+            <dd className="break-words">
+              {answer.file && canReview ? (
+                // A route that checks the caller, then redirects to a short-lived signed link.
+                <a
+                  href={`/o/${slug}/applications/${app.id}/files/${answer.fieldId}`}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-0"
+                >
+                  <Download aria-hidden="true" className="size-4" />
+                  Download {answer.value}
+                  <span className="sr-only">: {answer.label}</span>
+                </a>
+              ) : answer.file ? (
+                `${answer.value} attached (only owners and admins can open it)`
+              ) : (
+                answer.value
+              )}
+            </dd>
           </div>
         ))}
         {app.notes && (

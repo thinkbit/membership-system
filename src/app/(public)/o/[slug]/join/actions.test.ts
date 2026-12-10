@@ -16,6 +16,9 @@ const LEVEL_ACTIVE = "c0000000-0000-4000-8000-000000000011";
 const LEVEL_ARCHIVED = "c0000000-0000-4000-8000-000000000012";
 const LEVEL_IN_ORG_B = "c0000000-0000-4000-8000-000000000021";
 const FIELD_COURSE = "d0000000-0000-4000-8000-000000000011";
+const FIELD_DIPLOMA = "d0000000-0000-4000-8000-000000000013";
+const FIELD_PHOTO = "d0000000-0000-4000-8000-000000000014";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function level(id: string, orgId: string, name: string, active = true): Level {
   return {
@@ -57,6 +60,10 @@ type DbError = { code: string; message: string };
 const db = vi.hoisted(() => ({
   inserts: [] as { table: string; values: Record<string, unknown> }[],
   insertError: null as DbError | null,
+  uploads: [] as { bucket: string; path: string; bytes: Uint8Array; options: Record<string, unknown> }[],
+  uploadError: null as { name: string; message: string } | null,
+  /** Order of writes, to check files are uploaded only after the application is saved. */
+  events: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -66,9 +73,22 @@ vi.mock("@/lib/supabase/server", () => ({
         async insert(values: Record<string, unknown>) {
           if (db.insertError) return { error: db.insertError };
           db.inserts.push({ table, values });
+          db.events.push(`insert:${table}`);
           return { error: null };
         },
       };
+    },
+    storage: {
+      from(bucket: string) {
+        return {
+          async upload(path: string, bytes: Uint8Array, options: Record<string, unknown>) {
+            db.events.push(`upload:${bucket}`);
+            if (db.uploadError) return { data: null, error: db.uploadError };
+            db.uploads.push({ bucket, path, bytes, options });
+            return { data: { path }, error: null };
+          },
+        };
+      },
     },
   })),
 }));
@@ -104,6 +124,9 @@ beforeEach(() => {
   data.loadError = false;
   db.inserts = [];
   db.insertError = null;
+  db.uploads = [];
+  db.uploadError = null;
+  db.events = [];
 });
 
 describe("submitApplication", () => {
@@ -116,6 +139,7 @@ describe("submitApplication", () => {
       levelName: "Regular",
       email: "juana.prueba@example.com",
       autoApproved: false,
+      filesNotAttached: [],
     });
     expect(db.inserts).toHaveLength(1);
     const [{ table, values }] = db.inserts;
@@ -126,7 +150,7 @@ describe("submitApplication", () => {
       applicant_name: "Juana Dela Prueba",
       applicant_email: "juana.prueba@example.com",
       status: "submitted",
-      privacy_notice_version: "2026-12-v2",
+      privacy_notice_version: "2026-12-v3",
       answers: {},
     });
     expect(typeof values.consent_at).toBe("string");
@@ -296,5 +320,107 @@ describe("submitApplication: an email that already belongs to a member (MEM-04-3
     const state = await submitApplication("sample-alumni", EDITING, form(valid));
     expect(state).toMatchObject({ status: "editing", message: "We could not send your application. Please try again." });
     expect(JSON.stringify(state)).not.toMatch(/member|duplicate|constraint/i);
+  });
+});
+
+/*
+ * MEM-04-5: file fields. Files are checked before anything is saved, stored under a path the
+ * server builds from the org, a server-made application id and the field id, and uploaded to the
+ * private bucket only after the application row is saved.
+ */
+describe("submitApplication: file fields (MEM-04-5)", () => {
+  const PDF = new TextEncoder().encode("%PDF-1.7\n%fake test document\n");
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+  beforeEach(() => {
+    data.fields = [
+      { id: FIELD_DIPLOMA, label: "Diploma copy", fieldType: "file", options: [], required: true },
+      { id: FIELD_PHOTO, label: "Photo", fieldType: "file", options: [], required: false },
+    ];
+  });
+
+  function withFile(fieldId: string, bytes: BlobPart, name: string, type = "") {
+    const formData = form(valid);
+    formData.set(`answer:${fieldId}`, new File([bytes], name, { type }));
+    return formData;
+  }
+
+  it("saves the path as the answer, then uploads the file privately", async () => {
+    const state = await submitApplication("sample-alumni", EDITING, withFile(FIELD_DIPLOMA, PDF, "my diploma.pdf", "application/pdf"));
+    expect(state).toMatchObject({ status: "submitted", filesNotAttached: [] });
+
+    const [{ values }] = db.inserts;
+    expect(values.id).toMatch(UUID);
+    const path = `${ORG_A}/applications/${values.id}/${FIELD_DIPLOMA}.pdf`;
+    expect(values.answers).toEqual({ [FIELD_DIPLOMA]: path });
+    expect(db.uploads).toEqual([
+      { bucket: "custom-field-files", path, bytes: PDF, options: { contentType: "application/pdf", upsert: false } },
+    ]);
+    expect(db.events).toEqual(["insert:applications", "upload:custom-field-files"]);
+  });
+
+  it("takes the type from the file's bytes, not its name or browser type", async () => {
+    await submitApplication("sample-alumni", EDITING, withFile(FIELD_DIPLOMA, PNG, "diploma.pdf", "application/pdf"));
+    expect(db.uploads[0].path).toMatch(new RegExp(`/${FIELD_DIPLOMA}\\.png$`));
+    expect(db.uploads[0].options.contentType).toBe("image/png");
+  });
+
+  it("never uses the uploaded file name in the path", async () => {
+    await submitApplication("sample-alumni", EDITING, withFile(FIELD_DIPLOMA, PDF, "../../other-org/x.pdf"));
+    expect(db.uploads[0].path).not.toContain("..");
+    expect(db.uploads[0].path).not.toContain("other-org");
+  });
+
+  it.each([
+    ["an HTML file named .pdf", "<html><script>alert(1)</script>", "diploma.pdf", /JPG, PNG, WebP or PDF/],
+    ["a GIF", "GIF89a....", "photo.gif", /JPG, PNG, WebP or PDF/],
+    ["a file over 5 MB", new Uint8Array(5 * 1024 * 1024 + 1), "big.pdf", /5 MB or smaller/],
+  ])("refuses %s and saves nothing", async (_label, bytes, name, expected) => {
+    const state = await submitApplication("sample-alumni", EDITING, withFile(FIELD_DIPLOMA, bytes, name, "application/pdf"));
+    expect(state.status === "editing" && state.errors?.answers?.[FIELD_DIPLOMA]).toMatch(expected);
+    expect(db.inserts).toHaveLength(0);
+    expect(db.uploads).toHaveLength(0);
+  });
+
+  it("accepts a file of exactly 5 MB", async () => {
+    const bytes = new Uint8Array(5 * 1024 * 1024);
+    bytes.set(PDF);
+    const state = await submitApplication("sample-alumni", EDITING, withFile(FIELD_DIPLOMA, bytes, "big.pdf"));
+    expect(state.status).toBe("submitted");
+  });
+
+  it("requires a file for a required field and asks for chosen files again after an error", async () => {
+    const missing = await submitApplication("sample-alumni", EDITING, form(valid));
+    expect(missing.status === "editing" && missing.errors?.answers).toEqual({
+      [FIELD_DIPLOMA]: '"Diploma copy" is required. Choose a file.',
+    });
+
+    const formData = withFile(FIELD_PHOTO, PNG, "photo.png");
+    const state = await submitApplication("sample-alumni", EDITING, formData);
+    expect(state.status === "editing" && state.values?.files).toEqual([FIELD_PHOTO]);
+    expect(db.inserts).toHaveLength(0);
+  });
+
+  it("ignores a text value or a file sent for a field that is not a file field of this org", async () => {
+    const formData = withFile(FIELD_DIPLOMA, PDF, "d.pdf");
+    formData.set(`answer:${FIELD_PHOTO}`, `${ORG_A}/applications/x/${FIELD_PHOTO}.pdf`);
+    formData.set("answer:d0000000-0000-4000-8000-000000000099", new File([PDF], "x.pdf"));
+    await submitApplication("sample-alumni", EDITING, formData);
+    expect(Object.keys(db.inserts[0].values.answers as object)).toEqual([FIELD_DIPLOMA]);
+    expect(db.uploads).toHaveLength(1);
+  });
+
+  it("names the files that could not be uploaded once the application is saved", async () => {
+    db.uploadError = { name: "StorageApiError", message: "boom" };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const state = await submitApplication("sample-alumni", EDITING, withFile(FIELD_DIPLOMA, PDF, "d.pdf"));
+    expect(state).toMatchObject({ status: "submitted", filesNotAttached: ["Diploma copy"] });
+    expect(db.inserts).toHaveLength(1);
+  });
+
+  it("uploads nothing when the application cannot be saved", async () => {
+    db.insertError = { code: "AP005", message: "limit" };
+    await submitApplication("sample-alumni", EDITING, withFile(FIELD_DIPLOMA, PDF, "d.pdf"));
+    expect(db.uploads).toHaveLength(0);
   });
 });

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseApplicationFilePath } from "@/lib/domain/custom-field";
+
 /**
  * Review queue rules (MEM-04-2). The database function membership.review_application()
  * (supabase/migrations/20261209121939_application_review.sql) enforces the same rules and is the
@@ -117,21 +119,44 @@ export function decisionMessage(applicantName: string, result: ApplicationDecisi
     : `${applicantName}'s application was rejected. The email with your note is queued.`;
 }
 
+/** One answer as the reviewer sees it. `file` is set for an uploaded file (MEM-04-5). */
+export type DescribedAnswer = {
+  fieldId: string;
+  label: string;
+  value: string;
+  file?: { extension: "jpg" | "png" | "webp" | "pdf" };
+};
+
+const FILE_KIND_LABELS = { jpg: "JPG image", png: "PNG image", webp: "WebP image", pdf: "PDF document" } as const;
+
 /**
  * Answers of an application as label/value pairs for the reviewer, in the form's field order.
- * Answers to fields that no longer exist keep their key as the label.
+ * Answers to fields that no longer exist keep their key as the label. A file field's answer is a
+ * storage path; it is described as the kind of file (never shown as the path itself).
  */
 export function describeAnswers(
   answers: unknown,
-  fields: readonly { id: string; label: string }[],
-): { label: string; value: string }[] {
+  fields: readonly { id: string; label: string; field_type?: string }[],
+): DescribedAnswer[] {
   if (typeof answers !== "object" || answers === null || Array.isArray(answers)) return [];
   const entries = Object.entries(answers as Record<string, unknown>).filter(
     (entry): entry is [string, string | number | boolean] => ["string", "number", "boolean"].includes(typeof entry[1]),
   );
   const order = new Map(fields.map((field, index) => [field.id, index]));
-  const label = new Map(fields.map((field) => [field.id, field.label]));
+  const byId = new Map(fields.map((field) => [field.id, field]));
   return entries
     .sort(([a], [b]) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity))
-    .map(([key, value]) => ({ label: label.get(key) ?? key, value: String(value) }));
+    .map(([key, value]): DescribedAnswer => {
+      const field = byId.get(key);
+      const path = parseApplicationFilePath(value);
+      if (path && path.fieldId === key) {
+        return {
+          fieldId: key,
+          label: field?.label ?? key,
+          value: FILE_KIND_LABELS[path.extension],
+          file: { extension: path.extension },
+        };
+      }
+      return { fieldId: key, label: field?.label ?? key, value: String(value) };
+    });
 }
