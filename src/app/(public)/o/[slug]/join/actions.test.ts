@@ -228,3 +228,73 @@ describe("submitApplication", () => {
     expect(loadState).toMatchObject({ status: "editing", message: expect.stringMatching(/try again/) });
   });
 });
+
+/*
+ * MEM-04-3 security checks: every join field is validated with zod on the server, and the answer
+ * never depends on whether the email already belongs to a member.
+ */
+describe("submitApplication: server-side validation (MEM-04-3)", () => {
+  it.each([
+    ["a name over 200 characters", { name: "A".repeat(201) }, "name", /at most 200 characters/],
+    ["a name of only spaces", { name: "   " }, "name", /full name/],
+    ["an email over 254 characters", { email: `${"a".repeat(64)}@${"b".repeat(186)}.example.com` }, "email", /254 characters/],
+    ["an email without a domain", { email: "juana@" }, "email", /valid email/],
+    ["an email without @", { email: "juana.example.com" }, "email", /valid email/],
+    ["an email with spaces inside", { email: "juana prueba@example.com" }, "email", /valid email/],
+    ["two emails", { email: "a@example.com,b@example.com" }, "email", /valid email/],
+    ["a level id that is not one of this org's levels", { levelId: "not-a-level" }, "levelId", /not open/],
+    ["an empty level id", { levelId: "" }, "levelId", /Choose a membership level/],
+    ["a consent value other than a checked box", { consent: "no" }, "consent", /privacy notice/],
+  ])("rejects %s and saves nothing", async (_label, change, field, expected) => {
+    const state = await submitApplication("sample-alumni", EDITING, form({ ...valid, ...change }));
+    expect(state.status).toBe("editing");
+    const errors = state.status === "editing" ? (state.errors as Record<string, string> | undefined) : undefined;
+    expect(errors?.[field]).toMatch(expected);
+    expect(db.inserts).toHaveLength(0);
+  });
+
+  it("accepts a name of exactly 200 characters", async () => {
+    await submitApplication("sample-alumni", EDITING, form({ ...valid, name: "A".repeat(200) }));
+    expect(db.inserts).toHaveLength(1);
+  });
+
+  it("rejects a file sent in place of the name", async () => {
+    const formData = form(valid);
+    formData.set("name", new Blob(["x"]), "name.txt");
+    const state = await submitApplication("sample-alumni", EDITING, formData);
+    expect(state.status === "editing" && state.errors?.name).toBeTruthy();
+    expect(db.inserts).toHaveLength(0);
+  });
+
+  it("refuses a call without form data", async () => {
+    const state = await submitApplication("sample-alumni", EDITING, "name=x" as unknown as FormData);
+    expect(state).toMatchObject({ status: "editing", message: expect.stringMatching(/not valid/) });
+    expect(db.inserts).toHaveLength(0);
+  });
+});
+
+describe("submitApplication: an email that already belongs to a member (MEM-04-3)", () => {
+  it.each(["review", "auto"] as const)(
+    "shows the same confirmation as for a new email on a %s level, without looking up members",
+    async (approval) => {
+      data.levels = [{ ...level(LEVEL_ACTIVE, ORG_A, "Regular"), approval }];
+      // The database saves the application either way (an existing member makes auto-approve fall
+      // back to the queue silently), so the action sees the same success for both emails. The fake
+      // client has no select(): any lookup of members or applications would throw here.
+      const existing = await submitApplication("sample-alumni", EDITING, form({ ...valid, email: "member.already@example.com" }));
+      const fresh = await submitApplication("sample-alumni", EDITING, form({ ...valid, email: "brand.new@example.com" }));
+
+      expect(existing).toEqual({ ...fresh, email: "member.already@example.com" });
+      expect(existing.status).toBe("submitted");
+      expect(db.inserts).toHaveLength(2);
+    },
+  );
+
+  it("hides a duplicate-key error behind the generic retry message", async () => {
+    db.insertError = { code: "23505", message: 'duplicate key value violates unique constraint "members_org_email_key"' };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const state = await submitApplication("sample-alumni", EDITING, form(valid));
+    expect(state).toMatchObject({ status: "editing", message: "We could not send your application. Please try again." });
+    expect(JSON.stringify(state)).not.toMatch(/member|duplicate|constraint/i);
+  });
+});
