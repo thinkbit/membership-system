@@ -71,8 +71,12 @@ jobs:
             fi
 
             # CI on the latest commit.
-            checks=$(api "repos/$REPO/commits/$sha/check-runs" --jq '[.check_runs[] | select(.name == "checks")] | sort_by(.started_at) | last | (.conclusion // .status // "none")')
-            [ "$checks" = "success" ] || { note "#$n: CI is $checks"; continue; }
+            # Runs waiting for approval (action_required) or cancelled are ignored; one success and no failure is enough.
+            checks=$(api "repos/$REPO/commits/$sha/check-runs?per_page=100" | jq -r '[.check_runs[] | select(.name == "checks") | (.conclusion // .status)] as $c
+              | if ($c | any(. == "failure" or . == "timed_out")) then "failed"
+                elif ($c | any(. == "success")) then "success"
+                elif ($c | any(. == "in_progress" or . == "queued")) then "running" else "not run" end')
+            [ "$checks" = "success" ] || { note "#$n: CI $checks"; continue; }
 
             # Claude's latest verdict and the commit it reviewed ("Reviewed commit: <sha>" line).
             vbody=$(api "repos/$REPO/issues/$n/comments?per_page=100" --paginate \
