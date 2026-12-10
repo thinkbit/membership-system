@@ -78,3 +78,28 @@ Joining with an email that already belongs to a member saves the application exa
 - `supabase/tests/applications_concurrency.test.sql`: real parallel sessions with `dblink` (the main session holds a row lock until all calls are waiting, then releases it): 10 approvals at once give 10 different, consecutive member numbers and 10 invoice numbers; one application approved twice at once gives one member, one invoice, one email and AP001 for the loser; 10 parallel joins on an auto level are all approved (this failed before the fix); 5 parallel joins for 3 seats give exactly 3 members. This file commits its fixtures (other sessions cannot see uncommitted rows); `run.sh` gives every file a fresh database. It needs the `dblink` extension (in Postgres contrib and in Supabase) and a local socket login for the same superuser.
 - Vitest: join validation (overlong name and email, malformed emails, unknown or empty level, consent, a file instead of text, no form data), the same confirmation for an existing member's email on review and auto levels, a duplicate-key error hidden behind the generic message, a second approval from another tab (AP001, one database call, one redirect), and the confirmation text (`join-form.test.tsx`).
 - Playwright `e2e/join-and-review.spec.ts` (375 px, local stack only): a visitor submits the join form, the owner (with 2FA set up from the shown setup key) approves it, and finds the member in the members list and the open invoice and queued `application.approved` email through the REST API as the owner (the invoices and outbox pages are not built yet). New helpers in `e2e/helpers.ts`: `totpCode()`, `completeOfficerMfa()`, `selectAsUser()`.
+
+## UX and accessibility polish (MEM-04-4)
+
+Checked at 375 px and 1440 px, in light and dark mode. axe-core 4.14 reports **no violations at any level** on the join page, the join page with errors, the confirmation, the review queue, the queue with a decision error, and both confirmation dialogs.
+
+axe was run with the copy of `axe-core` that ESLint already installs (`eslint-plugin-jsx-a11y`). It is MPL-2.0, which is not on the allowed licence list, so it is **not** a project dependency and no axe test is committed. To repeat the check, use the axe DevTools browser extension or inject `node_modules/axe-core/axe.min.js` with Playwright from a local script.
+
+**Join page** (`join-form.tsx`)
+- One column on phones (the level cards go two-up from `sm`). Text inputs, the select, the date field and Submit are 44 px tall; radios and the checkbox are 20 px, inside full-width tappable labels.
+- A failed submit shows a summary (`role="alert"`, "Fix the N fields marked below…", from `joinFormErrorSummary()`). Each error sits right under its field and is linked with `aria-describedby`, and focus moves to the first invalid field in screen order (`joinFormErrorTargets()`; for the level, the chosen or first radio). Field errors no longer use `role="alert"` each, so a screen reader announces the summary once and reads each error when its field gets focus.
+- The privacy notice is a labelled section (`h2`) shown in full above the checkbox. The checkbox now says what the applicant agrees to: "agree that <org> may use my name, email address, chosen level and answers to review my application and manage my membership". `PRIVACY_NOTICE_VERSION` is now `2026-12-v2`.
+- The confirmation heading gets focus when it replaces the form.
+
+**Review queue** (`review-form.tsx`, `page.tsx`)
+- The buttons show "Approve" and "Reject", with the applicant's name in screen-reader-only text ("Approve Juana Prueba"), instead of an `aria-label` that hid the visible text (WCAG 2.5.3).
+- Each button opens a confirmation dialog (`src/components/ui/alert-dialog.tsx`, shadcn new-york on the installed `radix-ui`):
+  - Approve: "Approve <name>?" with what happens (member number, first invoice with the level's dues, welcome email).
+  - Reject: "Reject <name>'s application?" quoting the note that will be emailed.
+  - Only the dialog's button submits. Focus is trapped in the dialog; Escape or Cancel closes it and focus returns to the button that opened it.
+- Reject with an empty note shows the error under the note and focuses it, without opening the dialog. The server still checks it.
+- Status tabs and the review buttons are 44 px tall on phones. Error boxes use the new `FormAlert` (`src/components/form-alert.tsx`): foreground text with a red border and icon. The old red-on-pink text failed contrast.
+
+**App shell** (seen on the queue): the organization switcher and user menu buttons had an `aria-label` that did not include their visible text (axe `label-content-name-mismatch`, serious). They now use screen-reader-only text instead.
+
+**Tests**: `join-form.test.tsx` (44 px controls, one column, privacy notice before the checkbox, consent label, radio ids), `review-form.test.tsx` (visible labels, buttons do not submit on their own, 44 px), `application.test.ts` (error order and summary). `e2e/join-and-review.spec.ts` now confirms the approval in the dialog and finds the name and email fields by exact label.

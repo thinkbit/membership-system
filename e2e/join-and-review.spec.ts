@@ -40,8 +40,8 @@ test("visitor joins at 375 px, owner approves, member + invoice + outbox email e
   expect(await join.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
   await join.getByRole("radio", { name: /Supporter/ }).check();
-  await join.getByLabel("Full name").fill(applicant.name);
-  await join.getByLabel("Email address").fill(applicant.email);
+  await join.getByLabel("Full name", { exact: true }).fill(applicant.name);
+  await join.getByLabel("Email address", { exact: true }).fill(applicant.email);
   await join.getByRole("checkbox", { name: /privacy notice/ }).check();
   await join.getByRole("button", { name: "Submit application" }).click();
   await expect(join.getByRole("heading", { name: "Application sent" })).toBeVisible();
@@ -52,6 +52,10 @@ test("visitor joins at 375 px, owner approves, member + invoice + outbox email e
   await page.goto(`/o/${slug}/applications`);
   await expect(page.getByText(applicant.email)).toBeVisible();
   await page.getByRole("button", { name: `Approve ${applicant.name}` }).click();
+  // MEM-04-4: approving asks for confirmation first.
+  const confirm = page.getByRole("alertdialog", { name: `Approve ${applicant.name}?` });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Approve", exact: true }).click();
   const banner = page.getByRole("status").filter({ hasText: `${applicant.name} approved as member` });
   await expect(banner).toBeVisible();
   const memberNo = (await banner.innerText()).match(/member ([A-Z]+-\d{5})/)?.[1];
