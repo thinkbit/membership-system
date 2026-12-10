@@ -872,6 +872,117 @@ export type Database = {
           },
         ];
       };
+      // MEM-07-1: renewal reminders queued by the daily job (one per member, expiry date and milestone).
+      // Clients cannot insert/update/delete: only the renewal job functions write. Officers read.
+      renewal_reminders: {
+        Row: {
+          id: string;
+          org_id: string;
+          member_id: string;
+          expires_on: string;
+          milestone: 30 | 7 | 0;
+          days_left: number;
+          sent_on: string;
+          invoice_id: string | null;
+          outbox_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          member_id: string;
+          expires_on: string;
+          milestone: 30 | 7 | 0;
+          days_left: number;
+          sent_on: string;
+          invoice_id?: string | null;
+          outbox_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          member_id?: string;
+          expires_on?: string;
+          milestone?: 30 | 7 | 0;
+          days_left?: number;
+          sent_on?: string;
+          invoice_id?: string | null;
+          outbox_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "renewal_reminders_member_fk";
+            columns: ["org_id", "member_id"];
+            isOneToOne: false;
+            referencedRelation: "members";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "renewal_reminders_invoice_fk";
+            columns: ["org_id", "invoice_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "renewal_reminders_outbox_fk";
+            columns: ["org_id", "outbox_id"];
+            isOneToOne: false;
+            referencedRelation: "outbox";
+            referencedColumns: ["org_id", "id"];
+          },
+        ];
+      };
+      // MEM-07-1: one row per org per renewal job run. Written only by the job functions; officers read.
+      renewal_runs: {
+        Row: {
+          id: string;
+          org_id: string;
+          run_on: string;
+          trigger: "schedule" | "manual";
+          run_by: string | null;
+          invoices_created: number;
+          reminders_queued: number;
+          failures: number;
+          failure_details: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          run_on: string;
+          trigger: "schedule" | "manual";
+          run_by?: string | null;
+          invoices_created?: number;
+          reminders_queued?: number;
+          failures?: number;
+          failure_details?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          run_on?: string;
+          trigger?: "schedule" | "manual";
+          run_by?: string | null;
+          invoices_created?: number;
+          reminders_queued?: number;
+          failures?: number;
+          failure_details?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "renewal_runs_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       public_organizations: {
@@ -974,6 +1085,24 @@ export type Database = {
       member_no_prefix: {
         Args: { org_name: string };
         Returns: string;
+      };
+      // MEM-07-1: officers (owner/admin/treasurer) run today's (Manila) renewal job for their org.
+      run_org_renewals: {
+        Args: { org: string };
+        Returns: Json;
+      };
+      // MEM-07-1: the daily all-org job. Service role / pg_cron only.
+      run_renewals: {
+        Args: { run_on?: string | null };
+        Returns: Json;
+      };
+      renewal_milestone: {
+        Args: { days_left: number };
+        Returns: number | null;
+      };
+      renewal_period_end: {
+        Args: { period_start: string; level_period: string; membership_year: string };
+        Returns: string | null;
       };
     };
     Enums: {

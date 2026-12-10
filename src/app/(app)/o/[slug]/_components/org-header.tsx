@@ -4,6 +4,7 @@ import { OrgBanner } from "@/components/org-banner";
 import { Badge } from "@/components/ui/badge";
 import { canViewApplications } from "@/lib/domain/application-review";
 import { canManageOrganization } from "@/lib/domain/organization-settings";
+import { canViewRenewals } from "@/lib/domain/renewals";
 import { getOrgLogoUrl } from "@/lib/org-logo";
 import { accessLabel, type OrgSummary } from "@/lib/orgs";
 
@@ -30,6 +31,11 @@ export function OrgHeader({ org }: { org: OrgSummary }) {
         {canViewApplications(org.access) && (
           <Link href={`${base}/applications`} className={linkClass}>
             Applications
+          </Link>
+        )}
+        {canViewRenewals(org.access) && (
+          <Link href={`${base}/renewals`} className={linkClass}>
+            Renewals
           </Link>
         )}
         {canManageOrganization(org.access) && (
