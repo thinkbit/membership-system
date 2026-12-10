@@ -36,6 +36,9 @@ type Props = {
   headingLevel?: "h2" | "h3";
 };
 
+/** 44 px tall touch targets on phones, the usual size from sm up. */
+const ACTION_CLASS = "h-11 sm:h-9";
+
 /** One membership on the member dashboard: status, level, expiry, open dues and quick actions. */
 export function MembershipSummary({ membership: m, linkTitle = false, headingLevel: Heading = "h3" }: Props) {
   const { summary } = m;
@@ -107,29 +110,31 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
       </CardContent>
 
       <CardFooter className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <Button asChild variant={hasDues ? "default" : "outline"}>
-          <Link href={`${membershipHref}/invoices`}>
+        {/* aria-describedby adds the org name (the card heading), so screen readers can tell the
+            links of several memberships apart. */}
+        <Button asChild variant={hasDues ? "default" : "outline"} className={ACTION_CLASS}>
+          <Link href={`${membershipHref}/invoices`} aria-describedby={titleId}>
             <Receipt aria-hidden="true" />
             View open invoices
           </Link>
         </Button>
         {hasCard && (
-          <Button asChild variant="outline">
-            <Link href={`/card#card-${m.memberId}`}>
+          <Button asChild variant="outline" className={ACTION_CLASS}>
+            <Link href={`/card#card-${m.memberId}`} aria-describedby={titleId}>
               <IdCard aria-hidden="true" />
               Membership card
             </Link>
           </Button>
         )}
-        <Button asChild variant="outline">
+        <Button asChild variant="outline" className={ACTION_CLASS}>
           <Link href="/profile">
             <UserRound aria-hidden="true" />
             Edit profile
           </Link>
         </Button>
         {linkTitle && (
-          <Button asChild variant="ghost" className="sm:ml-auto">
-            <Link href={membershipHref}>
+          <Button asChild variant="ghost" className={cn(ACTION_CLASS, "sm:ml-auto")}>
+            <Link href={membershipHref} aria-describedby={titleId}>
               Membership details
               <ChevronRight aria-hidden="true" />
             </Link>

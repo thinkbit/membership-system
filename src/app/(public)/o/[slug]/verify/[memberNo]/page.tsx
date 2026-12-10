@@ -1,12 +1,12 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { BadgeCheck, CircleAlert, Hourglass } from "lucide-react";
+import { BadgeCheck, CircleAlert, Hourglass, ShieldCheck } from "lucide-react";
 
 import { OrgBanner } from "@/components/org-banner";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatManilaDate } from "@/lib/dates";
-import { VERIFY_STANDING_LABELS, type VerifiedMember } from "@/lib/domain/membership-card";
+import { VERIFY_STANDING_DESCRIPTIONS, VERIFY_STANDING_LABELS, type VerifiedMember } from "@/lib/domain/membership-card";
 import { verifyMember, VerifyRateLimitError } from "@/lib/membership-card";
 import { getOrgLogoUrl } from "@/lib/org-logo";
 import { getPublicOrganization } from "@/lib/public-org";
@@ -72,7 +72,7 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
         <CardHeader>
           <CardTitle>
             <h1 className="flex items-center gap-2 text-lg">
-              <Icon aria-hidden="true" className={active ? "size-5 text-primary" : "size-5 text-destructive"} />
+              <ShieldCheck aria-hidden="true" className="size-5 text-muted-foreground" />
               Membership verification
             </h1>
           </CardTitle>
@@ -93,10 +93,15 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
             </div>
             <div className="space-y-1">
               <dt className="text-xs font-medium text-muted-foreground uppercase">Status</dt>
+              {/* Status is text with an icon (check or warning), never colour alone. */}
               <dd data-testid="verify-status">
-                <Badge variant={active ? "default" : "destructive"} className="text-sm">
+                <Badge variant={active ? "default" : "destructive"} className="gap-1.5 px-2.5 py-1 text-sm [&>svg]:size-4">
+                  <Icon aria-hidden="true" />
                   {VERIFY_STANDING_LABELS[member.standing]}
                 </Badge>
+              </dd>
+              <dd className="text-sm text-muted-foreground" data-testid="verify-status-description">
+                {VERIFY_STANDING_DESCRIPTIONS[member.standing]}
               </dd>
             </div>
           </dl>

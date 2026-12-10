@@ -137,3 +137,28 @@ Member numbers are sequential, so the verify page could be used to list an org's
 2. The member signs in and downloads the card PNG (checked to be 1712×1080).
 3. The test reads the QR code from that PNG.
 4. A signed-out visitor opens the verify URL from the QR code and sees **Active**, the name and the level, with no email or expiry date.
+
+## Stage 4: Polish (MEM-08-4)
+
+A UX and accessibility pass over the dashboard, profile, card, membership, invoices and verify pages at 375 px and 1440 px. No database changes.
+
+### Changes
+
+- **Brand colour contrast** (`readableTextColor` in `src/lib/domain/organization-settings.ts`, shared with the org banner and branding page): it now uses the WCAG contrast ratio and returns white only when white reaches 4.5:1, else near-black (`#111111`), else black. The old brightness cut-off put white on mid tones such as `#3b82f6` (3.7:1). New helpers `contrastRatio()` and `MIN_TEXT_CONTRAST`.
+- **Card** (`buildCardSvg`): no faded text (the "MEMBERSHIP CARD" line was 85 % opacity); labels are 20 units and no value goes below 18 (7 px when the card is 343 px wide on a phone). The level has its own full-width row (up to 34 characters), and LAPSED/SUSPENDED sits under the "Valid until" date.
+- **Card alt text** (`cardAltText`): org, member name and number, level, valid-until date, status and the verify URL the QR code opens. The card page adds **Open verify page** (new tab, announced as such), a sentence saying what the QR code shows, and a screen-reader message when the PNG is saved.
+- **Verify page**: status is a badge with text and an icon (check for Active, warning for Lapsed) plus a plain sentence (`VERIFY_STANDING_DESCRIPTIONS`); the heading icon is neutral so it no longer suggests a result.
+- **Profile**: after a submit, focus goes to the first field with an error or to the "saved" message (the form re-mounts, which used to drop focus to the page). "Display name (required)" says so in text. Photo upload and remove are separate forms with icons; the photo field is focused when the file is refused.
+- **Dashboard and membership pages**: 44 px tall actions on phones (`h-11 sm:h-9`); the invoices, card and details links are described by the org name (`aria-describedby`), so several memberships are distinguishable. Back links say "Back to dashboard" / "Back to membership"; the old org-name link overflowed a 375 px screen.
+- **Membership not found** (`memberships/[memberId]/not-found.tsx`): the root 404 page has its own `<main>`, which nested a second main landmark inside the app shell. This page has none.
+
+### How the pages were checked
+
+axe-core (WCAG 2.0/2.1/2.2 A and AA plus best practices) was run with Playwright against a production build (`npm run build && next start`) that talked to a small fake Supabase server with invented data (`@example.com`), at 375 px and 1440 px: dashboard, profile, card, membership, open invoices, membership not found, and verify (active, lapsed, unknown). Result: no violations of any impact, and no horizontal scrolling at 375 px. axe-core is MPL-2.0, so it was run from outside the repo and is not a dependency. A keyboard-only run of `/profile` checked the tab order, error focus, save focus, and choosing and uploading a photo with Space and Enter.
+
+### Unit tests
+
+- `src/lib/domain/organization-settings.test.ts`: contrast ratios, and every brand colour on a grid of RGB values gets text with at least 4.5:1.
+- `src/lib/domain/membership-card.test.ts`: every card text has 4.5:1 against its background for 10 brand colours, active and lapsed, at full opacity; smallest sizes with long values; details stay clear of the QR code; alt text lists every value.
+- `src/app/(public)/o/[slug]/verify/[memberNo]/page.test.tsx`: Active and Lapsed are shown as text with an icon and a sentence.
+- `src/app/(app)/profile/forms.test.tsx`, `src/app/(app)/card/card-view.test.tsx`, `src/components/member-portal/membership-summary.test.tsx`, `src/app/(app)/memberships/[memberId]/not-found.test.tsx`: labelled controls, separate remove form, button types, the verify link, `aria-describedby` on actions, touch target classes, no nested `<main>`.
