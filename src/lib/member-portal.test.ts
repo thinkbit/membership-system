@@ -42,7 +42,7 @@ function fakeClient() {
       const rows = (): Record<string, unknown>[] => {
         if (table === "members") return db.members;
         if (table === "invoices") return db.invoices;
-        if (table === "organizations") return [{ id: ORG, name: "Sample Alumni Association", slug: "sample-alumni" }];
+        if (table === "organizations") return [{ id: ORG, name: "Sample Alumni Association", slug: "sample-alumni", logo_path: null, primary_color: "#0f766e" }];
         if (table === "membership_levels") return [{ id: LEVEL, org_id: ORG, name: "Regular" }];
         return [];
       };

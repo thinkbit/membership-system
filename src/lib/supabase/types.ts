@@ -1104,6 +1104,11 @@ export type Database = {
         Args: { period_start: string; level_period: string; membership_year: string };
         Returns: string | null;
       };
+      // MEM-08-2: public verify page. At most one row; anon may call it.
+      verify_member: {
+        Args: { org_slug: string; member_number: string };
+        Returns: { full_name: string; level_name: string; standing: "active" | "lapsed" }[];
+      };
       // MEM-04-5: custom fields builder. Owner/admin reorder; blocklist mirror of isGovernmentIdLabel().
       set_custom_field_order: {
         Args: { org: string; field_ids: string[] };
