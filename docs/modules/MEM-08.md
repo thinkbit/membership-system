@@ -72,3 +72,68 @@ Migration `20261210174321_member_verify.sql` (no new tables) adds `membership.ve
 - `src/lib/domain/membership-card.test.ts`: who gets a card (pending payment sees a message), verify links and member number validation, the QR code **decoded back** (with `jsqr`, dev only) to the verify URL, card SVG contents, escaping and logo checks.
 - `src/lib/membership-card.test.ts`: the verify lookup sends only validated input and keeps only name, level and standing; logo embedding; cards vs messages.
 - `src/lib/routes.test.ts`: `/o/<slug>/verify/<member no>` is public, nothing else under it.
+
+## Stage 3: Test (MEM-08-3)
+
+### Fix: verify page rate limit
+
+Member numbers are sequential, so the verify page could be used to list an org's members one number at a time. It is now **limited per visitor IP: 30 lookups per 10 minutes**. The 31st lookup shows **"Too many checks"** (no member data) until the window ends.
+
+- Migration `20261210180512_verify_rate_limit.sql` replaces `verify_member(org_slug, member_number)` with `verify_member(org_slug, member_number, client_key)` and drops the old signature. Each call counts in the new table **`membership.verify_rate_limits`** `(key_hash, window_start, hits)`. Over the limit, the call raises `VR001`.
+- That table is platform level (the limit is per visitor across all orgs, so it has no `org_id`). RLS is on, there are no policies and API roles have no grants, so only `verify_member()` reads or writes it. Rows older than an hour are deleted on every lookup.
+- `client_key` is the hex SHA-256 of the visitor's IP (`src/lib/verify-rate-limit.ts`). The IP comes from Netlify's `x-nf-client-connection-ip`, then the first `x-forwarded-for` entry, then `x-real-ip`. **Raw IPs are never sent to or stored in the database.**
+- **Known gap (bug issue #78, MEM-B03):** the anon key is public, so someone calling the RPC directly instead of using the page can send a new client key on every call. Closing that needs a server-only credential for the lookup.
+
+### Small fix
+
+- The card's red label and the verify page now share one rule, `verifyStanding()` in `src/lib/domain/membership-card.ts`: **Active** for active and grace, **Lapsed** for every other status. The label reads SUSPENDED only for suspended members and LAPSED otherwise.
+
+### Security check of this module
+
+- **Authorization:**
+  - Every page (`/`, `/profile`, `/card`, `/memberships/[memberId]`, `.../invoices`) and both profile actions call `requireUser()`.
+  - The loaders filter on `profile_id = user` as well as RLS, so officers get only their own cards and memberships here.
+  - The verify page is public by design and goes through `verify_member()` only.
+- **Validation on the server:**
+  - The profile action parses `display_name` and `phone` with zod and writes only those two columns. Email, status, level, member number and expiry date in the form are ignored, and the members guard trigger refuses them anyway.
+  - Photos are checked by their bytes (JPG, PNG or WebP only) and must be 2 MB or less. They go to the private `member-photos` bucket in the caller's own folder.
+  - On the verify page, the slug, member number and client key are validated before any lookup.
+- **Errors:** the user only ever sees generic messages; database error text never reaches the page or the action result.
+
+### SQL tests
+
+- `member_portal_access.test.sql` (new, 54 checks):
+  - A member reads only their own member row, profile, status history and photo. Other members of the same org and another org's rows and photos return nothing, and so do another org's officers.
+  - Uploads go only to the member's own folder, and anon reads no photos.
+  - `member-photos` is private, 2 MB, JPG/PNG/WebP only.
+  - A member cannot change their email, status, level, member number or expiry date.
+  - Verify returns only the three columns, finds an Org B number under Org A's slug as not found, and the old two-argument function is gone.
+  - Anon cannot read `members`, `profiles` or `verify_rate_limits`.
+  - Rate limit: 30 lookups are answered and the 31st is refused, across orgs, while another client is still answered. Malformed keys are refused and old counters are cleaned up.
+- `member_verify.test.sql` (MEM-08-2) now passes a fresh client key on each call.
+
+### Unit tests
+
+- `src/lib/domain/membership-card.test.ts`: `verifyStanding()` for every member status, and the card label agrees with it.
+- `src/lib/verify-rate-limit.test.ts`: which IP header is used, junk values are ignored, and the key format (never contains the IP).
+- `src/lib/membership-card.test.ts`: the client key is sent, VR001 becomes a rate-limit error, and a malformed key is never sent.
+- `src/app/(public)/o/[slug]/verify/[memberNo]/page.test.tsx`:
+  - It shows only name, level and Active/Lapsed, even if the lookup returned more.
+  - An Org B number under Org A shows not found.
+  - It sends the hashed IP only.
+  - The 31st lookup shows "Too many checks" while another IP is still answered.
+  - Failures don't show their details.
+- `src/app/(app)/profile/actions.test.ts`:
+  - Forbidden fields are ignored.
+  - Over-long names are refused.
+  - Database error text is never shown.
+  - WebP and exactly 2 MB are accepted; GIF and SVG are refused.
+  - Uploads go to `member-photos` only.
+
+### End-to-end test
+
+`e2e/member-card.spec.ts` (`npm run test:e2e`, needs the local stack):
+1. An owner creates an org and level, the member applies and is approved, and the owner marks them active.
+2. The member signs in and downloads the card PNG (checked to be 1712×1080).
+3. The test reads the QR code from that PNG.
+4. A signed-out visitor opens the verify URL from the QR code and sees **Active**, the name and the level, with no email or expiry date.
