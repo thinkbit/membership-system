@@ -16,7 +16,8 @@ export class JoinFormLoadError extends Error {
 /**
  * Custom fields an org shows on its public join form, in the officers' order. Field definitions
  * (labels and options, no member data) are readable by anonymous visitors under RLS. File fields
- * are left out: the join form does not take uploads yet. Throws JoinFormLoadError on failure.
+ * are included (MEM-04-5); a field whose label asks for a government ID is left out (see
+ * toJoinFormField). Throws JoinFormLoadError on failure.
  */
 export const getJoinFormFields = cache(async (orgId: string): Promise<JoinFormField[]> => {
   const supabase = await createClient();
@@ -95,12 +96,12 @@ export async function getApplicationCounts(orgId: string): Promise<Record<Applic
   return Object.fromEntries(results) as Record<ApplicationStatus, number>;
 }
 
-/** Labels of every custom field of the org (file fields included), for showing answers. */
-export async function getCustomFieldLabels(orgId: string): Promise<{ id: string; label: string }[]> {
+/** Labels and types of every custom field of the org (file fields included), for showing answers. */
+export async function getCustomFieldLabels(orgId: string): Promise<{ id: string; label: string; field_type: string }[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("custom_fields")
-    .select("id, label")
+    .select("id, label, field_type")
     .eq("org_id", orgId)
     .order("sort_order")
     .order("label");

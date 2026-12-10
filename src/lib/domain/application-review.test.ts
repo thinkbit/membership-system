@@ -134,10 +134,29 @@ describe("describeAnswers", () => {
 
   it("labels answers in the form's field order and keeps unknown keys", () => {
     expect(describeAnswers({ how_did_you_hear: "A friend", f2: "M", f1: "BS Math" }, fields)).toEqual([
-      { label: "Course / Degree", value: "BS Math" },
-      { label: "Shirt size", value: "M" },
-      { label: "how_did_you_hear", value: "A friend" },
+      { fieldId: "f1", label: "Course / Degree", value: "BS Math" },
+      { fieldId: "f2", label: "Shirt size", value: "M" },
+      { fieldId: "how_did_you_hear", label: "how_did_you_hear", value: "A friend" },
     ]);
+  });
+
+  it("describes an uploaded file by its kind, never by its storage path (MEM-04-5)", () => {
+    const org = "a0000000-0000-4000-8000-000000000001";
+    const app = "e5000000-0000-4000-8000-000000000001";
+    const diploma = "d0000000-0000-4000-8000-000000000013";
+    const result = describeAnswers(
+      { [diploma]: `${org}/applications/${app}/${diploma}.pdf` },
+      [{ id: diploma, label: "Diploma copy", field_type: "file" }],
+    );
+    expect(result).toEqual([{ fieldId: diploma, label: "Diploma copy", value: "PDF document", file: { extension: "pdf" } }]);
+  });
+
+  it("does not treat a path stored under another field as a file of this field", () => {
+    const org = "a0000000-0000-4000-8000-000000000001";
+    const app = "e5000000-0000-4000-8000-000000000001";
+    const other = "d0000000-0000-4000-8000-000000000099";
+    const [answer] = describeAnswers({ f1: `${org}/applications/${app}/${other}.pdf` }, fields);
+    expect(answer.file).toBeUndefined();
   });
 
   it("ignores values that are not plain text and bad shapes", () => {

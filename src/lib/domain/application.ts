@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+import {
+  CUSTOM_FIELD_FILE_MAX_BYTES,
+  CUSTOM_FIELD_FILE_TYPES,
+  isGovernmentIdLabel,
+  readOptions,
+  type CustomFieldFileMime,
+} from "@/lib/domain/custom-field";
+
 /**
  * Join form (public application) rules. Mirrors the DB constraints on membership.applications
  * (supabase/migrations/20261207010000_data_foundation.sql and 20261209094153_applications_consent.sql);
@@ -7,8 +15,9 @@ import { z } from "zod";
  */
 
 /** Bump this whenever the privacy notice or consent checkbox text in the join form changes. Stored on each application.
- * v2 (MEM-04-4): the checkbox now lists what the applicant agrees to. */
-export const PRIVACY_NOTICE_VERSION = "2026-12-v2";
+ * v2 (MEM-04-4): the checkbox now lists what the applicant agrees to.
+ * v3 (MEM-04-5): the notice covers uploaded files (owners and admins only) and says government IDs are not asked for. */
+export const PRIVACY_NOTICE_VERSION = "2026-12-v3";
 
 /** DB check applications_name_length: 1 to 200 characters after trimming. */
 export const APPLICANT_NAME_MAX_LENGTH = 200;
@@ -23,8 +32,8 @@ export const LEVEL_REQUIRED_MESSAGE = "Choose a membership level.";
 export const LEVEL_UNAVAILABLE_MESSAGE = "That level is not open for applications. Choose one of the levels listed.";
 export const CONSENT_REQUIRED_MESSAGE = "You must accept the privacy notice to apply.";
 
-/** Custom field types the join form collects. File fields need an upload and are not collected yet. */
-export const JOIN_FORM_FIELD_TYPES = ["text", "choice", "date"] as const;
+/** Custom field types the join form collects (file fields since MEM-04-5). */
+export const JOIN_FORM_FIELD_TYPES = ["text", "choice", "date", "file"] as const;
 export type JoinFormFieldType = (typeof JOIN_FORM_FIELD_TYPES)[number];
 
 /** A custom field shown on the join form (from membership.custom_fields). */
@@ -37,8 +46,9 @@ export type JoinFormField = {
 };
 
 /**
- * Turns a custom_fields row into a join form field, or null for a type the form does not collect
- * (file). Options that are not text are dropped.
+ * Turns a custom_fields row into a join form field, or null when the form must not show it: an
+ * unknown type, or a label that asks for a government ID (a field saved before the MEM-04-5
+ * blocklist existed is never shown to applicants). Options that are not text are dropped.
  */
 export function toJoinFormField(row: {
   id: string;
@@ -48,9 +58,8 @@ export function toJoinFormField(row: {
   required: boolean;
 }): JoinFormField | null {
   const fieldType = JOIN_FORM_FIELD_TYPES.find((type) => type === row.field_type);
-  if (!fieldType) return null;
-  const options = Array.isArray(row.options) ? row.options.filter((o): o is string => typeof o === "string") : [];
-  return { id: row.id, label: row.label, fieldType, options, required: row.required };
+  if (!fieldType || isGovernmentIdLabel(row.label)) return null;
+  return { id: row.id, label: row.label, fieldType, options: readOptions(row.options), required: row.required };
 }
 
 const nameSchema = z
@@ -136,7 +145,28 @@ function parseAnswer(field: JoinFormField, raw: unknown): { value?: string; erro
       return field.options.includes(value) ? { value } : { error: `Choose one of the options for "${field.label}".` };
     case "date":
       return isCalendarDate(value) ? { value } : { error: `Enter a valid date for "${field.label}".` };
+    case "file":
+      // Files are checked by parseFileAnswer; a text value sent for a file field is ignored.
+      return {};
   }
+}
+
+/** A file chosen for a file field, as the server read it: its size and the type found in its first bytes. */
+export type SubmittedFile = { size: number; type: CustomFieldFileMime | null };
+
+/** A file that passed the checks, to upload once the application is saved. */
+export type AcceptedFile = { fieldId: string; type: CustomFieldFileMime };
+
+export const FILE_TYPES_TEXT = "a JPG, PNG, WebP or PDF file";
+
+/** Checks the file chosen for one file field (bucket custom-field-files: 5 MB, jpg/png/webp/pdf). */
+function parseFileAnswer(field: JoinFormField, file: SubmittedFile | undefined): { file?: AcceptedFile; error?: string } {
+  if (!file || file.size === 0) return field.required ? { error: `"${field.label}" is required. Choose a file.` } : {};
+  if (file.size > CUSTOM_FIELD_FILE_MAX_BYTES) return { error: `"${field.label}" must be 5 MB or smaller.` };
+  if (!file.type || !Object.hasOwn(CUSTOM_FIELD_FILE_TYPES, file.type)) {
+    return { error: `"${field.label}" must be ${FILE_TYPES_TEXT}.` };
+  }
+  return { file: { fieldId: field.id, type: file.type } };
 }
 
 export type ApplicationContext = {
@@ -153,9 +183,17 @@ export type ApplicationContext = {
  * accepted. Returns the row to write, or one message per invalid field.
  */
 export function parseApplicationInput(
-  input: { name?: unknown; email?: unknown; levelId?: unknown; consent?: unknown; answers?: Record<string, unknown> },
+  input: {
+    name?: unknown;
+    email?: unknown;
+    levelId?: unknown;
+    consent?: unknown;
+    answers?: Record<string, unknown>;
+    /** Files chosen for file fields, keyed by field id. */
+    files?: Record<string, SubmittedFile | undefined>;
+  },
   context: ApplicationContext,
-): { ok: true; data: ApplicationInput } | { ok: false; errors: ApplicationFieldErrors } {
+): { ok: true; data: ApplicationInput; files: AcceptedFile[] } | { ok: false; errors: ApplicationFieldErrors } {
   const errors: ApplicationFieldErrors = {};
   const parsed = applicationInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -171,8 +209,16 @@ export function parseApplicationInput(
 
   const answers: Record<string, string> = {};
   const answerErrors: Record<string, string> = {};
+  const files: AcceptedFile[] = [];
   const rawAnswers = input.answers ?? {};
+  const rawFiles = input.files ?? {};
   for (const field of context.fields) {
+    if (field.fieldType === "file") {
+      const result = parseFileAnswer(field, Object.hasOwn(rawFiles, field.id) ? rawFiles[field.id] : undefined);
+      if (result.error) answerErrors[field.id] = result.error;
+      else if (result.file) files.push(result.file);
+      continue;
+    }
     const raw = Object.hasOwn(rawAnswers, field.id) ? rawAnswers[field.id] : undefined;
     const result = parseAnswer(field, raw);
     if (result.error) answerErrors[field.id] = result.error;
@@ -189,12 +235,24 @@ export function parseApplicationInput(
       level_id: parsed.data.levelId,
       answers,
     },
+    files,
   };
 }
 
 /** Form field name of a custom field answer. */
 export function answerFieldName(fieldId: string): string {
   return `answer:${fieldId}`;
+}
+
+/** Reads the files chosen for file fields (`answer:<id>` entries that are files) from submitted form data. */
+export function readFiles(formData: FormData): Record<string, File> {
+  const files: Record<string, File> = {};
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("answer:") || typeof value === "string") continue;
+    const id = key.slice("answer:".length);
+    if (id !== "__proto__") files[id] = value;
+  }
+  return files;
 }
 
 /** Reads custom field answers (`answer:<id>` entries) from submitted form data. */
