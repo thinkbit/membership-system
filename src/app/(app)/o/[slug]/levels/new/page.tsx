@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 
 import { LevelForm } from "@/app/(app)/o/[slug]/levels/level-form";
 import { canManageLevels } from "@/lib/domain/membership-level";
@@ -11,7 +11,7 @@ export default async function NewLevelPage({ params }: PageProps<"/o/[slug]/leve
   const { slug } = await params;
   const org = await getOrganizationBySlug(slug);
   if (!org) notFound();
-  if (!canManageLevels(org.access)) redirect("/forbidden");
+  if (!canManageLevels(org.access)) forbidden();
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">

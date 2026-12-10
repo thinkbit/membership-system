@@ -10,3 +10,15 @@
 ## SQL tests
 
 - `account_claim.test.sql`: `claim_my_memberships()` links only unclaimed rows matching the confirmed email, never a second row in the same org.
+- `org_roles_access.test.sql` (MEM-02-3): who sees which `org_roles` rows (own rows only, unless an officer of that org; platform admins read all, anon none); an admin cannot grant, change, hand over or remove the owner role; treasurers, members and platform admins cannot write roles; no writes across orgs; an org never loses its last owner (delete or demote), while deleting the whole org still works; a member cannot link a member row to themselves without `claim_my_memberships()`.
+
+## Tests and security check (MEM-02-3)
+
+- **Unit tests.** `src/lib/auth/role-guard.test.ts`: every org guard (`canManageOrganization`, `canManageLevels`, `canReviewApplications`, `canViewApplications`, `canViewMembers`, `canViewDashboard`, `isOfficerRole`) for owner, admin, treasurer, member, platform admin and outsider, plus the "officers need 2FA, members never" rule. `src/lib/auth/guards.server.test.ts`: `requireUser`/`requireRole` per platform role, `requireOfficerMfa`, and `getOrganizationBySlug` sending each officer role to `/mfa/setup` or `/mfa/verify` until 2FA is passed.
+- **Officer pages and actions return HTTP 403.** `src/app/(app)/o/[slug]/officer-access.test.ts` calls every officer page and the organization settings actions as each role without access: all answer `forbidden()` (403) before reading or writing anything. 2FA for officers is enforced in `getOrganizationBySlug()`, which every one of them calls first.
+- **Sign-in.** `src/app/auth/actions.test.ts`: "code sent" and "wrong code" look the same whether or not the email has an account (`shouldCreateUser: true`, Supabase error details never shown), and every input is validated on the server before Supabase is called. `src/app/auth/callback/route.test.ts`: the callback redirects only to paths on this site and enforces the email domain.
+- **End to end.** `e2e/sign-in-roles.spec.ts`: the seeded member `alumni.member@example.com` signs in with an email code, sees "Your memberships", and gets the 403 page (HTTP 403) on `/o/sample-alumni/settings` and `/admin/members`. Needs `npm run db:reset` and `ALLOWED_EMAIL_DOMAIN` including `example.com`.
+- **Fixes in this stage** (each with a test that fails without it):
+  - Open redirect: `safeNextPath()` let `/<tab>/evil.example` through; URL parsers drop the tab, so it became `//evil.example`. Control characters are now rejected, and the result must resolve to this site.
+  - Officer pages (`settings`, `setup`, `members`, `members/[memberId]`, `levels/new`, `levels/[levelId]/edit`) redirected non-officers to `/forbidden` (HTTP 307, then 200); they now call `forbidden()` (HTTP 403), like the applications page.
+  - Organization settings actions (`saveBranding`, `saveMembershipYear`, `inviteOfficer`) answered a non-manager with a normal form message; they now return HTTP 403, and a non-string slug argument is rejected.

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +19,7 @@ export default async function MemberDetailPage({ params }: PageProps<"/o/[slug]/
   const { slug, memberId } = await params;
   const org = await getOrganizationBySlug(slug);
   if (!org) notFound();
-  if (!canViewMembers(org.access)) redirect("/forbidden");
+  if (!canViewMembers(org.access)) forbidden();
 
   // Scoped to this org: a malformed id, an unknown id and another org's member all 404.
   const member = await getMember(org.id, memberId);

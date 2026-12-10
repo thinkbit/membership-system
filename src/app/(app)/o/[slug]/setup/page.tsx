@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,7 +24,7 @@ export default async function SetupPage({ params, searchParams }: PageProps<"/o/
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const org = await getOrganizationBySlug(slug);
   if (!org) notFound();
-  if (!canManageOrganization(org.access)) redirect("/forbidden");
+  if (!canManageOrganization(org.access)) forbidden();
 
   const step = parseSetupStep(query.step);
   const dashboardHref = `/o/${org.slug}/dashboard`;

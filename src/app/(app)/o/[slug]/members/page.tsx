@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, SearchX, Users } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -41,7 +41,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const [{ slug }, rawQuery] = await Promise.all([params, searchParams]);
   const org = await getOrganizationBySlug(slug);
   if (!org) notFound();
-  if (!canViewMembers(org.access)) redirect("/forbidden");
+  if (!canViewMembers(org.access)) forbidden();
 
   // Server-side validation of every URL param; bad values fall back to defaults.
   const query = parseMemberListParams(rawQuery);

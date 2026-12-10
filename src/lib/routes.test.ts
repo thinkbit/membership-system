@@ -68,4 +68,20 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/\\evil.example")).toBe("/");
     expect(safeNextPath(null)).toBe("/");
   });
+
+  // MEM-02-3 fix: URL parsers drop tabs and newlines, so "/\t/evil.example" became "//evil.example".
+  it("rejects paths with control characters that browsers strip into //host", () => {
+    for (const next of ["/\t/evil.example", "/\n/evil.example", "/\r\n/evil.example", "/\u0000/evil.example", "/\u007f"]) {
+      expect(safeNextPath(next), JSON.stringify(next)).toBe("/");
+    }
+  });
+
+  it("keeps encoded slashes on this site", () => {
+    expect(safeNextPath("/%2F/evil.example")).toBe("/%2F/evil.example");
+    expect(safeNextPath("/o/sample-alumni/settings#top")).toBe("/o/sample-alumni/settings#top");
+  });
+
+  it("uses the given fallback", () => {
+    expect(safeNextPath("https://evil.example", "/profile")).toBe("/profile");
+  });
 });

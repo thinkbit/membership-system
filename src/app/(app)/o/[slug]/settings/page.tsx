@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const org = await getOrganizationBySlug(slug);
   if (!org) notFound();
-  if (!canManageOrganization(org.access)) redirect("/forbidden");
+  if (!canManageOrganization(org.access)) forbidden();
 
   const [officers, invites] = await Promise.all([getOrgOfficers(org.id), getPendingInvites(org.id)]);
   const saved = typeof query.saved === "string" ? SAVED_MESSAGES[query.saved] : undefined;
