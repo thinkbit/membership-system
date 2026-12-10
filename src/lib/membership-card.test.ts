@@ -42,7 +42,10 @@ vi.mock("@/lib/member-portal", () => ({
   getMyPortalMemberships: vi.fn(async () => portal.memberships),
 }));
 
-const { getLogoDataUri, getMyCards, verifyMember, VerifyLoadError } = await import("./membership-card");
+const { getLogoDataUri, getMyCards, verifyMember, VerifyLoadError, VerifyRateLimitError } = await import("./membership-card");
+
+/** A client key as the verify page sends it (hex SHA-256 of the visitor IP). */
+const KEY = "a".repeat(64);
 
 function membership(overrides: Partial<PortalMembership> & { status?: PortalMembership["summary"]["status"] } = {}): PortalMembership {
   const { status = "active", ...rest } = overrides;
@@ -86,12 +89,12 @@ describe("verifyMember", () => {
       data: [{ full_name: "Ana Sample", level_name: "Regular", standing: "active", email: "ana@example.com" }],
       error: null,
     };
-    expect(await verifyMember("sample-alumni", "SAA-00001")).toEqual({ name: "Ana Sample", levelName: "Regular", standing: "active" });
-    expect(db.rpcs).toEqual([{ fn: "verify_member", args: { org_slug: "sample-alumni", member_number: "SAA-00001" } }]);
+    expect(await verifyMember("sample-alumni", "SAA-00001", KEY)).toEqual({ name: "Ana Sample", levelName: "Regular", standing: "active" });
+    expect(db.rpcs).toEqual([{ fn: "verify_member", args: { org_slug: "sample-alumni", member_number: "SAA-00001", client_key: KEY } }]);
   });
 
   it("returns null when no member is found", async () => {
-    expect(await verifyMember("sample-alumni", "SAA-99999")).toBeNull();
+    expect(await verifyMember("sample-alumni", "SAA-99999", KEY)).toBeNull();
   });
 
   it("does not query for malformed slugs or member numbers", async () => {
@@ -101,14 +104,27 @@ describe("verifyMember", () => {
       ["sample-alumni", "%"],
       ["sample-alumni", "x".repeat(65)],
     ]) {
-      expect(await verifyMember(slug, no)).toBeNull();
+      expect(await verifyMember(slug, no, KEY)).toBeNull();
     }
     expect(db.rpcs).toHaveLength(0);
   });
 
   it("throws a load error when the lookup fails", async () => {
     db.rpcResult = { data: null, error: { code: "08006" } };
-    await expect(verifyMember("sample-alumni", "SAA-00001")).rejects.toBeInstanceOf(VerifyLoadError);
+    await expect(verifyMember("sample-alumni", "SAA-00001", KEY)).rejects.toBeInstanceOf(VerifyLoadError);
+  });
+
+  // MEM-08-3: per-IP rate limit.
+  it("throws a rate-limit error when the database refuses with VR001", async () => {
+    db.rpcResult = { data: null, error: { code: "VR001" } };
+    await expect(verifyMember("sample-alumni", "SAA-00001", KEY)).rejects.toBeInstanceOf(VerifyRateLimitError);
+  });
+
+  it("does not query without a well-formed client key", async () => {
+    for (const key of ["", "203.0.113.7", "A".repeat(64), "a".repeat(63)]) {
+      await expect(verifyMember("sample-alumni", "SAA-00001", key)).rejects.toBeInstanceOf(VerifyLoadError);
+    }
+    expect(db.rpcs).toHaveLength(0);
   });
 });
 

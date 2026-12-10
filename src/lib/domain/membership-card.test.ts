@@ -17,7 +17,9 @@ import {
   toVerifiedMember,
   truncate,
   verifyPath,
+  verifyStanding,
   verifyUrl,
+  VERIFY_STANDING_LABELS,
   type CardData,
 } from "./membership-card";
 
@@ -97,6 +99,30 @@ describe("verify links", () => {
     for (const bad of ["", " ", "SAA 1", "../x", "a%2Fb", "x".repeat(65), 42, null]) {
       expect(isValidMemberNumber(bad), String(bad)).toBe(false);
     }
+  });
+});
+
+// MEM-08-3: the verify page shows Active for active and grace, Lapsed for every other status.
+describe("verifyStanding", () => {
+  it("shows Active for active and grace members", () => {
+    expect(VERIFY_STANDING_LABELS[verifyStanding("active")]).toBe("Active");
+    expect(VERIFY_STANDING_LABELS[verifyStanding("grace")]).toBe("Active");
+  });
+
+  it("shows Lapsed for every other status", () => {
+    const others = MEMBER_STATUSES.filter((status) => status !== "active" && status !== "grace");
+    expect(others.length).toBe(MEMBER_STATUSES.length - 2);
+    for (const status of others) expect([status, VERIFY_STANDING_LABELS[verifyStanding(status)]]).toEqual([status, "Lapsed"]);
+  });
+
+  it("marks the card LAPSED or SUSPENDED exactly when the verify page shows Lapsed", () => {
+    for (const status of ["active", "grace", "lapsed", "suspended"] as const) {
+      const svg = buildCardSvg({ ...card, status });
+      const marked = /fill="#b91c1c"[^>]*>(LAPSED|SUSPENDED)</.test(svg);
+      expect([status, marked]).toEqual([status, verifyStanding(status) === "lapsed"]);
+    }
+    expect(buildCardSvg({ ...card, status: "suspended" })).toContain(">SUSPENDED<");
+    expect(buildCardSvg({ ...card, status: "lapsed" })).toContain(">LAPSED<");
   });
 });
 
