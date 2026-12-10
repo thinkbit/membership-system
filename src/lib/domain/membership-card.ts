@@ -102,6 +102,15 @@ export const VERIFY_STANDING_LABELS: Readonly<Record<VerifyStanding, string>> = 
   lapsed: "Lapsed",
 };
 
+/**
+ * The standing the verify page shows for a member status: Active for active and grace (in good
+ * standing), Lapsed for every other status. Same rule as the CASE in membership.verify_member();
+ * which members can be looked up at all is decided there (cardAvailability() on this side).
+ */
+export function verifyStanding(status: MemberStatus): VerifyStanding {
+  return status === "active" || status === "grace" ? "active" : "lapsed";
+}
+
 /** What the public verify page may show: name, level and Active or Lapsed. Nothing else. */
 export type VerifiedMember = { name: string; levelName: string; standing: VerifyStanding };
 
@@ -226,7 +235,8 @@ export function buildCardSvg(card: CardData): string {
   const qrY = 180;
   const quiet = 2; // modules of white around the code inside the white box (box adds more)
   const scale = (qrBox - 20) / (matrix.length + quiet * 2);
-  const notInGoodStanding = card.status === "lapsed" || card.status === "suspended";
+  // The card's red label agrees with what the QR code's verify page shows.
+  const notInGoodStanding = verifyStanding(card.status) === "lapsed";
 
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}">`,
@@ -252,7 +262,7 @@ export function buildCardSvg(card: CardData): string {
     text(40, 400, 15, "VALID UNTIL", `fill="${MUTED}" letter-spacing="1.5"`),
     text(40, 432, 26, expires, `font-weight="700" fill="${INK}"`),
     notInGoodStanding
-      ? text(300, 432, 22, card.status === "lapsed" ? "LAPSED" : "SUSPENDED", `font-weight="700" fill="#b91c1c" letter-spacing="2"`)
+      ? text(300, 432, 22, card.status === "suspended" ? "SUSPENDED" : "LAPSED", `font-weight="700" fill="#b91c1c" letter-spacing="2"`)
       : "",
     // QR code to the verify page.
     `<rect x="${qrX}" y="${qrY}" width="${qrBox}" height="${qrBox}" rx="12" fill="#ffffff" stroke="#e5e7eb" stroke-width="2"/>`,

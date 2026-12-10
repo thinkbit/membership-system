@@ -21,6 +21,11 @@ grant usage on schema tests to anon, authenticated;
 create table tests.nums (k text primary key, v text not null);
 grant select on tests.nums to anon, authenticated;
 
+-- A fresh client key per call, so the MEM-08-3 rate limit never interferes with these checks.
+create function tests.client_key() returns text language sql volatile as $$
+  select encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex');
+$$;
+
 create function tests.num(key text) returns text language sql stable as $$
   select v from tests.nums where k = key;
 $$;
@@ -101,39 +106,39 @@ select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 set role anon;
 
 select tests.expect_true($$select standing = 'active' and full_name <> '' and level_name <> ''
-  from membership.verify_member('sample-alumni', tests.num('org1_active'))$$, 'active member shows active');
+  from membership.verify_member('sample-alumni', tests.num('org1_active'), tests.client_key())$$, 'active member shows active');
 select tests.expect_true($$select standing = 'active'
-  from membership.verify_member('sample-alumni', tests.num('org1_grace'))$$, 'grace period member shows active');
+  from membership.verify_member('sample-alumni', tests.num('org1_grace'), tests.client_key())$$, 'grace period member shows active');
 select tests.expect_true($$select standing = 'lapsed'
-  from membership.verify_member('sample-alumni', tests.num('org1_lapsed'))$$, 'lapsed member shows lapsed');
+  from membership.verify_member('sample-alumni', tests.num('org1_lapsed'), tests.client_key())$$, 'lapsed member shows lapsed');
 select tests.expect_true($$select standing = 'lapsed'
-  from membership.verify_member('sample-alumni', tests.num('org1_suspended'))$$, 'suspended member shows lapsed');
+  from membership.verify_member('sample-alumni', tests.num('org1_suspended'), tests.client_key())$$, 'suspended member shows lapsed');
 
-select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', tests.num('org1_archived'))$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', tests.num('org1_archived'), tests.client_key())$$, 0,
   'archived member is not found');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', 'TEST-PENDING')$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', 'TEST-PENDING', tests.client_key())$$, 0,
   'pending payment member is not found');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', 'TEST-APPLIED')$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', 'TEST-APPLIED', tests.client_key())$$, 0,
   'applicant is not found');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', 'SAA-99999')$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', 'SAA-99999', tests.client_key())$$, 0,
   'unknown member number is not found');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', '')$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', '', tests.client_key())$$, 0,
   'empty member number is not found');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', repeat('A', 500))$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', repeat('A', 500), tests.client_key())$$, 0,
   'very long member number is not found');
-select tests.expect_count($$select count(*) from membership.verify_member('no-such-club', tests.num('org1_active'))$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('no-such-club', tests.num('org1_active'), tests.client_key())$$, 0,
   'unknown org slug is not found');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-cycling', tests.num('org1_active'))$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-cycling', tests.num('org1_active'), tests.client_key())$$, 0,
   'org1 member number is not found under org2');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-cycling', tests.num('org2_active'))$$, 1,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-cycling', tests.num('org2_active'), tests.client_key())$$, 1,
   'org2 member is found under org2');
-select tests.expect_count($$select count(*) from membership.verify_member(' SAMPLE-ALUMNI ', lower(tests.num('org1_active')) || ' ')$$, 1,
+select tests.expect_count($$select count(*) from membership.verify_member(' SAMPLE-ALUMNI ', lower(tests.num('org1_active')) || ' ', tests.client_key())$$, 1,
   'slug and member number match ignoring case and spaces');
-select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', '%')$$, 0,
+select tests.expect_count($$select count(*) from membership.verify_member('sample-alumni', '%', tests.client_key())$$, 0,
   'wildcard characters are not patterns');
 
 -- Only the three public values come back.
-select tests.expect_true($$select pg_get_function_result('membership.verify_member(text, text)'::regprocedure)
+select tests.expect_true($$select pg_get_function_result('membership.verify_member(text, text, text)'::regprocedure)
   = 'TABLE(full_name text, level_name text, standing text)'$$, 'function result is name, level and standing only');
 
 -- The members table itself stays closed to anon.
@@ -147,7 +152,7 @@ reset role;
 select set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-000000000006', false) \g /dev/null
 set role authenticated;
 select tests.expect_true($$select standing = 'active'
-  from membership.verify_member('sample-alumni', tests.num('org1_active'))$$, 'a member of another org can verify');
+  from membership.verify_member('sample-alumni', tests.num('org1_active'), tests.client_key())$$, 'a member of another org can verify');
 reset role;
 
 rollback;

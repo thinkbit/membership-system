@@ -108,3 +108,37 @@ export async function selectAsUser<T>(context: BrowserContext, path: string): Pr
   if (!response.ok) throw new Error(`REST ${path} failed with HTTP ${response.status}`);
   return (await response.json()) as T[];
 }
+
+/**
+ * MEM-08-3: calls a membership RPC through the local Supabase REST API as the user signed in on
+ * `context` (RLS and the function's own checks apply exactly as in the app). Used for steps that
+ * have no page yet, such as marking a member active after payment (MEM-06).
+ */
+export async function rpcAsUser<T>(context: BrowserContext, fn: string, args: Record<string, unknown>): Promise<T> {
+  loadEnvConfig(process.cwd());
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY (.env.local)");
+
+  const cookies = (await context.cookies())
+    .filter((cookie) => /^sb-.+-auth-token(\.\d+)?$/.test(cookie.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const raw = cookies.map((cookie) => cookie.value).join("");
+  const json = raw.startsWith("base64-") ? Buffer.from(raw.slice(7), "base64url").toString("utf8") : decodeURIComponent(raw);
+  const accessToken = (JSON.parse(json) as { access_token?: string }).access_token;
+  if (!accessToken) throw new Error("No Supabase session in this browser context");
+
+  const response = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Profile": "membership",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(args),
+  });
+  if (!response.ok) throw new Error(`RPC ${fn} failed with HTTP ${response.status}`);
+  const text = await response.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
