@@ -6,10 +6,14 @@
 export const PUBLIC_ROUTES = ["/login", "/auth", "/forbidden", "/apply", "/verify", "/directory"] as const;
 
 /**
- * Public routes under a dynamic segment (no sign-in): the join page `/o/<slug>/join` (MEM-04).
- * Only the exact page matches; every other `/o/...` page still needs sign-in.
+ * Public routes under a dynamic segment (no sign-in): the join page `/o/<slug>/join` (MEM-04) and
+ * the member verify page `/o/<slug>/verify/<member no>` (MEM-08, opened by the card's QR code).
+ * Only the exact pages match; every other `/o/...` page still needs sign-in.
  */
-export const PUBLIC_ROUTE_PATTERNS: readonly RegExp[] = [/^\/o\/[^/]+\/join\/?$/];
+export const PUBLIC_ROUTE_PATTERNS: readonly RegExp[] = [
+  /^\/o\/[^/]+\/join\/?$/,
+  /^\/o\/[^/]+\/verify\/[^/]+\/?$/,
+];
 
 /** Routes that require the admin role. */
 export const ADMIN_ROUTES = ["/admin"] as const;

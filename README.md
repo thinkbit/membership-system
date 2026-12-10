@@ -188,6 +188,7 @@ Details, screens and tests per stage: `docs/modules/MEM-02.md`.
 - **Sign-out.** User menu → "Sign out" ends this browser's session; "Sign out on all devices" ends every session of the user (`signOut({ scope: "global" })`), and other browsers are signed out on their next page load.
 - **Messages.** Every sign-in and 2FA error says what to do next (texts in `src/lib/auth/sign-in-messages.ts` and `src/app/mfa/actions.ts`); the `error` query parameter only picks a known message.
 - Public routes (no sign-in): `/apply`, `/directory`, `/verify/*`, `/o/[slug]` and `/o/[slug]/join`.
+- Also public: the member verify page `/o/[slug]/verify/[memberNo]` (QR code on the membership card; name, level and Active/Lapsed only).
 
 Note: Supabase still creates an `auth.users` row for a rejected domain before the callback signs it out. Such users can't use the app. To block them at sign-up too, set the Google consent screen to Internal (above) or add a Supabase "Before User Created" auth hook.
 
