@@ -1106,7 +1106,9 @@ export type Database = {
       };
       // MEM-08-2: public verify page. At most one row; anon may call it.
       verify_member: {
-        Args: { org_slug: string; member_number: string };
+        // MEM-08-3: client_key = hex SHA-256 of the visitor IP; error VR001 after 30 lookups per
+        // key per 10 minutes (membership.verify_rate_limits, no API access, so no table type).
+        Args: { org_slug: string; member_number: string; client_key: string };
         Returns: { full_name: string; level_name: string; standing: "active" | "lapsed" }[];
       };
     };

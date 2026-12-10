@@ -14,6 +14,7 @@ import {
 import { getMyPortalMemberships, type PortalMembership } from "@/lib/member-portal";
 import { ORG_LOGO_BUCKET } from "@/lib/org-logo";
 import { createClient } from "@/lib/supabase/server";
+import { VERIFY_RATE_LIMITED_CODE } from "@/lib/verify-rate-limit";
 
 /**
  * Membership card and verify data (MEM-08-2). Cards are only built from the signed-in user's own
@@ -85,14 +86,34 @@ export class VerifyLoadError extends Error {
   }
 }
 
+/** The visitor made too many verify lookups recently (verify_member() raised VR001). */
+export class VerifyRateLimitError extends Error {
+  constructor() {
+    super("Too many member checks. Try again in a few minutes.");
+    this.name = "VerifyRateLimitError";
+  }
+}
+
+const CLIENT_KEY_PATTERN = /^[0-9a-f]{64}$/;
+
 /**
  * Public verify lookup: name, level and active/lapsed, or null for a malformed or unknown slug or
- * member number (the page shows "No member found"). Throws VerifyLoadError when the lookup fails.
+ * member number (the page shows "No member found"). `clientKey` is the visitor's hashed IP
+ * (verifyClientKey()); the database counts lookups per key. Throws VerifyRateLimitError when the
+ * visitor is over the limit and VerifyLoadError when the lookup fails for any other reason.
  */
-export const verifyMember = cache(async (slug: string, memberNo: string): Promise<VerifiedMember | null> => {
-  if (!slugSchema.safeParse(slug).success || !isValidMemberNumber(memberNo)) return null;
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("verify_member", { org_slug: slug, member_number: memberNo.trim() });
-  if (error) throw new VerifyLoadError();
-  return toVerifiedMember(Array.isArray(data) ? data[0] : null);
-});
+export const verifyMember = cache(
+  async (slug: string, memberNo: string, clientKey: string): Promise<VerifiedMember | null> => {
+    if (!slugSchema.safeParse(slug).success || !isValidMemberNumber(memberNo)) return null;
+    if (!CLIENT_KEY_PATTERN.test(clientKey)) throw new VerifyLoadError();
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("verify_member", {
+      org_slug: slug,
+      member_number: memberNo.trim(),
+      client_key: clientKey,
+    });
+    if (error?.code === VERIFY_RATE_LIMITED_CODE) throw new VerifyRateLimitError();
+    if (error) throw new VerifyLoadError();
+    return toVerifiedMember(Array.isArray(data) ? data[0] : null);
+  },
+);
