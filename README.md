@@ -149,6 +149,16 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 Each module documents its screens, rules, tables, functions and SQL tests in its own file, `docs/modules/<KEY>.md` (for example `docs/modules/MEM-03.md`). When you work on a module, add to or edit only that module's file; don't add module sections to this README.
 
+### Join & applications (MEM-04)
+
+Full details (tables, functions, SQL tests): `docs/modules/MEM-04.md`.
+
+- **Join page** `/o/<slug>/join` (public, no sign-in): the visitor picks one of the org's active levels, enters their name, email and the org's custom fields, and submits. Every field is validated with zod on the server. On a phone it is one column with 44 px controls. A failed submit shows a summary that screen readers announce, puts each error under its field and moves focus to the first one. The confirmation looks the same for every email, so it never reveals whether someone is already a member.
+- **Privacy consent**: the whole privacy notice (RA 10173) is shown above the checkbox, and the checkbox says what the applicant agrees to. The application stores the notice version (`PRIVACY_NOTICE_VERSION`; bump it when the notice or checkbox text changes) and the consent time, set by the database.
+- **Review queue** `/o/<slug>/applications` (org owners and admins; platform admins read-only; others get 403): tabs for waiting, approved and rejected applications. Approve and Reject each ask for confirmation in a dialog that says what will happen; rejecting needs a note, which is emailed to the applicant. Approving creates the member (next member number), an open first invoice for the level's dues and a queued welcome email, all in one database transaction.
+- **Auto-approve levels**: an application for a level with approval set to "Automatic" (shown to visitors as "Instant approval") is approved by the database as soon as it is saved. If that is not possible (level full, email already a member), it waits in the queue with the reason shown to officers.
+- **Abuse limits**: 3 applications per email per org per 24 hours, and 30 per org per 10 minutes.
+
 ## SQL tests (local Postgres only)
 
 Run the SQL/RLS tests on a throwaway local Postgres 16 (never on a Supabase project):

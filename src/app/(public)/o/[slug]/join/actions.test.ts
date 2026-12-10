@@ -126,7 +126,7 @@ describe("submitApplication", () => {
       applicant_name: "Juana Dela Prueba",
       applicant_email: "juana.prueba@example.com",
       status: "submitted",
-      privacy_notice_version: "2026-12-v1",
+      privacy_notice_version: "2026-12-v2",
       answers: {},
     });
     expect(typeof values.consent_at).toBe("string");

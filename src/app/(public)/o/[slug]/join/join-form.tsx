@@ -1,9 +1,10 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 
 import { submitApplication, type JoinFormState, type JoinFormValues } from "@/app/(public)/o/[slug]/join/actions";
+import { FormAlert } from "@/components/form-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +13,9 @@ import {
   answerFieldName,
   APPLICANT_EMAIL_MAX_LENGTH,
   APPLICANT_NAME_MAX_LENGTH,
+  joinFormErrorSummary,
+  joinFormErrorTargets,
+  type JoinFormErrorTarget,
   type JoinFormField,
 } from "@/lib/domain/application";
 import { cn } from "@/lib/utils";
@@ -33,16 +37,21 @@ type JoinFormProps = {
   initialLevelId: string;
 };
 
+/** Join form controls are at least 44 px tall (touch target size on phones). */
 const controlClass = cn(
-  "w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm dark:bg-input/30",
+  "h-11 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm dark:bg-input/30",
   "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
   "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
 );
 
+/**
+ * A field's error, right under it. Linked to the field with aria-describedby, so a screen reader
+ * reads it when the field gets focus; the summary above the form is the live announcement.
+ */
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} role="alert" className="text-sm text-destructive">
+    <p id={id} className="text-sm text-destructive">
       {message}
     </p>
   );
@@ -64,13 +73,22 @@ export function Confirmation({
   email: string;
   autoApproved: boolean;
 }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The form is replaced by this message: move focus to it so keyboard and screen reader users
+  // land on the result instead of the top of the page.
+  useEffect(() => headingRef.current?.focus(), []);
   return (
     <section
       aria-labelledby="join-confirmation-title"
       className="mx-auto flex max-w-lg flex-col items-center rounded-xl border bg-card px-6 py-10 text-center"
     >
       <CircleCheck aria-hidden="true" className="mb-4 size-10 text-primary" />
-      <h2 id="join-confirmation-title" className="text-xl font-semibold tracking-tight">
+      <h2
+        id="join-confirmation-title"
+        ref={headingRef}
+        tabIndex={-1}
+        className="rounded-sm text-xl font-semibold tracking-tight outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
         Application sent
       </h2>
       <p className="mt-2 text-sm text-muted-foreground">
@@ -92,8 +110,14 @@ export function Confirmation({
 /** The privacy notice the applicant accepts. Bump PRIVACY_NOTICE_VERSION when this text changes. */
 function PrivacyNotice({ orgName }: { orgName: string }) {
   return (
-    <div id="privacy-notice" className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
-      <p className="font-medium text-foreground">Privacy notice</p>
+    <section
+      id="privacy-notice"
+      aria-labelledby="privacy-notice-title"
+      className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground"
+    >
+      <h2 id="privacy-notice-title" className="font-medium text-foreground">
+        Privacy notice
+      </h2>
       <p>
         {orgName} collects your name, email address, chosen level and the answers on this form to review your
         application and, if approved, to manage your membership and dues. Only the organization&apos;s officers can
@@ -103,7 +127,7 @@ function PrivacyNotice({ orgName }: { orgName: string }) {
         Your data is processed under the Data Privacy Act of 2012 (RA 10173). You may ask {orgName} to access, correct
         or delete your personal data, or withdraw your consent, at any time.
       </p>
-    </div>
+    </section>
   );
 }
 
@@ -131,10 +155,10 @@ function CustomFieldInput({
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      {field.fieldType === "text" && <Input {...common} maxLength={ANSWER_TEXT_MAX_LENGTH} />}
-      {field.fieldType === "date" && <Input {...common} type="date" className="sm:max-w-56" />}
+      {field.fieldType === "text" && <Input {...common} maxLength={ANSWER_TEXT_MAX_LENGTH} className="h-11" />}
+      {field.fieldType === "date" && <Input {...common} type="date" className="h-11 sm:max-w-56" />}
       {field.fieldType === "choice" && (
-        <select {...common} className={cn(controlClass, "h-9 py-1 sm:max-w-72")}>
+        <select {...common} className={cn(controlClass, "py-1 sm:max-w-72")}>
           <option value="">Choose…</option>
           {field.options.map((option) => (
             <option key={option} value={option}>
@@ -148,11 +172,25 @@ function CustomFieldInput({
   );
 }
 
+/** Id of the element that gets focus for an invalid field (the chosen or first level radio for the level). */
+function errorTargetElementId(target: JoinFormErrorTarget, levels: JoinLevel[], levelId: string): string {
+  if ("answer" in target) return `field-${target.answer}`;
+  if (target.field === "levelId") return `level-${levels.some((l) => l.id === levelId) ? levelId : levels[0]?.id}`;
+  return target.field;
+}
+
 export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: JoinFormProps) {
   const [state, formAction, pending] = useActionState<JoinFormState, FormData>(
     submitApplication.bind(null, slug),
     { status: "editing" },
   );
+
+  // After a rejected submission, move focus to the first invalid field (its error is read with it).
+  useEffect(() => {
+    if (state.status !== "editing" || !state.errors) return;
+    const [first] = joinFormErrorTargets(state.errors, fields.map((field) => field.id));
+    if (first) document.getElementById(errorTargetElementId(first, levels, state.values?.levelId ?? ""))?.focus();
+  }, [state, fields, levels]);
 
   if (state.status === "submitted") {
     return (
@@ -174,24 +212,16 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
   };
   const errors = state.errors ?? {};
   const answerErrors = errors.answers ?? {};
+  const errorTargets = joinFormErrorTargets(errors, fields.map((field) => field.id));
 
   return (
     // key: re-mount with the submitted values after a rejected submission, so nothing typed is lost.
     <form key={JSON.stringify(values)} action={formAction} className="space-y-8" noValidate>
-      {state.message && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          {state.message}
-        </p>
+      {(state.message || errorTargets.length > 0) && (
+        <FormAlert>{state.message ?? joinFormErrorSummary(errorTargets.length)}</FormAlert>
       )}
 
-      <fieldset
-        className="space-y-3"
-        aria-invalid={errors.levelId ? true : undefined}
-        aria-describedby={errors.levelId ? "levelId-error" : undefined}
-      >
+      <fieldset className="space-y-3">
         <legend className="mb-3 text-base font-semibold">1. Choose a membership level</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           {levels.map((level) => (
@@ -200,12 +230,14 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
               className="flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
             >
               <input
+                id={`level-${level.id}`}
                 type="radio"
                 name="levelId"
                 value={level.id}
                 defaultChecked={values.levelId === level.id}
                 required
-                className="mt-1 size-4 shrink-0 accent-primary outline-none"
+                aria-describedby={errors.levelId ? "levelId-error" : undefined}
+                className="mt-0.5 size-5 shrink-0 accent-primary outline-none"
               />
               <span className="min-w-0 space-y-1">
                 <span className="block font-medium">{level.name}</span>
@@ -230,6 +262,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             name="name"
             defaultValue={values.name}
             autoComplete="name"
+            className="h-11"
             maxLength={APPLICANT_NAME_MAX_LENGTH}
             required
             aria-invalid={errors.name ? true : undefined}
@@ -246,6 +279,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             inputMode="email"
             defaultValue={values.email}
             autoComplete="email"
+            className="h-11"
             maxLength={APPLICANT_EMAIL_MAX_LENGTH}
             required
             aria-invalid={errors.email ? true : undefined}
@@ -269,8 +303,9 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
       <fieldset className="space-y-3">
         <legend className="mb-3 text-base font-semibold">3. Privacy</legend>
         <PrivacyNotice orgName={orgName} />
-        <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md py-1 text-sm">
           <input
+            id="consent"
             type="checkbox"
             name="consent"
             value="on"
@@ -278,14 +313,17 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             required
             aria-invalid={errors.consent ? true : undefined}
             aria-describedby={errors.consent ? "consent-error privacy-notice" : "privacy-notice"}
-            className="mt-0.5 size-4 shrink-0 accent-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="mt-0.5 size-5 shrink-0 accent-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
           />
-          <span>I have read the privacy notice and agree to {orgName} processing my personal data as described.</span>
+          <span>
+            I have read the privacy notice above and agree that {orgName} may use my name, email address, chosen
+            level and answers to review my application and manage my membership.
+          </span>
         </label>
         <FieldError id="consent-error" message={errors.consent} />
       </fieldset>
 
-      <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={pending}>
+      <Button type="submit" size="lg" className="h-11 w-full sm:w-auto" disabled={pending}>
         {pending ? "Sending…" : "Submit application"}
       </Button>
     </form>

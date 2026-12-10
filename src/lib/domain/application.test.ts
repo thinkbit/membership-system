@@ -5,6 +5,8 @@ import {
   applicationInputSchema,
   CONSENT_REQUIRED_MESSAGE,
   EMAIL_INVALID_MESSAGE,
+  joinFormErrorSummary,
+  joinFormErrorTargets,
   LEVEL_REQUIRED_MESSAGE,
   LEVEL_UNAVAILABLE_MESSAGE,
   NAME_REQUIRED_MESSAGE,
@@ -221,5 +223,25 @@ describe("submitErrorMessage", () => {
   it("returns null for other errors, which get the generic retry message", () => {
     expect(submitErrorMessage("42501")).toBeNull();
     expect(submitErrorMessage(undefined)).toBeNull();
+  });
+});
+
+describe("joinFormErrorTargets (MEM-04-4: focus moves to the first error)", () => {
+  it("lists invalid fields in screen order: level, name, email, custom fields, consent", () => {
+    const targets = joinFormErrorTargets(
+      { consent: "x", email: "x", answers: { f2: "x", f1: "x" }, levelId: "x" },
+      ["f1", "f2", "f3"],
+    );
+    expect(targets).toEqual([{ field: "levelId" }, { field: "email" }, { answer: "f1" }, { answer: "f2" }, { field: "consent" }]);
+  });
+
+  it("ignores answer errors for fields that are not on the form, and returns nothing without errors", () => {
+    expect(joinFormErrorTargets({ answers: { gone: "x" } }, ["f1"])).toEqual([]);
+    expect(joinFormErrorTargets({}, ["f1"])).toEqual([]);
+  });
+
+  it("summarizes one or several errors", () => {
+    expect(joinFormErrorSummary(1)).toBe("Fix the field marked below, then submit again.");
+    expect(joinFormErrorSummary(3)).toBe("Fix the 3 fields marked below, then submit again.");
   });
 });
