@@ -6,8 +6,7 @@ import { Clock, IdCard, Receipt } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
-import { formatMemberDate } from "@/lib/domain/member-list";
-import { CARD_HEIGHT, CARD_PNG_SCALE, CARD_WIDTH, cardFileName, svgDataUrl } from "@/lib/domain/membership-card";
+import { CARD_HEIGHT, CARD_PNG_SCALE, CARD_WIDTH, cardAltText, cardFileName, svgDataUrl } from "@/lib/domain/membership-card";
 import { getSiteUrl } from "@/lib/env";
 import { getMyCards, type MyCard } from "@/lib/membership-card";
 
@@ -26,9 +25,17 @@ async function siteUrl(): Promise<string> {
   return getSiteUrl(`${proto}://${host}`);
 }
 
-function cardAlt({ membership: m }: MyCard): string {
-  const expires = m.summary.expiresOn ? formatMemberDate(m.summary.expiresOn) : "no end date";
-  return `Membership card of ${m.orgName} for ${m.fullName}: member number ${m.memberNo}, ${m.summary.levelName} level, valid until ${expires}, ${m.summary.statusLabel}. The QR code opens the member's verify page.`;
+function cardAlt(card: MyCard): string {
+  const m = card.membership;
+  return cardAltText({
+    orgName: m.orgName,
+    memberName: m.fullName,
+    memberNo: m.memberNo ?? "",
+    levelName: m.summary.levelName,
+    expiresOn: m.summary.expiresOn,
+    statusLabel: m.summary.statusLabel,
+    verifyUrl: card.verifyUrl ?? "",
+  });
 }
 
 function CardMessage({ card }: { card: MyCard }) {
@@ -93,7 +100,7 @@ export default async function CardPage() {
             <h2 id={`card-${card.membership.memberId}-title`} className="text-lg font-semibold break-words">
               {card.membership.orgName}
             </h2>
-            {card.svg && card.membership.memberNo ? (
+            {card.svg && card.membership.memberNo && card.verifyUrl ? (
               <CardView
                 src={svgDataUrl(card.svg)}
                 width={CARD_WIDTH}
@@ -101,6 +108,7 @@ export default async function CardPage() {
                 scale={CARD_PNG_SCALE}
                 fileName={cardFileName(card.membership.memberNo)}
                 alt={cardAlt(card)}
+                verifyUrl={card.verifyUrl}
               />
             ) : (
               <CardMessage card={card} />

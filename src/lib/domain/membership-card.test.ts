@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { formatMemberDate } from "./member-list";
 import { MEMBER_STATUSES } from "./member-status";
+import { contrastRatio, MIN_TEXT_CONTRAST } from "./organization-settings";
 import {
   buildCardSvg,
+  cardAltText,
   cardAvailability,
   cardFileName,
   DEFAULT_BRAND_COLOR,
@@ -237,5 +239,85 @@ describe("text helpers", () => {
     expect(cardFileName("SAA-00001")).toBe("membership-card-SAA-00001.png");
     expect(cardFileName("../a b")).toBe("membership-card-..-a-b.png");
     expect(cardFileName("///")).toBe("membership-card-member.png");
+  });
+});
+
+// MEM-08-4: readable on a phone, enough contrast on every brand colour, alt text for the QR code.
+describe("card accessibility", () => {
+  type TextNode = { x: number; y: number; size: number; fill: string; value: string; opacity: string | null };
+  const textNodes = (svg: string): TextNode[] =>
+    [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*font-size="([\d.]+)"([^>]*)>([^<]*)<\/text>/g)].map((m) => ({
+      x: Number(m[1]),
+      y: Number(m[2]),
+      size: Number(m[3]),
+      fill: /fill="(#[0-9a-f]{6})"/i.exec(m[4])?.[1] ?? "",
+      value: m[5],
+      opacity: /opacity="([^"]+)"/.exec(m[4])?.[1] ?? null,
+    }));
+  // Text above y=148 sits on the brand-coloured header, except the initials on the white logo tile.
+  const background = (node: TextNode, brand: string) => (node.y < 148 && node.x > 140 ? brand : "#ffffff");
+
+  it("has at least 4.5:1 contrast for every text on every brand colour, at full opacity", () => {
+    const brands = ["#0f766e", "#facc15", "#3b82f6", "#777777", "#e11d48", "#ffffff", "#000000", "#22c55e", "#a855f7", "#f97316"];
+    for (const orgColor of brands) {
+      for (const status of ["active", "lapsed"] as const) {
+        const nodes = textNodes(buildCardSvg({ ...card, orgColor, logoDataUri: null, status }));
+        expect(nodes.length).toBeGreaterThan(8);
+        for (const node of nodes) {
+          expect(node.opacity).toBeNull();
+          const ratio = contrastRatio(node.fill, background(node, orgColor));
+          expect([orgColor, node.value, ratio >= MIN_TEXT_CONTRAST]).toEqual([orgColor, node.value, true]);
+        }
+      }
+    }
+  });
+
+  it("keeps the smallest text readable when the card is shown 343 px wide on a 375 px phone", () => {
+    const long = buildCardSvg({
+      ...card,
+      orgName: "Sample Cycling Club of Metro Manila and Nearby Provinces",
+      memberName: "Ana Maria Concepcion Sample-Delos Reyes y Fakename",
+      levelName: "Lifetime Grandmaster Patron Supporter",
+      memberNo: "SAMPLE-CYCLING-2026-000001",
+    });
+    const nodes = textNodes(long);
+    const smallest = Math.min(...nodes.map((n) => n.size));
+    // 18 SVG units = 7.2 CSS px at 343 px wide (856 → 343 is 0.4x), and 36 px in the 2x PNG.
+    expect(smallest).toBeGreaterThanOrEqual(18);
+    const labels = nodes.filter((n) => ["MEMBER", "MEMBER NO.", "LEVEL", "VALID UNTIL", "Scan to verify"].includes(n.value));
+    expect(labels.map((n) => n.size)).toEqual([20, 20, 20, 20, 20]);
+    // The level has its own full-width row, so a long one stays large.
+    const level = nodes.find((n) => n.value.startsWith("Lifetime"));
+    expect(level?.value).toBe("Lifetime Grandmaster Patron Suppo…");
+    expect(level?.size).toBeGreaterThanOrEqual(22);
+  });
+
+  it("keeps the details clear of the QR code and the bottom stripe", () => {
+    const svg = buildCardSvg({ ...card, status: "suspended", levelName: "Lifetime Grandmaster Patron Supporter" });
+    for (const n of textNodes(svg).filter((t) => t.y > 148 && t.x < 596)) {
+      // Rough width: bold Arial averages about 0.62 em per character (letter-spacing added).
+      const width = n.value.length * (n.size * 0.62 + (n.value === "SUSPENDED" ? 2 : 0));
+      expect(n.x + width, n.value).toBeLessThan(590);
+      expect(n.y, n.value).toBeLessThan(540 - 14 - 8);
+    }
+  });
+
+  it("describes every printed value and the QR code's link in the alt text", () => {
+    const alt = cardAltText({
+      orgName: "Sample Alumni Association",
+      memberName: "Ana Sample",
+      memberNo: "SAA-00001",
+      levelName: "Regular",
+      expiresOn: "2027-06-30",
+      statusLabel: "Active",
+      verifyUrl: "https://membership.example.com/o/sample-alumni/verify/SAA-00001",
+    });
+    for (const part of ["Sample Alumni Association", "Ana Sample", "SAA-00001", "Regular", formatMemberDate("2027-06-30"), "Active"]) {
+      expect(alt).toContain(part);
+    }
+    expect(alt).toContain("QR code linking to the verify page https://membership.example.com/o/sample-alumni/verify/SAA-00001");
+    expect(cardAltText({ orgName: "O", memberName: "M", memberNo: "N", levelName: "L", expiresOn: null, statusLabel: "Grace", verifyUrl: "u" })).toContain(
+      "valid until no end date",
+    );
   });
 });
