@@ -216,6 +216,8 @@ export type Database = {
           joined_on: string | null;
           expires_on: string | null;
           directory_opt_in: boolean;
+          // MEM-08-5: values shown in the directory besides the name (see DirectoryFieldKey).
+          directory_fields: string[];
           batch: string | null;
           custom: Json;
           consent_at: string | null;
@@ -233,6 +235,7 @@ export type Database = {
           joined_on?: string | null;
           expires_on?: string | null;
           directory_opt_in?: boolean;
+          directory_fields?: string[];
           batch?: string | null;
           custom?: Json;
           consent_at?: string | null;
@@ -250,6 +253,7 @@ export type Database = {
           joined_on?: string | null;
           expires_on?: string | null;
           directory_opt_in?: boolean;
+          directory_fields?: string[];
           batch?: string | null;
           custom?: Json;
           consent_at?: string | null;
@@ -1128,6 +1132,16 @@ export type Database = {
       can_upload_application_file: {
         Args: { object_name: string };
         Returns: boolean;
+      };
+      // MEM-08-5: opt-in member directory, one page of 24. Null when the org has it off; the
+      // result is parsed by parseDirectoryPage() in src/lib/domain/member-directory.ts.
+      member_directory: {
+        Args: { org_id: string; search?: string | null; level_id?: string | null; batch?: string | null; page?: number };
+        Returns: Json | null;
+      };
+      public_directory: {
+        Args: { org_slug: string; search?: string | null; level_id?: string | null; batch?: string | null; page?: number };
+        Returns: Json | null;
       };
     };
     Enums: {
