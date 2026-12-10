@@ -187,3 +187,24 @@ describe("verify page", () => {
     await expect(failure).rejects.not.toThrow(/10\.0\.0\.5/);
   });
 });
+
+// MEM-08-4: status is text with an icon, never colour alone.
+describe("verify page status", () => {
+  const statusBlock = (html: string) => /data-testid="verify-status"[^>]*>([\s\S]*?)<\/dd>/.exec(html)?.[1] ?? "";
+
+  it("shows Active as text with a check icon and a plain sentence", async () => {
+    const html = await render("sample-alumni", "SAA-00001");
+    const status = statusBlock(html);
+    expect(text(status).trim()).toBe("Active");
+    expect(status).toMatch(/<svg(?=[^>]*aria-hidden="true")(?=[^>]*lucide-badge-check)[^>]*>/);
+    expect(html).toContain("This membership is in good standing.");
+  });
+
+  it("shows Lapsed as text with a warning icon and a plain sentence", async () => {
+    const html = await render("sample-alumni", "SAA-00002");
+    const status = statusBlock(html);
+    expect(text(status).trim()).toBe("Lapsed");
+    expect(status).toMatch(/<svg(?=[^>]*aria-hidden="true")(?=[^>]*lucide-circle-alert)[^>]*>/);
+    expect(html).toContain("This membership is not in good standing right now.");
+  });
+});

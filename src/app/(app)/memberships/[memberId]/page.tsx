@@ -28,7 +28,7 @@ export default async function MembershipPage({ params }: PageProps<"/memberships
       <Button asChild variant="ghost" size="sm" className="-ml-2">
         <Link href="/">
           <ArrowLeft aria-hidden="true" />
-          Dashboard
+          Back to dashboard
         </Link>
       </Button>
 

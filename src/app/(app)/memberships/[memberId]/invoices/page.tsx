@@ -36,7 +36,7 @@ export default async function MembershipInvoicesPage({ params }: PageProps<"/mem
       <Button asChild variant="ghost" size="sm" className="-ml-2">
         <Link href={`/memberships/${membership.memberId}`}>
           <ArrowLeft aria-hidden="true" />
-          {membership.orgName}
+          Back to membership
         </Link>
       </Button>
 

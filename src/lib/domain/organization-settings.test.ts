@@ -9,6 +9,8 @@ import {
   parseInvite,
   parseMembershipYear,
   parseSetupStep,
+  contrastRatio,
+  MIN_TEXT_CONTRAST,
   readableTextColor,
   sniffImageType,
   validateLogoFile,
@@ -142,5 +144,34 @@ describe("parseSetupStep", () => {
     expect(parseSetupStep("1")).toBe(2);
     expect(parseSetupStep("9")).toBe(2);
     expect(parseSetupStep("abc")).toBe(2);
+  });
+});
+
+// MEM-08-4: text on any brand colour (org banner, membership card) meets WCAG AA 4.5:1.
+describe("contrast", () => {
+  it("computes WCAG contrast ratios", () => {
+    expect(contrastRatio("#ffffff", "#000000")).toBeCloseTo(21, 5);
+    expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 5);
+    expect(contrastRatio("#777777", "#777777")).toBe(1);
+    expect(contrastRatio("#6b7280", "#ffffff")).toBeCloseTo(4.83, 2);
+  });
+
+  it("picks dark text for mid tones that white cannot reach 4.5:1 on", () => {
+    expect(contrastRatio("#3b82f6", "#ffffff")).toBeLessThan(MIN_TEXT_CONTRAST);
+    expect(readableTextColor("#3b82f6")).toBe("#111111");
+    expect(readableTextColor("#e11d48")).toBe("#ffffff");
+  });
+
+  it("gives every brand colour text with at least 4.5:1 contrast", () => {
+    let worst = 21;
+    for (let r = 0; r < 256; r += 15) {
+      for (let g = 0; g < 256; g += 15) {
+        for (let b = 0; b < 256; b += 15) {
+          const hex = `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+          worst = Math.min(worst, contrastRatio(hex, readableTextColor(hex)));
+        }
+      }
+    }
+    expect(worst).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
   });
 });

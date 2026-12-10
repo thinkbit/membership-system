@@ -27,6 +27,8 @@ export type MyCard = {
   availability: CardAvailability;
   /** Standalone SVG of the card, when availability.kind === "card". */
   svg: string | null;
+  /** The public verify page the card's QR code opens, when there is a card. */
+  verifyUrl: string | null;
 };
 
 /**
@@ -62,7 +64,8 @@ export async function getMyCards(siteUrl: string): Promise<MyCard[]> {
   return Promise.all(
     memberships.map(async (membership): Promise<MyCard> => {
       const availability = cardAvailability(membership.summary.status, membership.memberNo);
-      if (availability.kind !== "card" || !membership.memberNo) return { membership, availability, svg: null };
+      if (availability.kind !== "card" || !membership.memberNo) return { membership, availability, svg: null, verifyUrl: null };
+      const url = verifyUrl(siteUrl, membership.orgSlug, membership.memberNo);
       const svg = buildCardSvg({
         orgName: membership.orgName,
         orgColor: membership.orgColor,
@@ -72,9 +75,9 @@ export async function getMyCards(siteUrl: string): Promise<MyCard[]> {
         levelName: membership.summary.levelName,
         expiresOn: membership.summary.expiresOn,
         status: membership.summary.status,
-        verifyUrl: verifyUrl(siteUrl, membership.orgSlug, membership.memberNo),
+        verifyUrl: url,
       });
-      return { membership, availability, svg };
+      return { membership, availability, svg, verifyUrl: url };
     }),
   );
 }

@@ -102,6 +102,12 @@ export const VERIFY_STANDING_LABELS: Readonly<Record<VerifyStanding, string>> = 
   lapsed: "Lapsed",
 };
 
+/** One plain sentence under the status on the verify page (MEM-08-4). */
+export const VERIFY_STANDING_DESCRIPTIONS: Readonly<Record<VerifyStanding, string>> = {
+  active: "This membership is in good standing.",
+  lapsed: "This membership is not in good standing right now.",
+};
+
 /**
  * The standing the verify page shows for a member status: Active for active and grace (in good
  * standing), Lapsed for every other status. Same rule as the CASE in membership.verify_member();
@@ -182,6 +188,9 @@ export type CardData = {
 const FONT = "Arial, Helvetica, sans-serif";
 const INK = "#111827";
 const MUTED = "#6b7280";
+/** Field labels (MEMBER, LEVEL, ...): MUTED on white is 4.8:1. */
+const LABEL_SIZE = 20;
+const LABEL_ATTRS = `fill="${MUTED}" letter-spacing="1"`;
 const LOGO_DATA_URI = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 
 /** Escapes text for SVG/XML and drops control characters, which XML does not allow. */
@@ -223,9 +232,9 @@ export function buildCardSvg(card: CardData): string {
   const brand = card.orgColor && isHexColor(card.orgColor) ? card.orgColor.toLowerCase() : DEFAULT_BRAND_COLOR;
   const onBrand = readableTextColor(brand);
   const orgName = truncate(card.orgName, 48);
-  const memberName = truncate(card.memberName, 44);
-  const levelName = truncate(card.levelName, 30);
-  const memberNo = truncate(card.memberNo, 24);
+  const memberName = truncate(card.memberName, 34);
+  const levelName = truncate(card.levelName, 34);
+  const memberNo = truncate(card.memberNo, 22);
   const expires = card.expiresOn ? formatMemberDate(card.expiresOn) : "No end date";
   const logo = card.logoDataUri && LOGO_DATA_URI.test(card.logoDataUri) ? card.logoDataUri : null;
 
@@ -251,28 +260,52 @@ export function buildCardSvg(card: CardData): string {
       ? `<image href="${logo}" x="48" y="36" width="76" height="76" preserveAspectRatio="xMidYMid meet"/>`
       : text(86, 88, 34, initialsOf(card.orgName), `font-weight="700" fill="${onBrand === "#ffffff" ? brand : INK}" text-anchor="middle"`),
     text(156, 76, fitFontSize(orgName, 34, 30, 20), orgName, `font-weight="700" fill="${onBrand}"`),
-    text(156, 112, 17, "MEMBERSHIP CARD", `fill="${onBrand}" letter-spacing="3" opacity="0.85"`),
-    // Member details.
-    text(40, 206, 15, "MEMBER", `fill="${MUTED}" letter-spacing="1.5"`),
-    text(40, 248, fitFontSize(memberName, 38, 24, 22), memberName, `font-weight="700" fill="${INK}"`),
-    text(40, 304, 15, "MEMBER NO.", `fill="${MUTED}" letter-spacing="1.5"`),
-    text(40, 336, 26, memberNo, `font-weight="700" fill="${INK}"`),
-    text(300, 304, 15, "LEVEL", `fill="${MUTED}" letter-spacing="1.5"`),
-    text(300, 336, fitFontSize(levelName, 26, 18, 16), levelName, `font-weight="700" fill="${INK}"`),
-    text(40, 400, 15, "VALID UNTIL", `fill="${MUTED}" letter-spacing="1.5"`),
-    text(40, 432, 26, expires, `font-weight="700" fill="${INK}"`),
+    // Full-strength colour: readableTextColor() guarantees 4.5:1 against the brand colour.
+    text(156, 114, 20, "MEMBERSHIP CARD", `fill="${onBrand}" letter-spacing="2"`),
+    // Member details. Shown 343 px wide on a 375 px phone (0.4x), labels are 8 px tall and no value
+    // is under 7 px; the PNG is 2x, so it stays sharp when zoomed. Name and level get full-width
+    // rows so long values keep a large size.
+    text(40, 204, LABEL_SIZE, "MEMBER", LABEL_ATTRS),
+    text(40, 250, fitFontSize(memberName, 40, 22, 26), memberName, `font-weight="700" fill="${INK}"`),
+    text(40, 306, LABEL_SIZE, "MEMBER NO.", LABEL_ATTRS),
+    text(40, 342, fitFontSize(memberNo, 30, 13, 18), memberNo, `font-weight="700" fill="${INK}"`),
+    text(300, 306, LABEL_SIZE, "VALID UNTIL", LABEL_ATTRS),
+    text(300, 342, 30, expires, `font-weight="700" fill="${INK}"`),
     notInGoodStanding
-      ? text(300, 432, 22, card.status === "suspended" ? "SUSPENDED" : "LAPSED", `font-weight="700" fill="#b91c1c" letter-spacing="2"`)
+      ? text(300, 376, 22, card.status === "suspended" ? "SUSPENDED" : "LAPSED", `font-weight="700" fill="#b91c1c" letter-spacing="2"`)
       : "",
+    text(40, 420, LABEL_SIZE, "LEVEL", LABEL_ATTRS),
+    text(40, 458, fitFontSize(levelName, 30, 26, 22), levelName, `font-weight="700" fill="${INK}"`),
     // QR code to the verify page.
     `<rect x="${qrX}" y="${qrY}" width="${qrBox}" height="${qrBox}" rx="12" fill="#ffffff" stroke="#e5e7eb" stroke-width="2"/>`,
     `<path d="${qrPath(matrix)}" fill="${INK}" shape-rendering="crispEdges" transform="translate(${qrX + 10 + quiet * scale} ${qrY + 10 + quiet * scale}) scale(${scale})"/>`,
-    text(qrX + qrBox / 2, qrY + qrBox + 30, 15, "Scan to verify", `fill="${MUTED}" text-anchor="middle"`),
+    text(qrX + qrBox / 2, qrY + qrBox + 34, LABEL_SIZE, "Scan to verify", `fill="${MUTED}" text-anchor="middle"`),
     `</g>`,
     `<rect x="1" y="1" width="${CARD_WIDTH - 2}" height="${CARD_HEIGHT - 2}" rx="31" fill="none" stroke="#e5e7eb" stroke-width="2"/>`,
     `</svg>`,
   ];
   return parts.filter(Boolean).join("");
+}
+
+/**
+ * Text alternative for the card image: every value printed on the card, plus where its QR code
+ * leads, so screen reader users get the same information (MEM-08-4).
+ */
+export function cardAltText(card: {
+  orgName: string;
+  memberName: string;
+  memberNo: string;
+  levelName: string;
+  expiresOn: string | null;
+  statusLabel: string;
+  verifyUrl: string;
+}): string {
+  const expires = card.expiresOn ? formatMemberDate(card.expiresOn) : "no end date";
+  return (
+    `Membership card of ${card.orgName} for ${card.memberName}: member number ${card.memberNo}, ` +
+    `${card.levelName} level, valid until ${expires}, status ${card.statusLabel}. ` +
+    `QR code linking to the verify page ${card.verifyUrl}`
+  );
 }
 
 /** data: URL of the card SVG, for <img src> on screen and for the PNG export. */

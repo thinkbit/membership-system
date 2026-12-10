@@ -29,15 +29,35 @@ export function isHexColor(value: string): boolean {
   return HEX_COLOR_PATTERN.test(value);
 }
 
-/** Black or near-black text for light colours, white for dark ones (WCAG relative luminance). */
-export function readableTextColor(hex: string): string {
-  if (!isHexColor(hex)) return "#111111";
+/** WCAG 2 relative luminance of a #RRGGBB colour (0 = black, 1 = white). */
+export function relativeLuminance(hex: string): number {
   const channel = (start: number) => {
     const c = parseInt(hex.slice(start, start + 2), 16) / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
-  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-  return luminance > 0.4 ? "#111111" : "#ffffff";
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+/** WCAG 2 contrast ratio between two #RRGGBB colours (1 to 21). */
+export function contrastRatio(a: string, b: string): number {
+  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** Normal text needs at least this contrast (WCAG 2 AA). */
+export const MIN_TEXT_CONTRAST = 4.5;
+
+/**
+ * Text colour for a brand-colour background with at least 4.5:1 contrast (WCAG AA): white when
+ * that is enough, else near-black, else pure black. One of white and black always reaches 4.58:1,
+ * so every brand colour gets readable text (mid tones such as #3b82f6 used to get white at 3.7:1).
+ */
+export function readableTextColor(hex: string): string {
+  if (!isHexColor(hex)) return "#111111";
+  for (const candidate of ["#ffffff", "#111111"]) {
+    if (contrastRatio(hex, candidate) >= MIN_TEXT_CONTRAST) return candidate;
+  }
+  return "#000000";
 }
 
 /** Empty input clears the colour (null). Anything else must be #RRGGBB; stored in lowercase. */

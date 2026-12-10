@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { Download, ExternalLink, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -13,8 +13,10 @@ type Props = {
   /** PNG pixels per SVG unit (2 = sharp on phones and in print). */
   scale: number;
   fileName: string;
-  /** Text alternative listing everything on the card. */
+  /** Text alternative listing everything on the card and where its QR code leads. */
   alt: string;
+  /** The public verify page the QR code opens. */
+  verifyUrl: string;
 };
 
 /** Draws the same SVG the page shows onto a canvas and saves it as a PNG. */
@@ -38,8 +40,8 @@ async function svgToPng(src: string, width: number, height: number): Promise<Blo
  * The membership card as shown on screen, plus a "Download PNG" button. Both use the same SVG, so
  * the PNG matches what the member sees.
  */
-export function CardView({ src, width, height, scale, fileName, alt }: Props) {
-  const [state, setState] = useState<"idle" | "working" | "error">("idle");
+export function CardView({ src, width, height, scale, fileName, alt, verifyUrl }: Props) {
+  const [state, setState] = useState<"idle" | "working" | "saved" | "error">("idle");
 
   async function download() {
     setState("working");
@@ -53,7 +55,7 @@ export function CardView({ src, width, height, scale, fileName, alt }: Props) {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      setState("idle");
+      setState("saved");
     } catch {
       setState("error");
     }
@@ -70,16 +72,31 @@ export function CardView({ src, width, height, scale, fileName, alt }: Props) {
         data-testid="membership-card"
         className="h-auto w-full max-w-xl rounded-[3.7%/5.9%] shadow-md"
       />
-      <figcaption className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Button type="button" onClick={download} disabled={state === "working"}>
-          {state === "working" ? (
-            <Loader2 aria-hidden="true" className="animate-spin" />
-          ) : (
-            <Download aria-hidden="true" />
-          )}
-          {state === "working" ? "Preparing PNG…" : "Download PNG"}
-        </Button>
-        <span className="text-xs text-muted-foreground">Show this card or its QR code to prove your membership.</span>
+      <figcaption className="space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <Button type="button" onClick={download} disabled={state === "working"} className="h-11 sm:h-9">
+            {state === "working" ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : (
+              <Download aria-hidden="true" />
+            )}
+            {state === "working" ? "Preparing PNG…" : "Download PNG"}
+          </Button>
+          <Button asChild variant="outline" className="h-11 sm:h-9">
+            <a href={verifyUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink aria-hidden="true" />
+              Open verify page
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Show this card or its QR code to prove your membership. Scanning the code opens your verify page, which shows
+          only your name, level and status.
+        </p>
+        <p role="status" className="sr-only">
+          {state === "saved" ? `Card saved as ${fileName}.` : ""}
+        </p>
       </figcaption>
       {state === "error" && (
         <p role="alert" className="text-sm text-destructive">
