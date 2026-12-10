@@ -48,7 +48,12 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
-function Confirmation({
+/**
+ * Shown after a successful submission. It must read the same whether or not the email already
+ * belongs to a member, and must not promise an approval: an auto-approve level still sends the
+ * application to the review queue when the level is full or the email is already a member.
+ */
+export function Confirmation({
   orgName,
   levelName,
   email,
@@ -73,10 +78,12 @@ function Confirmation({
       </p>
       <p className="mt-2 text-sm text-muted-foreground">
         {autoApproved
-          ? "This level is approved right away. We will email "
+          ? "Most applications for this level are approved right away. We will email "
           : "An officer will review your application. We will email "}
         <span className="font-medium break-all text-foreground">{email}</span>
-        {autoApproved ? " your member number and your first invoice." : " with the decision."}
+        {autoApproved
+          ? " your member number and first invoice, or the decision if an officer needs to review it."
+          : " with the decision."}
       </p>
     </section>
   );
