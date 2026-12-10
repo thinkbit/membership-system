@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarClock, ChevronRight, IdCard, Receipt, UserRound } from "lucide-react";
+import { BookUser, CalendarClock, ChevronRight, IdCard, Receipt, UserRound } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { formatMemberDate } from "@/lib/domain/member-list";
 import type { ExpiryTone } from "@/lib/domain/member-portal";
 import { cardAvailability } from "@/lib/domain/membership-card";
-import type { MemberStatus } from "@/lib/domain/member-status";
+import { isInGoodStanding, type MemberStatus } from "@/lib/domain/member-status";
 import type { PortalMembership } from "@/lib/member-portal";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +46,8 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
   const titleId = `membership-${m.memberId}-title`;
   const hasDues = summary.openDues.count > 0;
   const hasCard = cardAvailability(summary.status, m.memberNo).kind === "card";
+  // MEM-08-5: only when the org has turned its directory on; it is for members in good standing.
+  const hasDirectory = m.directoryEnabled && isInGoodStanding(summary.status);
 
   return (
     <Card>
@@ -123,6 +125,14 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
             <Link href={`/card#card-${m.memberId}`} aria-describedby={titleId}>
               <IdCard aria-hidden="true" />
               Membership card
+            </Link>
+          </Button>
+        )}
+        {hasDirectory && (
+          <Button asChild variant="outline" className={ACTION_CLASS}>
+            <Link href={`${membershipHref}/directory`} aria-describedby={titleId}>
+              <BookUser aria-hidden="true" />
+              Member directory
             </Link>
           </Button>
         )}

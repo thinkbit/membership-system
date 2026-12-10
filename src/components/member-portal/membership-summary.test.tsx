@@ -18,6 +18,7 @@ const membership = (memberId: string, orgName: string): PortalMembership => ({
   memberNo: "SAA-00001",
   fullName: "Ana Sample",
   joinedOn: "2026-01-15",
+  directoryEnabled: false,
   summary: buildDashboardSummary({
     member: { status: "active", expires_on: "2027-01-14" },
     levelName: "Regular",
@@ -48,5 +49,34 @@ describe("MembershipSummary", () => {
     const actions = html.match(/<a[^>]*data-slot="button"[^>]*>/g) ?? [];
     expect(actions.length).toBeGreaterThanOrEqual(4);
     for (const a of actions) expect(a).toContain("h-11 sm:h-9");
+  });
+});
+
+describe("MembershipSummary: member directory link (MEM-08-5)", () => {
+  const render = (directoryEnabled: boolean, status: "active" | "grace" | "lapsed" | "pending_payment") => {
+    const m = membership("m1", "Sample Alumni Association");
+    return renderToStaticMarkup(
+      <MembershipSummary
+        membership={{ ...m, directoryEnabled, summary: { ...m.summary, status } }}
+        linkTitle
+        headingLevel="h2"
+      />,
+    );
+  };
+
+  it("shows the directory when the org has turned it on and the member is in good standing", () => {
+    for (const status of ["active", "grace"] as const) {
+      const html = render(true, status);
+      expect(html, status).toMatch(
+        /<a(?=[^>]*href="\/memberships\/m1\/directory")(?=[^>]*aria-describedby="membership-m1-title")[^>]*>/,
+      );
+      expect(html, status).toContain("Member directory");
+    }
+  });
+
+  it("hides it while the directory is off (the default) or the member is not in good standing", () => {
+    expect(render(false, "active")).not.toContain("Member directory");
+    expect(render(true, "lapsed")).not.toContain("Member directory");
+    expect(render(true, "pending_payment")).not.toContain("Member directory");
   });
 });
