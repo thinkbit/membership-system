@@ -160,7 +160,8 @@ export class SimplePdf {
     const content = this.contentStream();
     const titleBytes = [...this.title].map(winAnsiByte);
     const objects = [
-      "<< /Type /Catalog /Pages 2 0 R >>",
+      // MEM-06-4: language and title for screen readers and PDF viewers.
+      "<< /Type /Catalog /Pages 2 0 R /Lang (en-PH) /ViewerPreferences << /DisplayDocTitle true >> >>",
       "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(A4.width)} ${num(A4.height)}] ` +
         "/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
