@@ -89,6 +89,21 @@ beforeEach(() => {
 });
 
 describe("sendEmailCode", () => {
+  it("'Send a new code' stays on the code step and confirms the new code", async () => {
+    const url = await redirectOf(sendEmailCode(form({ email: "ana@example.com", resend: "1", next: "/o/x" })));
+    expect(url.searchParams.get("step")).toBe("code");
+    expect(url.searchParams.get("resent")).toBe("1");
+    expect(url.searchParams.get("next")).toBe("/o/x");
+  });
+
+  it("'Send a new code' too soon stays on the code step with the wait message", async () => {
+    sb.otpError = { status: 429, message: "For security purposes, you can only request this after 42 seconds." };
+    const url = await redirectOf(sendEmailCode(form({ email: "ana@example.com", resend: "1" })));
+    expect(url.searchParams.get("step")).toBe("code");
+    expect(url.searchParams.get("error")).toBe("rate");
+    expect(url.search).not.toContain("security");
+  });
+
   it("shows the same 'code sent' step whether or not the email has an account", async () => {
     const existing = await redirectOf(sendEmailCode(form({ email: "ana@example.com", next: "/o/x" })));
     const unknown = await redirectOf(sendEmailCode(form({ email: "nobody.yet@example.com", next: "/o/x" })));
@@ -138,9 +153,16 @@ describe("verifyEmailCode", () => {
   it("rejects malformed codes on the server without calling Supabase", async () => {
     for (const code of ["", "12345", "abcdef", "12345678901"]) {
       const url = await redirectOf(verifyEmailCode(form({ email: "ana@example.com", code })));
-      expect(url.searchParams.get("error"), code).toBe("code");
+      expect(url.searchParams.get("error"), code).toBe("code_format");
+      expect(url.searchParams.get("step"), code).toBe("code");
     }
     expect(sb.verifyCalls).toHaveLength(0);
+  });
+
+  it("accepts a pasted code with a dash", async () => {
+    const url = await redirectOf(verifyEmailCode(form({ email: "ana@example.com", code: "123-456" })));
+    expect(url.pathname).toBe("/");
+    expect(sb.verifyCalls[0]?.token).toBe(VALID_CODE);
   });
 
   it("signs in with a valid code, claims memberships and redirects only on this site", async () => {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthCard } from "@/components/auth/auth-card";
 import { getOfficerMfaStatus } from "@/lib/auth/mfa";
 import { mfaStepPath } from "@/lib/auth/mfa-rules";
 import { safeNextPath } from "@/lib/routes";
@@ -21,21 +21,13 @@ export default async function MfaSetupPage({ searchParams }: PageProps<"/mfa/set
   if (status.step === "verify") redirect(mfaStepPath("verify", next) ?? "/mfa/verify");
 
   return (
-    <Card>
-      <CardHeader className="text-center">
-        <ShieldCheck aria-hidden="true" className="mx-auto mb-2 size-10 text-brand" />
-        <CardTitle className="text-xl">
-          <h1>Set up two-step verification</h1>
-        </CardTitle>
-        <CardDescription>
-          You are an officer of an organization, so you need an authenticator app (for example Google
-          Authenticator, Microsoft Authenticator or 1Password) to open officer pages.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <EnrolmentForm next={next} />
-        <MfaSignOut hint="Not your account?" />
-      </CardContent>
-    </Card>
+    <AuthCard
+      icon={<ShieldCheck className="size-10 text-brand" />}
+      title="Set up two-step verification"
+      description="You are an officer of an organization, so officer pages need a code from an authenticator app (for example Google Authenticator, Microsoft Authenticator or 1Password) as well as your sign-in."
+    >
+      <EnrolmentForm next={next} />
+      <MfaSignOut />
+    </AuthCard>
   );
 }

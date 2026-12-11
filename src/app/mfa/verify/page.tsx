@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthCard } from "@/components/auth/auth-card";
 import { getOfficerMfaStatus } from "@/lib/auth/mfa";
 import { mfaStepPath } from "@/lib/auth/mfa-rules";
 import { safeNextPath } from "@/lib/routes";
@@ -21,20 +21,18 @@ export default async function MfaVerifyPage({ searchParams }: PageProps<"/mfa/ve
   if (status.step === "enrol") redirect(mfaStepPath("enrol", next) ?? "/mfa/setup");
 
   return (
-    <Card>
-      <CardHeader className="text-center">
-        <ShieldCheck aria-hidden="true" className="mx-auto mb-2 size-10 text-brand" />
-        <CardTitle className="text-xl">
-          <h1>Enter your authenticator code</h1>
-        </CardTitle>
-        <CardDescription>
-          Open your authenticator app and enter the 6-digit code for this site to continue to officer pages.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <VerifyForm next={next} />
-        <MfaSignOut hint="Lost your authenticator app? Ask the platform team to reset it, or" />
-      </CardContent>
-    </Card>
+    <AuthCard
+      icon={<ShieldCheck className="size-10 text-brand" />}
+      title="Enter your authenticator code"
+      description="Officer pages need two-step verification. Enter the code from your authenticator app to continue."
+    >
+      <VerifyForm next={next} />
+      <div className="space-y-2">
+        <p className="text-center text-sm text-muted-foreground">
+          Lost your authenticator app? Ask the platform team to reset your two-step verification.
+        </p>
+        <MfaSignOut />
+      </div>
+    </AuthCard>
   );
 }

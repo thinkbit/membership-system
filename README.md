@@ -210,15 +210,19 @@ Each test file's header comment says what it checks, and its module's notes in `
 
 `e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.
 
-## How auth works
+## Sign-in & roles
 
-- `/login` → "Email me a sign-in code" (6-digit code; only `ALLOWED_EMAIL_DOMAIN` addresses get one) or "Continue with Google" (server action, `hd=<ALLOWED_EMAIL_DOMAIN>` hint).
-- For email codes in the shared project, set the Supabase "Magic Link" email template to show `{{ .Token }}` (locally `supabase/templates/magic_link.html` already does).
-- `/auth/callback` exchanges the code, then **checks the email domain server-side**; other domains are signed out and sent to `/login?error=domain`.
-- `src/proxy.ts` refreshes the session on every request, redirects signed-out users to `/login`, and returns a 403 page for `/admin/*` unless `membership.user_roles.role = 'admin'`.
-- Public routes (no sign-in): `/apply`, `/directory`, `/verify/*` and the org landing page `/o/[slug]`.
-- Also public: the join page `/o/[slug]/join` and the member verify page `/o/[slug]/verify/[memberNo]` (QR code on the membership card; name, level and Active/Lapsed only).
-- Server helpers: `getCurrentUser()`, `requireUser()`, `requireRole("admin")` in `src/lib/auth/session.ts`.
+Details, screens and tests per stage: `docs/modules/MEM-02.md`.
+
+- **Email code.** `/login` → enter an email → "Email me a sign-in code" → Supabase emails a 6-digit code → enter it on the "Check your email" step. Only `ALLOWED_EMAIL_DOMAIN` addresses get a code, and "code sent" / "wrong code" look the same whether or not the email already has an account. The code field accepts paste (spaces and dashes are ignored, also by the server), opens the number keyboard on phones and offers one-time-code autofill. "Send a new code" stays on the code step. In the shared project, set the Supabase "Magic Link" email template to show `{{ .Token }}` (locally `supabase/templates/magic_link.html` already does); locally the email lands in Mailpit.
+- **Google.** "Continue with Google" (server action with the `hd=<ALLOWED_EMAIL_DOMAIN>` hint). `/auth/callback` exchanges the code, then **checks the email domain server-side**; other domains are signed out and sent to `/login?error=domain`. The callback only redirects to paths on this site (`safeNextPath()`).
+- **Roles.** Platform level: `membership.user_roles` (`admin` = ThinkBIT platform admin, read-only across orgs; everyone else is `member`). Org level: `membership.org_roles` per organization (`owner`, `admin`, `treasurer`). `src/proxy.ts` refreshes the session on every request, redirects signed-out users to `/login` and returns 403 for `/admin/*` unless platform admin; server code checks again with `getCurrentUser()`, `requireUser()`, `requireRole("admin")` (`src/lib/auth/session.ts`) and `getOrganizationBySlug()` (`src/lib/orgs.ts`). Officer pages answer HTTP 403 to everyone else.
+- **Officer 2FA.** Anyone with an `org_roles` row must pass authenticator-app (TOTP) 2FA before any officer page: no app yet → `/mfa/setup` (QR code with the setup key as text beside it, then the first code); enrolled but not verified in this session → `/mfa/verify`. Members are never asked. In the shared project turn on Authentication → Multi-Factor → Authenticator app (TOTP); locally `supabase/config.jsonc` does.
+- **Account claim.** After every sign-in (email code and Google) `claim_my_memberships()` links member rows an officer created with the same **confirmed** email to the account, at most one per org. The dashboard lists them under "Your memberships".
+- **Sign-out.** User menu → "Sign out" ends this browser's session; "Sign out on all devices" ends every session of the user (`signOut({ scope: "global" })`), and other browsers are signed out on their next page load.
+- **Messages.** Every sign-in and 2FA error says what to do next (texts in `src/lib/auth/sign-in-messages.ts` and `src/app/mfa/actions.ts`); the `error` query parameter only picks a known message.
+- Public routes (no sign-in): `/apply`, `/directory`, `/verify/*`, `/o/[slug]` and `/o/[slug]/join`.
+- Also public: the member verify page `/o/[slug]/verify/[memberNo]` (QR code on the membership card; name, level and Active/Lapsed only).
 
 Note: Supabase still creates an `auth.users` row for a rejected domain before the callback signs it out. Such users can't use the app. To block them at sign-up too, set the Google consent screen to Internal (above) or add a Supabase "Before User Created" auth hook.
 

@@ -32,10 +32,10 @@ async function readSignInCode(email: string, after: number): Promise<string> {
 export async function signIn(page: Page, email: string) {
   await page.goto("/login");
   const sentAt = Date.now();
-  await page.getByLabel("Work email").fill(email);
+  await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in code" }).click();
-  await expect(page.getByLabel("Sign-in code")).toBeVisible();
-  await page.getByLabel("Sign-in code").fill(await readSignInCode(email, sentAt));
+  await expect(page.getByLabel("6-digit code")).toBeVisible();
+  await page.getByLabel("6-digit code").fill(await readSignInCode(email, sentAt));
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/);
 }
@@ -68,15 +68,23 @@ export function totpCode(base32Secret: string, now = Date.now()): string {
   return ((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
 }
 
+/** Reads the authenticator setup key shown as text next to the QR code (MEM-02-4: #setup-key). */
+export async function readSetupKey(page: Page): Promise<string> {
+  const text = await page.locator("#setup-key").innerText();
+  return text.replace(/^\s*Setup key:\s*/i, "").replace(/\s+/g, "");
+}
+
 /**
  * Officers must turn on two-step verification. When the app sends the page to /mfa/setup, sets up
  * an authenticator with the shown setup key and confirms it with a computed code.
  */
 export async function completeOfficerMfa(page: Page) {
-  await page.waitForLoadState("domcontentloaded");
+  // The form action (e.g. "Create organization") redirects after a server round trip: wait for it
+  // to finish, or the URL check below runs on the old page and skips the setup.
+  await page.waitForLoadState("networkidle");
   if (!new URL(page.url()).pathname.startsWith("/mfa/setup")) return;
   await page.getByRole("button", { name: "Set up authenticator app" }).click();
-  const secret = (await page.locator("code").first().innerText()).trim();
+  const secret = await readSetupKey(page);
   await page.getByLabel("Authenticator code").fill(totpCode(secret));
   await page.getByRole("button", { name: "Turn on two-step verification" }).click();
   await expect(page).not.toHaveURL(/\/mfa\//);

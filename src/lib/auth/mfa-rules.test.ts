@@ -82,6 +82,7 @@ describe("totpCodeSchema", () => {
   it("accepts 6 digits with optional spaces", () => {
     expect(totpCodeSchema.parse("123456")).toBe("123456");
     expect(totpCodeSchema.parse(" 123 456 ")).toBe("123456");
+    expect(totpCodeSchema.parse("123-456")).toBe("123456");
   });
 
   it("rejects other lengths and letters", () => {
