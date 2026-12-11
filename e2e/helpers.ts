@@ -68,6 +68,12 @@ export function totpCode(base32Secret: string, now = Date.now()): string {
   return ((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
 }
 
+/** Reads the authenticator setup key shown as text next to the QR code (MEM-02-4: #setup-key). */
+export async function readSetupKey(page: Page): Promise<string> {
+  const text = await page.locator("#setup-key").innerText();
+  return text.replace(/^\s*Setup key:\s*/i, "").replace(/\s+/g, "");
+}
+
 /**
  * Officers must turn on two-step verification. When the app sends the page to /mfa/setup, sets up
  * an authenticator with the shown setup key and confirms it with a computed code.
@@ -76,7 +82,7 @@ export async function completeOfficerMfa(page: Page) {
   await page.waitForLoadState("domcontentloaded");
   if (!new URL(page.url()).pathname.startsWith("/mfa/setup")) return;
   await page.getByRole("button", { name: "Set up authenticator app" }).click();
-  const secret = (await page.locator("code").first().innerText()).trim();
+  const secret = await readSetupKey(page);
   await page.getByLabel("Authenticator code").fill(totpCode(secret));
   await page.getByRole("button", { name: "Turn on two-step verification" }).click();
   await expect(page).not.toHaveURL(/\/mfa\//);
