@@ -55,6 +55,7 @@ const db = vi.hoisted(() => ({
   rpcs: [] as { fn: string; args: Record<string, unknown> }[],
   writeError: null as DbError | null,
   rpcError: null as DbError | null,
+  audits: [] as Record<string, unknown>[],
 }));
 
 function fakeClient() {
@@ -92,7 +93,10 @@ function fakeClient() {
       return builder;
     },
     async rpc(fn: string, args: Record<string, unknown>) {
-      if (fn === "log_audit") return { data: "audit-id", error: null };
+      if (fn === "log_audit") {
+        db.audits.push(args);
+        return { data: "audit-id", error: null };
+      }
       if (db.rpcError) return { data: null, error: db.rpcError };
       db.rpcs.push({ fn, args });
       return { data: null, error: null };
@@ -169,6 +173,7 @@ beforeEach(() => {
   db.rpcs = [];
   db.writeError = null;
   db.rpcError = null;
+  db.audits = [];
 });
 
 const actions = {
@@ -366,5 +371,37 @@ describe("failed saves show a plain message", () => {
     const result = await saveLevel("org-a", null, {}, form({ ...validFields, name: "Platinum" }));
     expect(result.errors).toEqual({ name: 'A level named "Platinum" already exists in this organization.' });
     expectPlain(result.errors?.name);
+  });
+});
+
+/*
+ * MEM-02-5: creating, editing and archiving a level are logged by the database trigger
+ * membership_levels_audit (one row with before/after, see supabase/tests/audit_log_viewer.test.sql).
+ * The actions must not log them again, or the owner would see two rows per change. A reorder only
+ * changes sort_order, which the trigger ignores, so the action logs it as one row itself.
+ */
+describe("audit: exactly one audit row per level action", () => {
+  beforeEach(() => setAccess("owner"));
+
+  it.each(["create", "edit", "archive"] as const)("%s leaves the audit row to the database trigger", async (name) => {
+    const result = await outcome(actions[name]);
+    expect(result).toHaveProperty("redirect");
+    expect(db.writes).toHaveLength(1);
+    expect(db.audits).toEqual([]);
+  });
+
+  it("reorder writes one membership_level.reorder row with the order before and after", async () => {
+    const result = await outcome(actions.reorder);
+    expect(result).toEqual({ redirect: "/o/org-a/levels?saved=moved" });
+    expect(db.audits).toEqual([
+      {
+        org_id: ORG_A,
+        action: "membership_level.reorder",
+        target_table: "membership_levels",
+        target_id: LEVEL_2,
+        before: { order: [LEVEL_1, LEVEL_2] },
+        after: { order: [LEVEL_2, LEVEL_1] },
+      },
+    ]);
   });
 });

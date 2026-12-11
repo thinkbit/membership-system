@@ -70,6 +70,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/levels", () => ({ getOrgLevel: record("getOrgLevel"), getOrgLevels: record("getOrgLevels") }));
 vi.mock("@/lib/members", () => ({ getMember: record("getMember"), listMembers: record("listMembers") }));
 vi.mock("@/lib/org-officers", () => ({ getOrgOfficers: record("getOrgOfficers"), getPendingInvites: record("getPendingInvites") }));
+vi.mock("@/lib/audit-log", () => ({ getAuditPage: record("getAuditPage") }));
 vi.mock("@/lib/org-logo", () => ({ getOrgLogoUrl: () => null, ORG_LOGO_BUCKET: "org-logos" }));
 
 const params = (extra: Record<string, string> = {}) => Promise.resolve({ slug: "sample-alumni", ...extra });
@@ -85,6 +86,7 @@ async function pages(): Promise<Record<string, { allowed: OrgAccess[]; call: Pag
   const newLevel = (await import("./levels/new/page")).default;
   const editLevel = (await import("./levels/[levelId]/edit/page")).default;
   const applications = (await import("./applications/page")).default;
+  const audit = (await import("./audit/page")).default;
   /* eslint-disable @typescript-eslint/no-explicit-any -- page props are built by Next; the guard only reads params */
   return {
     "/o/[slug]/settings": { allowed: ["owner", "admin"], call: () => settings({ params: params(), searchParams } as any) },
@@ -106,6 +108,8 @@ async function pages(): Promise<Record<string, { allowed: OrgAccess[]; call: Pag
       allowed: ["owner", "admin", "platform_admin"],
       call: () => applications({ params: params(), searchParams } as any),
     },
+    // MEM-02-5: the audit log is the owner's only.
+    "/o/[slug]/audit": { allowed: ["owner"], call: () => audit({ params: params(), searchParams } as any) },
   };
   /* eslint-enable @typescript-eslint/no-explicit-any */
 }

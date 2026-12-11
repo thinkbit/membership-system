@@ -1147,6 +1147,24 @@ export type Database = {
         Args: { org_slug: string; search?: string | null; level_id?: string | null; batch?: string | null; page?: number };
         Returns: Json | null;
       };
+      // MEM-02-5: one page of the org's audit log, newest first (owner or platform admin only, 42501
+      // otherwise). Keyset cursor: the last row's created_at and id.
+      list_audit_log: {
+        Args: { org: string; max_rows?: number; before_created_at?: string | null; before_id?: string | null };
+        Returns: {
+          id: string;
+          created_at: string;
+          actor_id: string | null;
+          actor_name: string | null;
+          actor_email: string | null;
+          action: string;
+          target_table: string | null;
+          target_id: string | null;
+          target_label: string | null;
+          before: Json | null;
+          after: Json | null;
+        }[];
+      };
       // MEM-06-1: owner/admin/treasurer issue an open invoice numbered from the org invoice_no
       // counter. 23505 (hint duplicate_period, details = existing invoice_no) when the member
       // already has an open/paid invoice for period_start. Returns {id, invoice_no}.
