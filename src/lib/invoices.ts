@@ -26,6 +26,8 @@ export type MemberPayment = {
   reference_no: string | null;
   amount_centavos: number;
   created_at: string;
+  /** MEM-06-2: why an officer rejected the proof. */
+  rejected_reason: string | null;
 };
 
 export type MyOpenInvoice = {
@@ -81,7 +83,7 @@ export async function getMyOpenInvoiceGroups(): Promise<MyInvoiceGroup[]> {
   if (invoices.length > 0) {
     const paymentsRes = await supabase
       .from("payments")
-      .select("id, invoice_id, status, method, reference_no, amount_centavos, created_at")
+      .select("id, invoice_id, status, method, reference_no, amount_centavos, created_at, rejected_reason")
       .in(
         "invoice_id",
         invoices.map((i) => i.id),
@@ -116,6 +118,7 @@ export async function getMyOpenInvoiceGroups(): Promise<MyInvoiceGroup[]> {
                 reference_no: p.reference_no,
                 amount_centavos: p.amount_centavos,
                 created_at: p.created_at,
+                rejected_reason: p.rejected_reason,
               })),
           })),
       }),
@@ -143,6 +146,10 @@ export type OrgInvoiceRow = {
   status: InvoiceStatus;
   pendingPayments: number;
   createdAt: string;
+  /** MEM-06-2: why the invoice was waived (status waived only). */
+  waivedReason: string | null;
+  /** MEM-06-2: the receipt of the confirmed payment (status paid only). */
+  receipt: { id: string; receiptNo: string } | null;
 };
 
 export type BillableMember = {
@@ -157,7 +164,7 @@ export async function getOrgInvoices(orgId: string): Promise<OrgInvoiceRow[]> {
   const supabase = await createClient();
   const invoicesRes = await supabase
     .from("invoices")
-    .select("id, invoice_no, member_id, amount_centavos, due_on, period_start, period_end, status, created_at")
+    .select("id, invoice_no, member_id, amount_centavos, due_on, period_start, period_end, status, waived_reason, created_at")
     .eq("org_id", orgId)
     .order("created_at", { ascending: false })
     .order("invoice_no", { ascending: false })
@@ -171,9 +178,9 @@ export async function getOrgInvoices(orgId: string): Promise<OrgInvoiceRow[]> {
     supabase.from("members").select("id, full_name, member_no").eq("org_id", orgId).in("id", memberIds),
     supabase
       .from("payments")
-      .select("invoice_id")
+      .select("id, invoice_id, status")
       .eq("org_id", orgId)
-      .eq("status", "pending")
+      .in("status", ["pending", "confirmed"])
       .in(
         "invoice_id",
         invoices.map((i) => i.id),
@@ -184,7 +191,21 @@ export async function getOrgInvoices(orgId: string): Promise<OrgInvoiceRow[]> {
 
   const memberById = new Map((membersRes.data ?? []).map((m) => [m.id, m]));
   const pending = new Map<string, number>();
-  for (const p of paymentsRes.data ?? []) pending.set(p.invoice_id, (pending.get(p.invoice_id) ?? 0) + 1);
+  const confirmedPayment = new Map<string, string>();
+  for (const p of paymentsRes.data ?? []) {
+    if (p.status === "pending") pending.set(p.invoice_id, (pending.get(p.invoice_id) ?? 0) + 1);
+    else confirmedPayment.set(p.invoice_id, p.id);
+  }
+  const receiptByPayment = new Map<string, { id: string; receiptNo: string }>();
+  if (confirmedPayment.size > 0) {
+    const receiptsRes = await supabase
+      .from("receipts")
+      .select("id, payment_id, receipt_no")
+      .eq("org_id", orgId)
+      .in("payment_id", [...confirmedPayment.values()]);
+    if (receiptsRes.error) throw new InvoicesLoadError(receiptsRes.error.code);
+    for (const r of receiptsRes.data ?? []) receiptByPayment.set(r.payment_id, { id: r.id, receiptNo: r.receipt_no });
+  }
 
   return invoices.map((i) => ({
     id: i.id,
@@ -199,6 +220,8 @@ export async function getOrgInvoices(orgId: string): Promise<OrgInvoiceRow[]> {
     status: i.status,
     pendingPayments: pending.get(i.id) ?? 0,
     createdAt: i.created_at,
+    waivedReason: i.status === "waived" ? i.waived_reason : null,
+    receipt: i.status === "paid" ? (receiptByPayment.get(confirmedPayment.get(i.id) ?? "") ?? null) : null,
   }));
 }
 
