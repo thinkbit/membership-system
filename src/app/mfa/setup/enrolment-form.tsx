@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 
 import { totpEnrolment, type EnrolmentState } from "@/app/mfa/actions";
 import { CodeField } from "@/components/auth/code-field";
-import { FormAlert } from "@/components/auth/form-alert";
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { formatSetupKey } from "@/lib/auth/code-input";
 import { CopyButton } from "../copy-button";
@@ -37,7 +37,7 @@ export function EnrolmentForm({ next, initialState = defaultState }: { next: str
   if (state.status === "idle") {
     return (
       <form action={formAction} className="space-y-4">
-        {state.message && <FormAlert>{state.message}</FormAlert>}
+        {state.message && <Notice tone="error">{state.message}</Notice>}
         <input type="hidden" name="intent" value="start" />
         <Button type="submit" className="w-full" size="lg" disabled={pending}>
           {pending ? "Preparing…" : "Set up authenticator app"}
@@ -59,7 +59,7 @@ export function EnrolmentForm({ next, initialState = defaultState }: { next: str
             alt="QR code to scan with your authenticator app. The same setup key is shown as text next to it."
             width={160}
             height={160}
-            className="size-40 shrink-0 rounded-md border bg-white p-2"
+            className="size-40 shrink-0 rounded-md border bg-paper p-2"
           />
           <div className="w-full min-w-0 space-y-2 text-sm">
             <p className="text-muted-foreground">Scan the QR code, or type this setup key into the app:</p>
@@ -74,7 +74,7 @@ export function EnrolmentForm({ next, initialState = defaultState }: { next: str
 
       <form action={formAction} className="space-y-3" noValidate>
         <h2 className="text-sm font-medium">Step 2 of 2: Enter the 6-digit code the app shows</h2>
-        {state.message && <FormAlert id={ERROR_ID}>{state.message}</FormAlert>}
+        {state.message && <Notice tone="error" id={ERROR_ID}>{state.message}</Notice>}
         <input type="hidden" name="intent" value="confirm" />
         <input type="hidden" name="factorId" value={state.factorId} />
         <input type="hidden" name="next" value={next} />

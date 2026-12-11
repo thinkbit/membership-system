@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ShieldX } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { StandalonePage } from "@/components/standalone-page";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
  */
 export default function Forbidden() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <StandalonePage width="lg">
       <EmptyState
         icon={ShieldX}
         title="403 · Access denied"
@@ -22,6 +23,6 @@ export default function Forbidden() {
           </Button>
         }
       />
-    </main>
+    </StandalonePage>
   );
 }

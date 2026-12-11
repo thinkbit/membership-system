@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
-import Form from "next/form";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, SearchX, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, SearchX, Users } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { FilterBar, Pagination } from "@/components/list";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader } from "@/components/page";
+import { linkClass, TextLink } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   canViewMembers,
   formatMemberDate,
@@ -31,11 +36,6 @@ import { MemberStatusBadge } from "./member-status-badge";
 
 export const metadata: Metadata = { title: "Members" };
 
-const selectClass =
-  "h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
-
-const linkClass =
-  "rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 export default async function MembersPage({ params, searchParams }: PageProps<"/o/[slug]/members">) {
   const [{ slug }, rawQuery] = await Promise.all([params, searchParams]);
@@ -53,20 +53,16 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const isFiltered = Boolean(query.q || query.status || query.levelId);
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
-        <p className="text-sm text-muted-foreground">
-          Everyone with a membership record in {org.name}
-          {org.access === "platform_admin" ? " (read-only)." : "."}
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Members"
+        description={`Everyone with a membership record in ${org.name}${org.access === "platform_admin" ? " (read-only)." : "."}`}
+      />
 
-      <Form
+      <FilterBar
         action={basePath}
-        role="search"
-        aria-label="Search and filter members"
-        className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+        label="Search and filter members"
+        clearHref={isFiltered ? memberListHref(basePath, { ...query, q: "", status: null, levelId: null }) : null}
       >
         <div className="space-y-2 sm:col-span-2 lg:col-span-1">
           <Label htmlFor="q">Search</Label>
@@ -78,22 +74,23 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
             maxLength={MEMBER_SEARCH_MAX_LENGTH}
             placeholder="Name, email or member no."
             autoComplete="off"
+            className="h-11 sm:h-9"
           />
         </div>
         <div className="space-y-2">
           <Label htmlFor="status">Status</Label>
-          <select id="status" name="status" defaultValue={query.status ?? ""} className={selectClass}>
+          <NativeSelect id="status" name="status" defaultValue={query.status ?? ""} className="h-11 sm:h-9">
             <option value="">All statuses</option>
             {MEMBER_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {MEMBER_STATUS_LABELS[s]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         <div className="space-y-2">
           <Label htmlFor="level">Level</Label>
-          <select id="level" name="level" defaultValue={query.levelId ?? ""} className={selectClass}>
+          <NativeSelect id="level" name="level" defaultValue={query.levelId ?? ""} className="h-11 sm:h-9">
             <option value="">All levels</option>
             {levels.map((l) => (
               <option key={l.id} value={l.id}>
@@ -101,28 +98,15 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
                 {l.active ? "" : " (inactive)"}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         {/* Keep the chosen sort when searching; paging restarts at 1. */}
         {query.sort !== "name" && <input type="hidden" name="sort" value={query.sort} />}
         {query.dir !== "asc" && <input type="hidden" name="dir" value={query.dir} />}
-        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
-          <Button type="submit" className="flex-1 lg:flex-none">
-            <Search aria-hidden="true" />
-            Apply
-          </Button>
-          {isFiltered && (
-            <Button asChild variant="ghost">
-              <Link href={memberListHref(basePath, { ...query, q: "", status: null, levelId: null })}>Clear</Link>
-            </Button>
-          )}
-        </div>
-      </Form>
+      </FilterBar>
 
       {result.error ? (
-        <p role="alert" className="rounded-md border border-destructive/50 px-3 py-2 text-sm text-destructive">
-          {result.error}
-        </p>
+        <Notice tone="error">{result.error}</Notice>
       ) : result.total === 0 ? (
         isFiltered ? (
           <EmptyState
@@ -146,73 +130,47 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
               : memberRangeLabel(query.page, result.total)}
           </p>
 
-          <div className="overflow-x-auto rounded-xl border bg-card">
-            <table className="w-full text-sm">
-              <caption className="sr-only">Members of {org.name}</caption>
-              <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground uppercase">
-                <tr>
-                  <SortHeader sort="member_no" query={query} basePath={basePath} />
-                  <SortHeader sort="name" query={query} basePath={basePath} />
-                  <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">
-                    Email
-                  </th>
-                  <th scope="col" className="hidden px-4 py-3 font-medium sm:table-cell">
-                    Level
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-medium">
-                    Status
-                  </th>
-                  <SortHeader sort="expires_on" query={query} basePath={basePath} className="hidden sm:table-cell" />
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {result.rows.map((m) => (
-                  <tr key={m.id} className="hover:bg-muted/40">
-                    <td className="px-4 py-3 whitespace-nowrap tabular-nums">{m.member_no ?? "—"}</td>
-                    <th scope="row" className="px-4 py-3 text-left font-medium">
-                      <Link href={`${basePath}/${m.id}`} className={cn(linkClass, "text-primary")}>
-                        {m.full_name}
-                      </Link>
-                      <span className="block text-xs font-normal break-all text-muted-foreground md:hidden">
-                        {m.email}
-                      </span>
-                    </th>
-                    <td className="hidden px-4 py-3 break-all md:table-cell">{m.email}</td>
-                    <td className="hidden px-4 py-3 sm:table-cell">{levelName.get(m.level_id) ?? "—"}</td>
-                    <td className="px-4 py-3">
-                      <MemberStatusBadge status={m.status} />
-                    </td>
-                    <td className="hidden px-4 py-3 whitespace-nowrap sm:table-cell">
-                      {formatMemberDate(m.expires_on)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table label={`Members of ${org.name}`}>
+            <TableCaption>Members of {org.name}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <SortHeader sort="member_no" query={query} basePath={basePath} />
+                <SortHeader sort="name" query={query} basePath={basePath} />
+                <TableHead className="hidden md:table-cell">Email</TableHead>
+                <TableHead className="hidden sm:table-cell">Level</TableHead>
+                <TableHead>Status</TableHead>
+                <SortHeader sort="expires_on" query={query} basePath={basePath} className="hidden sm:table-cell" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.rows.map((m) => (
+                <TableRow key={m.id} className="hover:bg-muted/40">
+                  <TableCell className="whitespace-nowrap tabular-nums">{m.member_no ?? "—"}</TableCell>
+                  <TableHead scope="row">
+                    <TextLink href={`${basePath}/${m.id}`}>{m.full_name}</TextLink>
+                    <span className="block text-xs font-normal break-all text-muted-foreground md:hidden">{m.email}</span>
+                  </TableHead>
+                  <TableCell className="hidden break-all md:table-cell">{m.email}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{levelName.get(m.level_id) ?? "—"}</TableCell>
+                  <TableCell>
+                    <MemberStatusBadge status={m.status} />
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap sm:table-cell">{formatMemberDate(m.expires_on)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
 
-          <nav aria-label="Pagination" className="flex items-center justify-between gap-2">
-            <PageLink
-              href={query.page > 1 ? memberListHref(basePath, query, { page: Math.min(query.page - 1, totalPages) }) : null}
-              label="Previous"
-            >
-              <ChevronLeft aria-hidden="true" />
-              Previous
-            </PageLink>
-            <span className="text-sm text-muted-foreground">
-              Page {Math.min(query.page, totalPages)} of {totalPages}
-            </span>
-            <PageLink
-              href={query.page < totalPages ? memberListHref(basePath, query, { page: query.page + 1 }) : null}
-              label="Next"
-            >
-              Next
-              <ChevronRight aria-hidden="true" />
-            </PageLink>
-          </nav>
+          <Pagination
+            previousHref={
+              query.page > 1 ? memberListHref(basePath, query, { page: Math.min(query.page - 1, totalPages) }) : null
+            }
+            nextHref={query.page < totalPages ? memberListHref(basePath, query, { page: query.page + 1 }) : null}
+            status={`Page ${Math.min(query.page, totalPages)} of ${totalPages}`}
+          />
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -230,14 +188,10 @@ function SortHeader({
   const active = query.sort === sort;
   const Icon = !active ? ArrowUpDown : query.dir === "asc" ? ArrowUp : ArrowDown;
   return (
-    <th
-      scope="col"
-      className={cn("px-4 py-3 font-medium", className)}
-      aria-sort={active ? (query.dir === "asc" ? "ascending" : "descending") : undefined}
-    >
+    <TableHead className={className} aria-sort={active ? (query.dir === "asc" ? "ascending" : "descending") : undefined}>
       <Link
         href={memberListHref(basePath, query, nextSortChange(query, sort))}
-        className={cn(linkClass, "inline-flex items-center gap-1 uppercase", active && "text-foreground")}
+        className={linkClass("primary", cn("inline-flex items-center gap-1 text-muted-foreground", active && "text-foreground"))}
       >
         {MEMBER_SORT_LABELS[sort]}
         <Icon aria-hidden="true" className="size-3.5" />
@@ -245,23 +199,6 @@ function SortHeader({
           {active ? `, sorted ${query.dir === "asc" ? "ascending" : "descending"}. Click to reverse.` : ", click to sort."}
         </span>
       </Link>
-    </th>
-  );
-}
-
-function PageLink({ href, label, children }: { href: string | null; label: string; children: React.ReactNode }) {
-  if (!href) {
-    return (
-      <Button variant="outline" size="sm" disabled aria-label={`${label} page`}>
-        {children}
-      </Button>
-    );
-  }
-  return (
-    <Button asChild variant="outline" size="sm">
-      <Link href={href} aria-label={`${label} page`}>
-        {children}
-      </Link>
-    </Button>
+    </TableHead>
   );
 }

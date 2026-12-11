@@ -149,7 +149,7 @@ A UX and accessibility pass over the dashboard, profile, card, membership, invoi
 - **Card alt text** (`cardAltText`): org, member name and number, level, valid-until date, status and the verify URL the QR code opens. The card page adds **Open verify page** (new tab, announced as such), a sentence saying what the QR code shows, and a screen-reader message when the PNG is saved.
 - **Verify page**: status is a badge with text and an icon (check for Active, warning for Lapsed) plus a plain sentence (`VERIFY_STANDING_DESCRIPTIONS`); the heading icon is neutral so it no longer suggests a result.
 - **Profile**: after a submit, focus goes to the first field with an error or to the "saved" message (the form re-mounts, which used to drop focus to the page). "Display name (required)" says so in text. Photo upload and remove are separate forms with icons; the photo field is focused when the file is refused.
-- **Dashboard and membership pages**: 44 px tall actions on phones (`h-11 sm:h-9`); the invoices, card and details links are described by the org name (`aria-describedby`), so several memberships are distinguishable. Back links say "Back to dashboard" / "Back to membership"; the old org-name link overflowed a 375 px screen.
+- **Dashboard and membership pages**: 44 px tall actions on phones (`h-11 sm:h-9`); the invoices, card and details links are described by the org name (`aria-describedby`), so several memberships are distinguishable. Child pages show breadcrumbs (Dashboard / org / page) instead of back links since MEM-UI; they wrap on a 375 px screen.
 - **Membership not found** (`memberships/[memberId]/not-found.tsx`): the root 404 page has its own `<main>`, which nested a second main landmark inside the app shell. This page has none.
 
 ### How the pages were checked
@@ -279,7 +279,7 @@ Result: no violations of any impact, and no horizontal scrolling.
 
 I also ran a keyboard-only pass of directory settings:
 - Tab reaches the opt-in checkbox and then each field checkbox (each with its label).
-- Space toggles them, and Enter on "Save directory settings" saves.
+- Space toggles them, and Enter on "Save changes" saves.
 - Focus then moves to "Saved. You are not listed in the directory."
 - The directory page then says "You are not listed" on the next load.
 

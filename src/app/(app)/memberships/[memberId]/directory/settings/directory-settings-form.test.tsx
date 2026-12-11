@@ -51,6 +51,6 @@ describe("DirectorySettingsForm", () => {
   it("marks email and phone as members only and submits with a real button", () => {
     const html = render(false, []);
     expect(html.match(/Members only/g)).toHaveLength(2);
-    expect(html).toMatch(/<button[^>]*type="submit"[\s\S]*Save directory settings/);
+    expect(html).toMatch(/<button[^>]*type="submit"[\s\S]*Save changes/);
   });
 });

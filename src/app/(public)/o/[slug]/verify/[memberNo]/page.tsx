@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { BadgeCheck, CircleAlert, Hourglass, ShieldCheck } from "lucide-react";
+import { BadgeCheck, CircleAlert, ShieldCheck } from "lucide-react";
 
+import { Notice } from "@/components/notice";
 import { OrgBanner } from "@/components/org-banner";
+import { Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { formatManilaDate } from "@/lib/dates";
 import { VERIFY_STANDING_DESCRIPTIONS, VERIFY_STANDING_LABELS, type VerifiedMember } from "@/lib/domain/membership-card";
 import { verifyMember, VerifyRateLimitError } from "@/lib/membership-card";
@@ -39,25 +41,14 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
 
   if (member === "limited") {
     return (
-      <div className="mx-auto max-w-xl space-y-6">
+      <Page width="narrow">
         <OrgBanner name={org.name} logoUrl={getOrgLogoUrl(org.logoPath)} color={org.primaryColor} />
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h1 className="flex items-center gap-2 text-lg">
-                <Hourglass aria-hidden="true" className="size-5 text-muted-foreground" />
-                Too many checks
-              </h1>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p role="status" className="text-sm text-muted-foreground">
-              Too many membership checks came from your network. Wait {VERIFY_WINDOW_MINUTES} minutes, then scan the card
-              again.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+        <PageHeader title="Too many checks" />
+        <Notice tone="warning">
+          Too many membership checks came from your network. Wait {VERIFY_WINDOW_MINUTES} minutes, then scan the card
+          again.
+        </Notice>
+      </Page>
     );
   }
 
@@ -65,34 +56,34 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
   const Icon = active ? BadgeCheck : CircleAlert;
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <Page width="narrow">
       <OrgBanner name={org.name} logoUrl={getOrgLogoUrl(org.logoPath)} color={org.primaryColor} />
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            <ShieldCheck aria-hidden="true" className="size-6 shrink-0 text-muted-foreground" />
+            Membership verification
+          </span>
+        }
+      />
 
       <Card>
-        <CardHeader>
-          <CardTitle>
-            <h1 className="flex items-center gap-2 text-lg">
-              <ShieldCheck aria-hidden="true" className="size-5 text-muted-foreground" />
-              Membership verification
-            </h1>
-          </CardTitle>
-        </CardHeader>
         <CardContent>
           <dl className="space-y-4">
             <div className="space-y-1">
-              <dt className="text-xs font-medium text-muted-foreground uppercase">Name</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Name</dt>
               <dd className="text-xl font-semibold break-words" data-testid="verify-name">
                 {member.name}
               </dd>
             </div>
             <div className="space-y-1">
-              <dt className="text-xs font-medium text-muted-foreground uppercase">Level</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Level</dt>
               <dd className="break-words" data-testid="verify-level">
                 {member.levelName}
               </dd>
             </div>
             <div className="space-y-1">
-              <dt className="text-xs font-medium text-muted-foreground uppercase">Status</dt>
+              <dt className="text-xs font-medium text-muted-foreground">Status</dt>
               {/* Status is text with an icon (check or warning), never colour alone. */}
               <dd data-testid="verify-status">
                 <Badge variant={active ? "default" : "destructive"} className="gap-1.5 px-2.5 py-1 text-sm [&>svg]:size-4">
@@ -110,6 +101,6 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
           </p>
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

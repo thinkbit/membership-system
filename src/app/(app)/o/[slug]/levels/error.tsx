@@ -1,6 +1,6 @@
 "use client";
 
-import { RouteError } from "@/components/loading/route-error";
+import { RouteError } from "@/components/route-error";
 
 /** Covers the levels list, new and edit pages when loading fails unexpectedly. */
 export default function LevelsError({ error, retry }: { error: unknown; retry: () => void }) {

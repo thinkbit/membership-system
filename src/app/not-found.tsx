@@ -2,11 +2,12 @@ import Link from "next/link";
 import { FileQuestionMark } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { StandalonePage } from "@/components/standalone-page";
 import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <StandalonePage width="lg">
       <EmptyState
         icon={FileQuestionMark}
         title="Page not found"
@@ -18,6 +19,6 @@ export default function NotFound() {
           </Button>
         }
       />
-    </main>
+    </StandalonePage>
   );
 }

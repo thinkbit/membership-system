@@ -13,7 +13,7 @@ import {
   MEMBERSHIP_YEAR_LABELS,
   MEMBERSHIP_YEARS,
 } from "@/lib/domain/organization-settings";
-import { describedBy, FieldError, FormError } from "./form-bits";
+import { describedBy, FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
 
 type Props = {
   slug: string;
@@ -73,22 +73,22 @@ export function MembershipYearForm({ slug, mode, initial, skipHref }: Props) {
           aria-invalid={errors.grace_days ? true : undefined}
           aria-describedby={describedBy("grace_days", !!errors.grace_days, "grace_days-hint")}
         />
-        <p id="grace_days-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="grace_days-hint">
           How long an expired member keeps access before they lapse. 0 to {GRACE_DAYS_MAX} days.
-        </p>
+        </FieldHint>
         <FieldError id="grace_days" message={errors.grace_days} />
       </div>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+      <FormActions>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : mode === "wizard" ? "Save and continue" : "Save changes"}
+        </Button>
         {skipHref && (
-          <Button asChild variant="ghost">
+          <Button asChild variant="outline">
             <Link href={skipHref}>Skip for now</Link>
           </Button>
         )}
-        <Button type="submit" disabled={pending} className="sm:ml-auto">
-          {pending ? "Saving…" : mode === "wizard" ? "Save and continue" : "Save changes"}
-        </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }

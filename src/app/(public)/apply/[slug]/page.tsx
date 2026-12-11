@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Layers } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,11 +27,8 @@ export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
   const { org, levels } = data;
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Join {org.name}</h1>
-        <p className="text-sm text-muted-foreground">Choose a membership level to apply.</p>
-      </div>
+    <Page>
+      <PageHeader title={`Join ${org.name}`} description="Choose a membership level to apply." />
 
       {levels.length === 0 ? (
         <EmptyState
@@ -72,6 +70,6 @@ export default async function JoinPage({ params }: PageProps<"/apply/[slug]">) {
           ))}
         </ol>
       )}
-    </div>
+    </Page>
   );
 }

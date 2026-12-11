@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { LayoutDashboard } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Admin dashboard" };
@@ -17,13 +18,11 @@ export default async function AdminDashboardPage() {
   const { data: orgs } = await supabase.from("organizations").select("id, slug, name").order("name");
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboards</h1>
-        <p className="text-sm text-muted-foreground">
-          All organizations, read-only. Open one to see its members by status, renewals due and dues collected.
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Dashboards"
+        description="All organizations, read-only. Open one to see its members by status, renewals due and dues collected."
+      />
 
       {!orgs?.length ? (
         <EmptyState icon={LayoutDashboard} title="No organizations yet" />
@@ -31,17 +30,14 @@ export default async function AdminDashboardPage() {
         <ul className="divide-y rounded-xl border bg-card">
           {orgs.map((org) => (
             <li key={org.id} className="px-4 py-3">
-              <Link
-                href={`/o/${org.slug}/dashboard`}
-                className="inline-flex items-center gap-2 rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
+              <TextLink href={`/o/${org.slug}/dashboard`} className="inline-flex items-center gap-2">
                 <LayoutDashboard aria-hidden="true" className="size-4" />
                 {org.name}
-              </Link>
+              </TextLink>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </Page>
   );
 }

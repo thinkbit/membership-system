@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { formatMemberDate } from "./member-list";
 import type { MemberStatus } from "./member-status";
+import { BRAND_HEX } from "@/config/brand";
+
 import { isHexColor, readableTextColor } from "./organization-settings";
 
 /**
@@ -11,10 +13,10 @@ import { isHexColor, readableTextColor } from "./organization-settings";
  * The card is drawn as one SVG. The card page shows that SVG as an image and the download button
  * turns the very same SVG into a PNG in the browser, so the download always matches the screen.
  * The SVG is a standalone picture (no CSS, web fonts or external files), so its colours are hex
- * values rather than Tailwind tokens; the default brand colour mirrors --brand in globals.css.
+ * values rather than Tailwind tokens; the default brand colour is BRAND_HEX (= --brand in globals.css).
  */
 
-export const DEFAULT_BRAND_COLOR = "#2457d6";
+export const DEFAULT_BRAND_COLOR = BRAND_HEX;
 export const CARD_WIDTH = 856;
 export const CARD_HEIGHT = 540;
 /** PNG export scale (1712 x 1080 px). */

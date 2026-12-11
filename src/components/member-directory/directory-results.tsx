@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, SearchX, Users } from "lucide-react";
+import { SearchX, Users } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Pagination } from "@/components/list";
+import { linkClass } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import {
   describeDirectoryResults,
@@ -32,7 +34,7 @@ function details(entry: DirectoryEntry): { label: string; value: React.ReactNode
     rows.push({
       label: "Email",
       value: (
-        <a href={`mailto:${entry.email}`} className="underline underline-offset-4 [overflow-wrap:anywhere]">
+        <a href={`mailto:${entry.email}`} className={linkClass("inline", "[overflow-wrap:anywhere]")}>
           {entry.email}
         </a>
       ),
@@ -42,30 +44,13 @@ function details(entry: DirectoryEntry): { label: string; value: React.ReactNode
     rows.push({
       label: "Phone",
       value: (
-        <a href={`tel:${entry.phone.replace(/[^\d+]/g, "")}`} className="underline underline-offset-4">
+        <a href={`tel:${entry.phone.replace(/[^\d+]/g, "")}`} className={linkClass("inline")}>
           {entry.phone}
         </a>
       ),
     });
   }
   return rows;
-}
-
-function PageLink({ href, label, children }: { href: string | null; label: string; children: React.ReactNode }) {
-  if (!href) {
-    return (
-      <Button variant="outline" disabled aria-label={`${label} page`} className="h-11 sm:h-9">
-        {children}
-      </Button>
-    );
-  }
-  return (
-    <Button asChild variant="outline" className="h-11 sm:h-9">
-      <Link href={href} aria-label={`${label} page`}>
-        {children}
-      </Link>
-    </Button>
-  );
 }
 
 /** The directory's search results: one card per member, then Previous/Next (MEM-08-5). */
@@ -126,22 +111,11 @@ export function DirectoryResults({ page, query, basePath }: Props) {
       )}
 
       {page.pageCount > 1 && (
-        <nav aria-label="Pagination" className="flex items-center justify-between gap-2">
-          <PageLink href={current > 1 ? `${basePath}${directoryQueryString(query, current - 1)}` : null} label="Previous">
-            <ChevronLeft aria-hidden="true" />
-            Previous
-          </PageLink>
-          <span className="text-sm text-muted-foreground">
-            Page {current} of {page.pageCount}
-          </span>
-          <PageLink
-            href={current < page.pageCount ? `${basePath}${directoryQueryString(query, current + 1)}` : null}
-            label="Next"
-          >
-            Next
-            <ChevronRight aria-hidden="true" />
-          </PageLink>
-        </nav>
+        <Pagination
+          previousHref={current > 1 ? `${basePath}${directoryQueryString(query, current - 1)}` : null}
+          nextHref={current < page.pageCount ? `${basePath}${directoryQueryString(query, current + 1)}` : null}
+          status={`Page ${current} of ${page.pageCount}`}
+        />
       )}
     </section>
   );

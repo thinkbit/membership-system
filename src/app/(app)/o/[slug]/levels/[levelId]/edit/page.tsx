@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { ArchiveLevelForm } from "@/app/(app)/o/[slug]/levels/archive-level-form";
 import { LevelForm } from "@/app/(app)/o/[slug]/levels/level-form";
+import { Page, PageHeader, PageSection } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { canManageLevels, duesInputValue } from "@/lib/domain/membership-level";
@@ -25,14 +26,13 @@ export default async function EditLevelPage({ params }: PageProps<"/o/[slug]/lev
   const archived = !level.active;
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Edit {level.name}</h1>
-          {archived && <Badge variant="outline">Archived</Badge>}
-        </div>
-        <p className="text-sm text-muted-foreground">For {org.name}.</p>
-      </div>
+    <Page width="form">
+      <PageHeader
+        breadcrumbs={[{ label: "Membership levels", href: `/o/${org.slug}/levels` }, { label: level.name }]}
+        title={`Edit ${level.name}`}
+        badges={archived ? <Badge variant="outline">Archived</Badge> : undefined}
+        description={`A membership level of ${org.name}.`}
+      />
       <LevelForm
         slug={org.slug}
         levelId={level.id}
@@ -46,17 +46,17 @@ export default async function EditLevelPage({ params }: PageProps<"/o/[slug]/lev
         }}
       />
       <Separator />
-      <section aria-labelledby="archive-heading" className="space-y-2">
-        <h2 id="archive-heading" className="text-sm font-medium">
-          {archived ? "Restore level" : "Archive level"}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {archived
+      <PageSection
+        id="archive"
+        title={archived ? "Restore level" : "Archive level"}
+        description={
+          archived
             ? "Restoring offers this level again on the join page and in level pickers."
-            : "Archived levels are hidden from the join page and level pickers. Members already on this level keep it. Levels are never deleted, so their history stays intact."}
-        </p>
+            : "Archived levels are hidden from the join page and level pickers. Members already on this level keep it. Levels are never deleted, so their history stays intact."
+        }
+      >
         <ArchiveLevelForm slug={org.slug} levelId={level.id} levelName={level.name} archive={!archived} />
-      </section>
-    </div>
+      </PageSection>
+    </Page>
   );
 }

@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertCircle, ArrowDown, ArrowUp, ExternalLink, Layers, Pencil, Plus, RotateCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Layers, Pencil, Plus, RotateCw } from "lucide-react";
 
 import { moveLevel } from "@/app/(app)/o/[slug]/levels/actions";
 import { EmptyState } from "@/components/empty-state";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader, PageSection } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   canManageLevels,
   formatLevelDues,
@@ -63,65 +66,52 @@ export default async function LevelsPage({ params, searchParams }: PageProps<"/o
   const createHref = `/o/${org.slug}/levels/new`;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Membership levels</h1>
-          <p className="text-sm text-muted-foreground">
-            {canManage
-              ? `Dues, billing period, member limit and approval rules for ${org.name}. The join page lists active levels in this order.`
-              : `Levels offered by ${org.name}. Only owners and admins can change them.`}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button asChild variant="outline">
-            <Link href={`/apply/${org.slug}`}>
-              <ExternalLink aria-hidden="true" />
-              Public join page
-            </Link>
-          </Button>
-          {canManage && (
-            <Button asChild>
-              <Link href={createHref}>
-                <Plus aria-hidden="true" />
-                Create level
+    <Page>
+      <PageHeader
+        title="Membership levels"
+        description={
+          canManage
+            ? `Dues, billing period, member limit and approval rules for ${org.name}. The join page lists active levels in this order.`
+            : `Levels offered by ${org.name}. Only owners and admins can change them.`
+        }
+        actions={
+          <>
+            {canManage && (
+              <Button asChild>
+                <Link href={createHref}>
+                  <Plus aria-hidden="true" />
+                  Create level
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link href={`/apply/${org.slug}`}>
+                <ExternalLink aria-hidden="true" />
+                Public join page
               </Link>
             </Button>
-          )}
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {saved && (
-        <p role="status" className="rounded-md border bg-accent px-3 py-2 text-sm text-accent-foreground">
-          {saved}
-        </p>
-      )}
-      {actionError && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          {actionError}
-        </p>
-      )}
+      {saved && <Notice tone="success">{saved}</Notice>}
+      {actionError && <Notice tone="error">{actionError}</Notice>}
 
       {!result.ok ? (
-        <div
-          role="alert"
-          className="flex flex-col items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm sm:flex-row sm:items-center"
+        <Notice
+          tone="error"
+          title="We could not load the membership levels."
+          action={
+            <Button asChild variant="outline">
+              <Link href={`/o/${org.slug}/levels`}>
+                <RotateCw aria-hidden="true" />
+                Try again
+              </Link>
+            </Button>
+          }
         >
-          <AlertCircle aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-          <div className="flex-1 space-y-1">
-            <p className="font-medium text-destructive">We could not load the membership levels.</p>
-            <p className="text-muted-foreground">Check your connection, then try again.</p>
-          </div>
-          <Button asChild variant="outline">
-            <Link href={`/o/${org.slug}/levels`}>
-              <RotateCw aria-hidden="true" />
-              Try again
-            </Link>
-          </Button>
-        </div>
+          Check your connection, then try again.
+        </Notice>
       ) : result.levels.length === 0 ? (
         <EmptyState
           icon={Layers}
@@ -152,7 +142,7 @@ export default async function LevelsPage({ params, searchParams }: PageProps<"/o
           isOfficerView={isOfficerView}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -200,15 +190,11 @@ function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView 
       )}
 
       {isOfficerView && archived.length > 0 && (
-        <section aria-labelledby="archived-heading" className="space-y-3">
-          <div className="space-y-1">
-            <h2 id="archived-heading" className="text-lg font-semibold">
-              Archived levels
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Hidden from the join page and level pickers. Members on them keep them. Open a level to restore it.
-            </p>
-          </div>
+        <PageSection
+          id="archived"
+          title="Archived levels"
+          description="Hidden from the join page and level pickers. Members on them keep them. Open a level to restore it."
+        >
           <LevelTable
             caption={`Archived membership levels of ${orgName}`}
             levels={archived}
@@ -218,13 +204,13 @@ function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView 
             isOfficerView={isOfficerView}
             orderable={false}
           />
-        </section>
+        </PageSection>
       )}
     </div>
   );
 }
 
-type TableProps = {
+type LevelTableProps = {
   caption: string;
   levels: Level[];
   seats: Map<string, number>;
@@ -234,48 +220,33 @@ type TableProps = {
   orderable: boolean;
 };
 
-function LevelTable({ caption, levels, seats, slug, canManage, isOfficerView, orderable }: TableProps) {
+function LevelTable({ caption, levels, seats, slug, canManage, isOfficerView, orderable }: LevelTableProps) {
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
-      <table className="w-full text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground uppercase">
-          <tr>
-            {orderable && (
-              <th scope="col" className="w-0 px-2 py-3 font-medium">
-                Order
-              </th>
-            )}
-            <th scope="col" className="px-4 py-3 font-medium">
-              Level
-            </th>
-            <th scope="col" className="px-4 py-3 text-right font-medium">
-              Dues
-            </th>
-            <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">
-              Period
-            </th>
-            <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">
-              Approval
-            </th>
-            <th scope="col" className="hidden px-4 py-3 font-medium sm:table-cell">
-              Members
-            </th>
-            {canManage && (
-              <th scope="col" className="px-4 py-3">
-                <span className="sr-only">Actions</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody className="divide-y">
+    <Table label={caption}>
+      <TableCaption>{caption}</TableCaption>
+      <TableHeader>
+        <TableRow>
+          {orderable && <TableHead className="w-0 px-2">Order</TableHead>}
+          <TableHead>Level</TableHead>
+          <TableHead className="text-right">Dues</TableHead>
+          <TableHead className="hidden md:table-cell">Period</TableHead>
+          <TableHead className="hidden md:table-cell">Approval</TableHead>
+          <TableHead className="hidden sm:table-cell">Members</TableHead>
+          {canManage && (
+            <TableHead>
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          )}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
           {levels.map((level, index) => {
             const taken = seats.get(level.id);
             const full = taken !== undefined && isLevelFull(level.max_members, taken);
             return (
-              <tr key={level.id} className={level.active ? undefined : "text-muted-foreground"}>
+              <TableRow key={level.id} className={level.active ? undefined : "text-muted-foreground"}>
                 {orderable && (
-                  <td className="px-2 py-2">
+                  <TableCell className="px-2 py-2">
                     <div className="flex items-center">
                       <form action={moveLevel.bind(null, slug, level.id, "up")}>
                         <Button
@@ -300,9 +271,9 @@ function LevelTable({ caption, levels, seats, slug, canManage, isOfficerView, or
                         </Button>
                       </form>
                     </div>
-                  </td>
+                  </TableCell>
                 )}
-                <th scope="row" className="px-4 py-3 text-left font-medium">
+                <TableHead scope="row" className={level.active ? undefined : "text-muted-foreground"}>
                   <span className="flex flex-wrap items-center gap-2">
                     {level.name}
                     {!level.active && <Badge variant="outline">Archived</Badge>}
@@ -319,36 +290,35 @@ function LevelTable({ caption, levels, seats, slug, canManage, isOfficerView, or
                       {level.description}
                     </span>
                   )}
-                </th>
-                <td
-                  className="px-4 py-3 text-right whitespace-nowrap tabular-nums"
+                </TableHead>
+                <TableCell
+                  className="text-right whitespace-nowrap tabular-nums"
                   title={formatLevelDues(level.dues_centavos, level.period)}
                 >
                   {formatPhp(level.dues_centavos)}
-                </td>
-                <td className="hidden px-4 py-3 md:table-cell">{LEVEL_PERIOD_LABELS[level.period]}</td>
-                <td className="hidden px-4 py-3 md:table-cell">{LEVEL_APPROVAL_LABELS[level.approval]}</td>
-                <td className="hidden px-4 py-3 whitespace-nowrap tabular-nums sm:table-cell">
+                </TableCell>
+                <TableCell className="hidden md:table-cell">{LEVEL_PERIOD_LABELS[level.period]}</TableCell>
+                <TableCell className="hidden md:table-cell">{LEVEL_APPROVAL_LABELS[level.approval]}</TableCell>
+                <TableCell className="hidden whitespace-nowrap tabular-nums sm:table-cell">
                   {isOfficerView && taken !== undefined
                     ? level.max_members === null
                       ? `${taken} (no limit)`
                       : `${taken} of ${level.max_members}`
                     : formatMaxMembers(level.max_members)}
-                </td>
+                </TableCell>
                 {canManage && (
-                  <td className="px-4 py-3 text-right">
+                  <TableCell className="text-right">
                     <Button asChild variant="ghost" size="icon" aria-label={`Edit ${level.name}`}>
                       <Link href={`/o/${slug}/levels/${level.id}/edit`}>
                         <Pencil aria-hidden="true" />
                       </Link>
                     </Button>
-                  </td>
+                  </TableCell>
                 )}
-              </tr>
+              </TableRow>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+      </TableBody>
+    </Table>
   );
 }

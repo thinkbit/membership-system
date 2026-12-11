@@ -1,6 +1,6 @@
 "use client";
 
-import { RouteError } from "@/components/loading/route-error";
+import { RouteError } from "@/components/route-error";
 
 export default function VerifyError({ error, retry }: { error: unknown; retry: () => void }) {
   return (

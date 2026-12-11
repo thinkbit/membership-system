@@ -4,8 +4,7 @@ import { BadgeMinus } from "lucide-react";
 import { useActionState, useState } from "react";
 
 import { waiveInvoice, type WaiveInvoiceState } from "@/app/(app)/o/[slug]/invoices/actions";
-import { textareaClass } from "@/app/(app)/o/[slug]/payments/review-payment-form";
-import { FormAlert } from "@/components/form-alert";
+import { Notice } from "@/components/notice";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -19,6 +18,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { REASON_MAX, REASON_MIN } from "@/lib/domain/payments";
+import { Textarea } from "@/components/ui/textarea";
+import { FieldError, FieldHint } from "@/components/form-field";
 
 type WaiveInvoiceFormProps = {
   slug: string;
@@ -85,10 +86,10 @@ export function WaiveInvoiceForm({ slug, invoiceId, invoiceNo, memberName, amoun
               membership is extended. A waived invoice cannot be reopened.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {state.message && <FormAlert>{state.message}</FormAlert>}
+          {state.message && <Notice tone="error">{state.message}</Notice>}
           <div className="space-y-2">
             <Label htmlFor={reasonId}>Reason for waiving {invoiceNo}</Label>
-            <textarea
+            <Textarea
               key={state.reason ?? ""}
               id={reasonId}
               name="reason"
@@ -99,16 +100,12 @@ export function WaiveInvoiceForm({ slug, invoiceId, invoiceNo, memberName, amoun
               onInput={() => setReasonError(null)}
               aria-invalid={shownError ? true : undefined}
               aria-describedby={[shownError ? errorId : null, hintId].filter(Boolean).join(" ")}
-              className={textareaClass}
+              className="min-h-11"
             />
-            <p id={hintId} className="text-xs text-muted-foreground">
+            <FieldHint id={hintId}>
               Shown on the invoice and saved in the audit log, e.g. &quot;Board approved a hardship waiver.&quot;
-            </p>
-            {shownError && (
-              <p id={errorId} role="alert" className="text-sm text-destructive">
-                {shownError}
-              </p>
-            )}
+            </FieldHint>
+            <FieldError id={reasonId} message={shownError} />
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel className="h-11 sm:h-9" disabled={pending}>

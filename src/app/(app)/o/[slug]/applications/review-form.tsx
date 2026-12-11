@@ -13,11 +13,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { FormAlert } from "@/components/form-alert";
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { REJECT_NOTE_REQUIRED_MESSAGE, REVIEW_NOTE_MAX_LENGTH } from "@/lib/domain/application-review";
-import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
+import { FieldError, FieldHint } from "@/components/form-field";
 
 type ReviewFormProps = {
   slug: string;
@@ -72,11 +73,11 @@ export function ReviewForm({ slug, applicationId, applicantName, levelLabel }: R
   return (
     <form id={formId} action={formAction} className="space-y-3" noValidate>
       {state.message && (
-        <FormAlert>{state.message}</FormAlert>
+        <Notice tone="error">{state.message}</Notice>
       )}
       <div className="space-y-2">
         <Label htmlFor={notesId}>Note (required to reject)</Label>
-        <textarea
+        <Textarea
           // Re-mount with what was typed after a rejected decision.
           key={state.notes ?? ""}
           ref={notesRef}
@@ -88,25 +89,13 @@ export function ReviewForm({ slug, applicationId, applicantName, levelLabel }: R
           onInput={() => setNoteError(null)}
           aria-invalid={notesError ? true : undefined}
           aria-describedby={[notesError ? errorId : null, hintId].filter(Boolean).join(" ")}
-          className={cn(
-            "min-h-11 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground md:text-sm dark:bg-input/30",
-            "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-          )}
+          className="min-h-11"
         />
-        <p id={hintId} className="text-xs text-muted-foreground">
+        <FieldHint id={hintId}>
           Saved with the decision. A rejection email includes it, so write it for the applicant.
-        </p>
-        {notesError && (
-          <p id={errorId} role="alert" className="text-sm text-destructive">
-            {notesError}
-          </p>
-        )}
-        {state.errors?.decision && (
-          <p role="alert" className="text-sm text-destructive">
-            {state.errors.decision}
-          </p>
-        )}
+        </FieldHint>
+        <FieldError id={notesId} message={notesError} />
+        <FieldError id={`decision-${applicationId}`} message={state.errors?.decision} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button

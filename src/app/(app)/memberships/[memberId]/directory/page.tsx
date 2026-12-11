@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, EyeOff, Settings2, Users } from "lucide-react";
+import { EyeOff, Settings2, Users } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { DirectoryResults } from "@/components/member-directory/directory-results";
 import { DirectorySearchForm } from "@/components/member-directory/directory-search-form";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
 import { parseDirectoryQuery } from "@/lib/domain/member-directory";
@@ -31,34 +33,30 @@ export default async function MemberDirectoryPage({ params, searchParams }: Page
   const settingsHref = `${basePath}/settings`;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href={`/memberships/${membership.memberId}`}>
-          <ArrowLeft aria-hidden="true" />
-          Back to membership
-        </Link>
-      </Button>
+    <Page width="wide">
+      <PageHeader
+        breadcrumbs={[
+          { label: "Dashboard", href: "/" },
+          { label: membership.orgName, href: `/memberships/${membership.memberId}` },
+          { label: "Member directory" },
+        ]}
+        title="Member directory"
+        description={<span className="break-words">Members of {membership.orgName} who chose to be listed.</span>}
+        actions={
+          <Button asChild variant="outline" className="h-11 sm:h-9">
+            <Link href={settingsHref}>
+              <Settings2 aria-hidden="true" />
+              Your directory settings
+            </Link>
+          </Button>
+        }
+      />
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Member directory</h1>
-          <p className="text-sm text-muted-foreground break-words">
-            Members of {membership.orgName} who chose to be listed.
-          </p>
-        </div>
-        <Button asChild variant="outline" className="h-11 sm:h-9">
-          <Link href={settingsHref}>
-            <Settings2 aria-hidden="true" />
-            Your directory settings
-          </Link>
-        </Button>
-      </div>
-
-      <p className="rounded-md border bg-muted px-3 py-2 text-sm" data-testid="directory-listing-status">
+      <Notice tone="info" role="none">
         {settings.optIn
           ? "You are listed in this directory. Change what others see in your directory settings."
           : "You are not listed in this directory. Others cannot see you until you opt in."}
-      </p>
+      </Notice>
 
       {view.kind === "off" && (
         <EmptyState
@@ -82,6 +80,6 @@ export default async function MemberDirectoryPage({ params, searchParams }: Page
           <DirectoryResults page={view.page} query={query} basePath={basePath} />
         </>
       )}
-    </div>
+    </Page>
   );
 }

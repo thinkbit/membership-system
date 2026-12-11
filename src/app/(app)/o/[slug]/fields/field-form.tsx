@@ -8,7 +8,8 @@ import {
   type CustomFieldFormState,
   type CustomFieldFormValues,
 } from "@/app/(app)/o/[slug]/fields/actions";
-import { FormAlert } from "@/components/form-alert";
+import { Notice } from "@/components/notice";
+import { FieldError, FieldHint, FormActions } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,7 @@ import {
   type CustomFieldType,
 } from "@/lib/domain/custom-field";
 import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
 
 type FieldFormProps = {
   slug: string;
@@ -39,14 +41,6 @@ const FOCUS_TARGET: Record<CustomFieldFormField, string> = {
   options: "options",
 };
 
-function FieldError({ field, message }: { field: CustomFieldFormField; message?: string }) {
-  if (!message) return null;
-  return (
-    <p id={`${field}-error`} className="text-sm text-destructive">
-      {message}
-    </p>
-  );
-}
 
 /**
  * Add or edit one custom field of the join form (MEM-04-5): label, type, choice options and
@@ -80,11 +74,11 @@ export function FieldForm({ slug, fieldId, initialValues, disabledTypes }: Field
   return (
     // key: re-mount with the submitted values after a rejected save, so nothing typed is lost.
     <form key={JSON.stringify(values)} action={formAction} className="space-y-6" noValidate>
-      {state.message && <FormAlert>{state.message}</FormAlert>}
+      {state.message && <Notice tone="error">{state.message}</Notice>}
       {errorCount > 0 && (
-        <FormAlert>
+        <Notice tone="error">
           {errorCount === 1 ? "Fix the field marked below, then save again." : `Fix the ${errorCount} fields marked below, then save again.`}
-        </FormAlert>
+        </Notice>
       )}
 
       <div className="space-y-2">
@@ -101,11 +95,11 @@ export function FieldForm({ slug, fieldId, initialValues, disabledTypes }: Field
           aria-describedby={describedBy("label", "label-hint")}
           placeholder="Course / Degree"
         />
-        <p id="label-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="label-hint">
           The question applicants see on the join page, up to {CUSTOM_FIELD_LABEL_MAX_LENGTH} characters. Government
           IDs (TIN, SSS, PhilHealth, Pag-IBIG, passport, driver&apos;s license and the like) are not collected.
-        </p>
-        <FieldError field="label" message={errors.label} />
+        </FieldHint>
+        <FieldError id="label" message={errors.label} announce={false} />
       </div>
 
       <fieldset className="space-y-2" aria-describedby={describedBy("fieldType", disabledTypes ? "fieldType-hint" : undefined)}>
@@ -137,17 +131,17 @@ export function FieldForm({ slug, fieldId, initialValues, disabledTypes }: Field
           ))}
         </div>
         {disabledTypes && (
-          <p id="fieldType-hint" className="text-xs text-muted-foreground">
+          <FieldHint id="fieldType-hint">
             {disabledTypes.reason}
-          </p>
+          </FieldHint>
         )}
-        <FieldError field="fieldType" message={errors.fieldType} />
+        <FieldError id="fieldType" message={errors.fieldType} announce={false} />
       </fieldset>
 
       {fieldType === "choice" && (
         <div className="space-y-2">
           <Label htmlFor="options">Options</Label>
-          <textarea
+          <Textarea
             id="options"
             name="options"
             defaultValue={values.options}
@@ -155,16 +149,11 @@ export function FieldForm({ slug, fieldId, initialValues, disabledTypes }: Field
             aria-invalid={errors.options ? true : undefined}
             aria-describedby={describedBy("options", "options-hint")}
             placeholder={"Small\nMedium\nLarge"}
-            className={cn(
-              "w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground md:text-sm dark:bg-input/30",
-              "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-            )}
           />
-          <p id="options-hint" className="text-xs text-muted-foreground">
+          <FieldHint id="options-hint">
             One option per line, at least one and up to {CUSTOM_FIELD_MAX_OPTIONS}. Applicants pick one.
-          </p>
-          <FieldError field="options" message={errors.options} />
+          </FieldHint>
+          <FieldError id="options" message={errors.options} announce={false} />
         </div>
       )}
 
@@ -179,20 +168,20 @@ export function FieldForm({ slug, fieldId, initialValues, disabledTypes }: Field
         />
         <div className="space-y-1">
           <Label htmlFor="required">Required</Label>
-          <p id="required-hint" className="text-xs text-muted-foreground">
+          <FieldHint id="required-hint">
             Applicants cannot send the join form without answering it.
-          </p>
+          </FieldHint>
         </div>
       </div>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
+      <FormActions>
+        <Button type="submit" className="h-11 sm:h-9" disabled={pending}>
+          {pending ? "Saving…" : fieldId === null ? "Create field" : "Save changes"}
+        </Button>
         <Button asChild variant="outline" className="h-11 sm:h-9">
           <Link href={`/o/${slug}/fields`}>Cancel</Link>
         </Button>
-        <Button type="submit" className="h-11 sm:h-9" disabled={pending}>
-          {pending ? "Saving…" : fieldId === null ? "Add field" : "Save changes"}
-        </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }

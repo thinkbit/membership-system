@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SLUG_MAX_LENGTH, slugify } from "@/lib/domain/organization";
+import { FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
 
 const initialState: CreateOrganizationState = {};
 
@@ -21,11 +22,7 @@ export function NewOrganizationForm() {
 
   return (
     <form action={formAction} className="space-y-5" noValidate>
-      {state.message && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {state.message}
-        </p>
-      )}
+      <FormError message={state.message} />
 
       <div className="space-y-2">
         <Label htmlFor="name">Organization name</Label>
@@ -44,11 +41,7 @@ export function NewOrganizationForm() {
           aria-describedby={nameError ? "name-error" : undefined}
           placeholder="Sample Alumni Association"
         />
-        {nameError && (
-          <p id="name-error" role="alert" className="text-sm text-destructive">
-            {nameError}
-          </p>
-        )}
+        <FieldError id="name" message={nameError} />
       </div>
 
       <div className="space-y-2">
@@ -70,19 +63,17 @@ export function NewOrganizationForm() {
           aria-describedby={slugError ? "slug-error slug-hint" : "slug-hint"}
           placeholder="sample-alumni"
         />
-        <p id="slug-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="slug-hint">
           Your space will live at /o/{slug || "your-name"}. 3 to 63 lowercase letters, numbers and hyphens.
-        </p>
-        {slugError && (
-          <p id="slug-error" role="alert" className="text-sm text-destructive">
-            {slugError}
-          </p>
-        )}
+        </FieldHint>
+        <FieldError id="slug" message={slugError} />
       </div>
 
-      <Button type="submit" disabled={pending} className="w-full sm:w-auto">
-        {pending ? "Creating…" : "Create and continue"}
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={pending} className="h-11 sm:h-9">
+          {pending ? "Creating…" : "Create organization"}
+        </Button>
+      </FormActions>
     </form>
   );
 }

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { forbidden, notFound } from "next/navigation";
 
 import { FieldForm } from "@/app/(app)/o/[slug]/fields/field-form";
-import { FormAlert } from "@/components/form-alert";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader } from "@/components/page";
 import { getOrgCustomFields } from "@/lib/custom-fields";
 import {
   canManageCustomFields,
@@ -12,7 +13,7 @@ import {
 } from "@/lib/domain/custom-field";
 import { getOrganizationBySlug } from "@/lib/orgs";
 
-export const metadata: Metadata = { title: "Add join form field" };
+export const metadata: Metadata = { title: "Create join form field" };
 
 export default async function NewCustomFieldPage({ params }: PageProps<"/o/[slug]/fields/new">) {
   const { slug } = await params;
@@ -25,13 +26,14 @@ export default async function NewCustomFieldPage({ params }: PageProps<"/o/[slug
   const fileFieldsFull = fields.filter((field) => field.field_type === "file").length >= MAX_FILE_FIELDS;
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Add join form field</h1>
-        <p className="text-sm text-muted-foreground">A question for people joining {org.name}.</p>
-      </div>
+    <Page width="form">
+      <PageHeader
+        breadcrumbs={[{ label: "Join form fields", href: `/o/${org.slug}/fields` }, { label: "Create field" }]}
+        title="Create join form field"
+        description={`A question for people joining ${org.name}.`}
+      />
       {fields.length >= MAX_CUSTOM_FIELDS ? (
-        <FormAlert>{TOO_MANY_FIELDS_MESSAGE}</FormAlert>
+        <Notice tone="error">{TOO_MANY_FIELDS_MESSAGE}</Notice>
       ) : (
         <FieldForm
           slug={org.slug}
@@ -44,6 +46,6 @@ export default async function NewCustomFieldPage({ params }: PageProps<"/o/[slug
           }
         />
       )}
-    </div>
+    </Page>
   );
 }

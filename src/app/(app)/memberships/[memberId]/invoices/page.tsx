@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Receipt } from "lucide-react";
+import { Receipt } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
+import { linkClass } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
@@ -32,18 +34,16 @@ export default async function MembershipInvoicesPage({ params }: PageProps<"/mem
   const { openDues } = membership.summary;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href={`/memberships/${membership.memberId}`}>
-          <ArrowLeft aria-hidden="true" />
-          Back to membership
-        </Link>
-      </Button>
-
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Open invoices</h1>
-        <p className="text-sm text-muted-foreground break-words">{membership.orgName}</p>
-      </div>
+    <Page width="content">
+      <PageHeader
+        breadcrumbs={[
+          { label: "Dashboard", href: "/" },
+          { label: membership.orgName, href: `/memberships/${membership.memberId}` },
+          { label: "Open invoices" },
+        ]}
+        title="Open invoices"
+        description={<span className="break-words">{membership.orgName}</span>}
+      />
 
       {invoices.length === 0 ? (
         <EmptyState
@@ -64,7 +64,7 @@ export default async function MembershipInvoicesPage({ params }: PageProps<"/mem
             </CardTitle>
             <CardDescription>
               {invoices.length === 1 ? "1 open invoice" : `${invoices.length} open invoices`}. To pay, go to{" "}
-              <Link href="/invoices" className="font-medium text-foreground underline underline-offset-4">
+              <Link href="/invoices" className={linkClass("inline")}>
                 Dues &amp; invoices
               </Link>
               .
@@ -90,6 +90,6 @@ export default async function MembershipInvoicesPage({ params }: PageProps<"/mem
           </CardContent>
         </Card>
       )}
-    </div>
+    </Page>
   );
 }

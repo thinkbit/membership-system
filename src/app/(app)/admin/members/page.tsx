@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Users } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
+import { TextLink } from "@/components/text-link";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Members" };
@@ -27,48 +29,35 @@ export default async function AdminMembersPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
-        <p className="text-sm text-muted-foreground">
-          All organizations, read-only. Open one to search, filter and sort its members.
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Members"
+        description="All organizations, read-only. Open one to search, filter and sort its members."
+      />
 
       {!orgs?.length ? (
         <EmptyState icon={Users} title="No organizations yet" />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <table className="w-full text-sm">
-            <caption className="sr-only">Member counts per organization</caption>
-            <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground uppercase">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Organization
-                </th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">
-                  Members
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {orgs.map((org, i) => (
-                <tr key={org.id}>
-                  <th scope="row" className="px-4 py-3 text-left font-medium">
-                    <Link
-                      href={`/o/${org.slug}/members`}
-                      className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                    >
-                      {org.name}
-                    </Link>
-                  </th>
-                  <td className="px-4 py-3 text-right tabular-nums">{counts[i].toLocaleString("en-PH")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table label="Member counts per organization">
+          <TableCaption>Member counts per organization</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Organization</TableHead>
+              <TableHead className="text-right">Members</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {orgs.map((org, i) => (
+              <TableRow key={org.id}>
+                <TableHead scope="row">
+                  <TextLink href={`/o/${org.slug}/members`}>{org.name}</TextLink>
+                </TableHead>
+                <TableCell className="text-right tabular-nums">{counts[i].toLocaleString("en-PH")}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       )}
-    </div>
+    </Page>
   );
 }

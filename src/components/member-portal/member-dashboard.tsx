@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { AlertCircle, IdCard, Pencil } from "lucide-react";
+import { IdCard, Pencil } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader, PageSection } from "@/components/page";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,16 +41,12 @@ export async function MemberDashboard({ user }: { user: CurrentUser }) {
 
   if (!result.ok) {
     return (
-      <div
-        role="alert"
-        className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
-      >
-        <AlertCircle aria-hidden="true" className="size-5 shrink-0 text-destructive" />
-        <div className="space-y-1">
-          <p className="font-medium text-destructive">We could not load your dashboard.</p>
-          <p className="text-muted-foreground">Check your connection, then reload the page.</p>
-        </div>
-      </div>
+      <Page>
+        <PageHeader title="Dashboard" />
+        <Notice tone="error" title="We could not load your dashboard.">
+          Check your connection, then reload the page.
+        </Notice>
+      </Page>
     );
   }
 
@@ -56,30 +54,30 @@ export async function MemberDashboard({ user }: { user: CurrentUser }) {
   const name = profile.displayName ?? user.name;
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+    <Page>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <Avatar className="size-16 border">
           {photoUrl && <AvatarImage src={photoUrl} alt="Your profile photo" className="object-cover" />}
           <AvatarFallback className="text-lg">{initials(name)}</AvatarFallback>
         </Avatar>
-        <div className="min-w-0 flex-1 space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight break-words">Hi, {name}</h1>
-          <p className="text-sm text-muted-foreground break-all">
-            {profile.phone ? `${profile.email} · ${profile.phone}` : profile.email}
-          </p>
-        </div>
-        <Button asChild variant="outline" className="sm:self-center">
-          <Link href="/profile">
-            <Pencil aria-hidden="true" />
-            Edit profile
-          </Link>
-        </Button>
+        <PageHeader
+          className="min-w-0 flex-1"
+          title={`Hi, ${name}`}
+          description={
+            <span className="break-all">{profile.phone ? `${profile.email} · ${profile.phone}` : profile.email}</span>
+          }
+          actions={
+            <Button asChild variant="outline">
+              <Link href="/profile">
+                <Pencil aria-hidden="true" />
+                Edit profile
+              </Link>
+            </Button>
+          }
+        />
       </div>
 
-      <section aria-labelledby="my-memberships-heading" className="space-y-4">
-        <h2 id="my-memberships-heading" className="text-lg font-semibold">
-          Your memberships
-        </h2>
+      <PageSection id="my-memberships" title="Your memberships">
         {memberships.length === 0 ? (
           <EmptyState
             icon={IdCard}
@@ -96,8 +94,8 @@ export async function MemberDashboard({ user }: { user: CurrentUser }) {
             ))}
           </ul>
         )}
-      </section>
-    </div>
+      </PageSection>
+    </Page>
   );
 }
 

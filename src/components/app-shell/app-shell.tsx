@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { APP_NAME, APP_SHORT_NAME } from "@/config/app";
 import type { CurrentUser } from "@/lib/auth/session";
 import { MobileNav } from "./mobile-nav";
@@ -42,7 +43,8 @@ export function AppShell({
           <span className="sr-only sm:hidden">{APP_SHORT_NAME}</span>
         </Link>
         <OrgSwitcher orgs={orgs} />
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          <ThemeToggle />
           <UserMenu name={user.name} email={user.email} avatarUrl={user.avatarUrl} role={user.role} />
         </div>
       </header>

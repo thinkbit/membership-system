@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 
-import { FormError } from "@/app/(app)/o/[slug]/_components/form-bits";
+import { FieldHint, FormError } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 
 import { saveDirectorySetting, type DirectorySettingState } from "./directory-actions";
@@ -29,15 +29,15 @@ export function DirectorySettingForm({ slug, enabled }: Props) {
           <label htmlFor="directory_enabled" className="text-sm font-medium">
             Turn on the member directory
           </label>
-          <p id="directory_enabled-hint" className="text-xs text-muted-foreground">
+          <FieldHint id="directory_enabled-hint">
             Members in good standing can then search it in their portal, and it is shown at /o/{slug}/directory. Only
             members who opt in are listed, with only the details they choose; email and phone never appear on the public
             page.
-          </p>
+          </FieldHint>
         </div>
       </div>
       <Button type="submit" disabled={pending} className="h-11 w-full sm:h-9 sm:w-auto">
-        {pending ? "Saving…" : "Save directory setting"}
+        {pending ? "Saving…" : "Save changes"}
       </Button>
     </form>
   );

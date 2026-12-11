@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { sendEmailCode, signInWithGoogle, verifyEmailCode } from "@/app/auth/actions";
 import { AuthCard } from "@/components/auth/auth-card";
 import { CodeField } from "@/components/auth/code-field";
-import { FormAlert } from "@/components/auth/form-alert";
+import { Notice } from "@/components/notice";
+import { StandalonePage } from "@/components/standalone-page";
+import { linkClass } from "@/components/text-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,112 +40,110 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const emailErrorId = !codeStep && (errorKey === "email" || errorKey === "domain") ? ERROR_ID : undefined;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-muted/40 p-4">
-      <div className="w-full max-w-sm">
-        <AuthCard
-          icon={
-            <span className="flex size-12 items-center justify-center rounded-xl bg-brand text-lg font-bold text-brand-foreground">
-              {APP_NAME.charAt(0)}
-            </span>
-          }
-          title={codeStep ? "Check your email" : `Sign in to ${APP_NAME}`}
-          description={
-            codeStep ? (
-              <>
-                We sent a 6-digit sign-in code to <strong className="font-medium text-foreground">{email}</strong>.
-              </>
-            ) : domain ? (
-              `Use your @${domain} email address.`
-            ) : (
-              "Sign in to continue."
-            )
-          }
-        >
-          {infoMessage && <FormAlert tone="info">{infoMessage}</FormAlert>}
-          {errorMessage && <FormAlert id={ERROR_ID}>{errorMessage}</FormAlert>}
-
-          {codeStep ? (
-            <div className="space-y-4">
-              <form action={verifyEmailCode} className="space-y-3">
-                <input type="hidden" name="next" value={next} />
-                <input type="hidden" name="email" value={email} />
-                <CodeField
-                  label="6-digit code"
-                  hint="Type or paste the code from the email. Spaces are fine."
-                  errorId={codeErrorId}
-                  autoFocus
-                />
-                <Button type="submit" className="w-full" size="lg">
-                  Sign in
-                </Button>
-              </form>
-
-              <form action={sendEmailCode}>
-                <input type="hidden" name="next" value={next} />
-                <input type="hidden" name="email" value={email} />
-                <input type="hidden" name="resend" value="1" />
-                <Button type="submit" variant="outline" className="w-full">
-                  Send a new code
-                </Button>
-              </form>
-
-              <p className="text-center text-sm text-muted-foreground">
-                Wrong email?{" "}
-                <Link
-                  href={`/login?next=${encodeURIComponent(next)}`}
-                  className="rounded-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                >
-                  Use a different email
-                </Link>
-              </p>
-            </div>
+    <StandalonePage>
+      <AuthCard
+        icon={
+          <span className="flex size-12 items-center justify-center rounded-xl bg-brand text-lg font-bold text-brand-foreground">
+            {APP_NAME.charAt(0)}
+          </span>
+        }
+        title={codeStep ? "Check your email" : `Sign in to ${APP_NAME}`}
+        description={
+          codeStep ? (
+            <>
+              We sent a 6-digit sign-in code to <strong className="font-medium text-foreground">{email}</strong>.
+            </>
+          ) : domain ? (
+            `Use your @${domain} email address.`
           ) : (
-            <div className="space-y-4">
-              <form action={sendEmailCode} className="space-y-3">
-                <input type="hidden" name="next" value={next} />
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">Email address</Label>
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    required
-                    autoFocus={Boolean(emailErrorId)}
-                    aria-invalid={emailErrorId ? true : undefined}
-                    aria-describedby={emailErrorId ? `email-hint ${emailErrorId}` : "email-hint"}
-                    className="h-10"
-                  />
-                  <p id="email-hint" className="text-sm text-muted-foreground">
-                    We will email you a 6-digit code. No password needed.
-                  </p>
-                </div>
-                <Button type="submit" className="w-full" size="lg">
-                  Email me a sign-in code
-                </Button>
-              </form>
+            "Sign in to continue."
+          )
+        }
+      >
+        {infoMessage && <Notice tone="info">{infoMessage}</Notice>}
+        {errorMessage && <Notice tone="error" id={ERROR_ID}>{errorMessage}</Notice>}
 
-              <div className="flex items-center gap-3 text-sm text-muted-foreground" role="separator" aria-label="or">
-                <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                <span aria-hidden="true">or</span>
-                <span aria-hidden="true" className="h-px flex-1 bg-border" />
+        {codeStep ? (
+          <div className="space-y-4">
+            <form action={verifyEmailCode} className="space-y-3">
+              <input type="hidden" name="next" value={next} />
+              <input type="hidden" name="email" value={email} />
+              <CodeField
+                label="6-digit code"
+                hint="Type or paste the code from the email. Spaces are fine."
+                errorId={codeErrorId}
+                autoFocus
+              />
+              <Button type="submit" className="w-full" size="lg">
+                Sign in
+              </Button>
+            </form>
+
+            <form action={sendEmailCode}>
+              <input type="hidden" name="next" value={next} />
+              <input type="hidden" name="email" value={email} />
+              <input type="hidden" name="resend" value="1" />
+              <Button type="submit" variant="outline" className="w-full">
+                Send a new code
+              </Button>
+            </form>
+
+            <p className="text-center text-sm text-muted-foreground">
+              Wrong email?{" "}
+              <Link
+                href={`/login?next=${encodeURIComponent(next)}`}
+                className={linkClass("inline")}
+              >
+                Use a different email
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <form action={sendEmailCode} className="space-y-3">
+              <input type="hidden" name="next" value={next} />
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email address</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  autoFocus={Boolean(emailErrorId)}
+                  aria-invalid={emailErrorId ? true : undefined}
+                  aria-describedby={emailErrorId ? `email-hint ${emailErrorId}` : "email-hint"}
+                  className="h-10"
+                />
+                <p id="email-hint" className="text-sm text-muted-foreground">
+                  We will email you a 6-digit code. No password needed.
+                </p>
               </div>
+              <Button type="submit" className="w-full" size="lg">
+                Email me a sign-in code
+              </Button>
+            </form>
 
-              <form action={signInWithGoogle}>
-                <input type="hidden" name="next" value={next} />
-                <Button type="submit" variant="outline" className="w-full" size="lg">
-                  <GoogleIcon />
-                  Continue with Google
-                </Button>
-              </form>
+            <div className="flex items-center gap-3 text-sm text-muted-foreground" role="separator" aria-label="or">
+              <span aria-hidden="true" className="h-px flex-1 bg-border" />
+              <span aria-hidden="true">or</span>
+              <span aria-hidden="true" className="h-px flex-1 bg-border" />
             </div>
-          )}
-        </AuthCard>
-      </div>
-    </main>
+
+            <form action={signInWithGoogle}>
+              <input type="hidden" name="next" value={next} />
+              <Button type="submit" variant="outline" className="w-full" size="lg">
+                <GoogleIcon />
+                Continue with Google
+              </Button>
+            </form>
+          </div>
+        )}
+      </AuthCard>
+    </StandalonePage>
   );
 }
 
