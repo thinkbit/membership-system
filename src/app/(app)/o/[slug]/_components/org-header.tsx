@@ -7,6 +7,7 @@ import { canViewAuditLog } from "@/lib/domain/audit-log";
 import { canManageCustomFields } from "@/lib/domain/custom-field";
 import { canViewOrgInvoices } from "@/lib/domain/invoices";
 import { canManageOrganization } from "@/lib/domain/organization-settings";
+import { canViewPayments } from "@/lib/domain/payments";
 import { canViewRenewals } from "@/lib/domain/renewals";
 import { getOrgLogoUrl } from "@/lib/org-logo";
 import { accessLabel, type OrgSummary } from "@/lib/orgs";
@@ -49,6 +50,11 @@ export function OrgHeader({ org }: { org: OrgSummary }) {
         {canViewOrgInvoices(org.access) && (
           <Link href={`${base}/invoices`} className={linkClass}>
             Invoices
+          </Link>
+        )}
+        {canViewPayments(org.access) && (
+          <Link href={`${base}/payments`} className={linkClass}>
+            Payments
           </Link>
         )}
         {canManageOrganization(org.access) && (

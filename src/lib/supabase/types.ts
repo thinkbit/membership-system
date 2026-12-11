@@ -553,6 +553,8 @@ export type Database = {
           confirmed_by: string | null;
           confirmed_at: string | null;
           created_at: string;
+          // MEM-06-2: why the proof was rejected (set by reject_payment()).
+          rejected_reason: string | null;
         };
         Insert: {
           id?: string;
@@ -566,6 +568,7 @@ export type Database = {
           confirmed_by?: string | null;
           confirmed_at?: string | null;
           created_at?: string;
+          rejected_reason?: string | null;
         };
         Update: {
           id?: string;
@@ -579,6 +582,7 @@ export type Database = {
           confirmed_by?: string | null;
           confirmed_at?: string | null;
           created_at?: string;
+          rejected_reason?: string | null;
         };
         Relationships: [
           {
@@ -1181,6 +1185,39 @@ export type Database = {
       submit_payment: {
         Args: { invoice: string; method: "gcash" | "bank"; reference_no: string; proof_path: string };
         Returns: Json;
+      };
+      // MEM-06-2: owner/admin/treasurer confirms a pending payment: invoice paid, member
+      // activated / extended, receipt OR-00001.. from the receipt_no counter, outbox + audit.
+      // Returns {payment_id, invoice_id, invoice_no, receipt_id, receipt_no, member_status, expires_on}.
+      confirm_payment: {
+        Args: { payment: string };
+        Returns: Json;
+      };
+      // MEM-06-2: reject a pending payment with a reason (3-500 chars); the invoice stays open.
+      // Returns {payment_id, invoice_id, invoice_no, invoice_status}.
+      reject_payment: {
+        Args: { payment: string; reason: string };
+        Returns: Json;
+      };
+      // MEM-06-2: waive an open invoice with a reason (3-500 chars); the member is extended like a
+      // paid invoice. Returns {invoice_id, invoice_no, status, member_status, expires_on}.
+      waive_invoice: {
+        Args: { invoice: string; reason: string };
+        Returns: Json;
+      };
+      // MEM-06-2: pure rule, mirrors membershipAfterPayment() in src/lib/domain/payments.ts.
+      membership_after_payment: {
+        Args: {
+          status: string;
+          joined_on: string | null;
+          expires_on: string | null;
+          period_start: string | null;
+          period_end: string | null;
+          level_period: string;
+          membership_year: string | null;
+          today: string;
+        };
+        Returns: { new_status: string; new_joined_on: string | null; new_expires_on: string | null }[];
       };
     };
     Enums: {

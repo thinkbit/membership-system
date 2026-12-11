@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { forbidden } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth/session";
@@ -13,6 +13,7 @@ import {
   type IssueInvoiceValues,
 } from "@/lib/domain/invoices";
 import { formatPhp } from "@/lib/domain/money";
+import { canReviewPayments, fieldErrors, waiveInvoiceErrorMessage, waiveInvoiceSchema } from "@/lib/domain/payments";
 import { getOrganizationBySlug } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
@@ -79,4 +80,64 @@ export async function issueInvoice(slug: unknown, _prev: IssueInvoiceState, form
     ok: true,
     message: `${invoiceNo ? `Invoice ${invoiceNo}` : "The invoice"} for ${formatPhp(parsed.data.amount)} was issued.`,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Waive (MEM-06-2)
+// ---------------------------------------------------------------------------------------------
+
+export type WaiveInvoiceState = {
+  message?: string;
+  errors?: { reason?: string };
+  reason?: string;
+};
+
+/**
+ * Waives one open invoice of the org with a reason (owners, admins and treasurers). The invoice id
+ * is bound in the browser and untrusted: it must be an invoice of the org from the slug lookup.
+ * membership.waive_invoice() checks the role, the open status and pending proofs again, records
+ * the reason, extends the membership and writes the audit row.
+ */
+export async function waiveInvoice(
+  slug: unknown,
+  invoiceId: unknown,
+  _prev: WaiveInvoiceState,
+  formData: FormData,
+): Promise<WaiveInvoiceState> {
+  await requireUser();
+  const parsedSlug = slugArgSchema.safeParse(slug);
+  const org = parsedSlug.success ? await getOrganizationBySlug(parsedSlug.data) : null;
+  if (!org || !canReviewPayments(org.access)) forbidden();
+
+  const reason = typeof formData?.get === "function" ? (formData.get("reason")?.toString() ?? "") : "";
+  const parsed = waiveInvoiceSchema.safeParse({ invoice_id: invoiceId, reason });
+  if (!parsed.success) {
+    const errors = fieldErrors<"invoice_id" | "reason">(parsed.error);
+    return errors.invoice_id
+      ? { message: "That invoice was not found. Reload the page and try again.", reason }
+      : { errors: { reason: errors.reason }, reason };
+  }
+
+  const supabase = await createClient();
+  const { data: invoice, error: loadError } = await supabase
+    .from("invoices")
+    .select("id, status")
+    .eq("org_id", org.id)
+    .eq("id", parsed.data.invoice_id)
+    .maybeSingle();
+  if (loadError) return { message: "We could not load the invoice. Please try again.", reason };
+  if (!invoice) return { message: waiveInvoiceErrorMessage({ hint: "invoice_not_found" }).message, reason };
+  if (invoice.status !== "open") return { message: waiveInvoiceErrorMessage({ hint: "invoice_not_open" }).message, reason };
+
+  const { error } = await supabase.rpc("waive_invoice", { invoice: invoice.id, reason: parsed.data.reason });
+  if (error) {
+    if (!error.hint) console.error("waive_invoice failed", error.code);
+    const mapped = waiveInvoiceErrorMessage(error);
+    return mapped.field ? { errors: { reason: mapped.message }, reason } : { message: mapped.message, reason };
+  }
+
+  revalidatePath(`/o/${org.slug}/invoices`);
+  revalidatePath(`/o/${org.slug}/members`);
+  revalidatePath("/invoices");
+  redirect(`/o/${org.slug}/invoices?waived=${invoice.id}`);
 }
