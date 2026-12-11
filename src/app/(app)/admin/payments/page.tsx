@@ -44,7 +44,7 @@ export default async function AdminPaymentsPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Dues &amp; payments</h1>
         <p className="text-sm text-muted-foreground">
-          Payment proofs waiting for review and open invoices in every organization, read-only. Treasurers, admins and
+          Payment proofs waiting for review and unpaid invoices in every organization, read-only. Treasurers, admins and
           owners confirm or reject payments and waive invoices in their organization.
         </p>
       </div>
@@ -61,17 +61,17 @@ export default async function AdminPaymentsPage() {
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full text-sm">
-            <caption className="sr-only">Payments waiting for review and open invoices per organization</caption>
+            <caption className="sr-only">Payments waiting for review and unpaid invoices per organization</caption>
             <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground uppercase">
               <tr>
                 <th scope="col" className="px-4 py-3 font-medium">
                   Organization
                 </th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
-                  Proofs to review
+                  Waiting for review
                 </th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
-                  Open invoices
+                  Unpaid invoices
                 </th>
               </tr>
             </thead>

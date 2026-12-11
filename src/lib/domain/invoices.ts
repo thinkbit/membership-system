@@ -35,13 +35,14 @@ export const INVOICE_STATUSES = ["open", "paid", "waived", "void"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
-  open: "Open",
+  open: "Unpaid",
   paid: "Paid",
   waived: "Waived",
-  void: "Void",
+  void: "Cancelled",
 };
 
-export const PAYMENT_STATUS_LABELS = { pending: "Pending review", confirmed: "Confirmed", rejected: "Rejected" } as const;
+/** Plain words for payment statuses (MEM-06-4), used on every screen of the module. */
+export const PAYMENT_STATUS_LABELS = { pending: "Waiting for review", confirmed: "Confirmed", rejected: "Rejected" } as const;
 export type PaymentStatus = keyof typeof PAYMENT_STATUS_LABELS;
 
 /** Methods a member can submit (cash is recorded by officers only, MEM-06-2). */
@@ -186,6 +187,22 @@ export const PROOF_TYPES = {
 export type ProofMime = keyof typeof PROOF_TYPES;
 export const PROOF_ACCEPT = ".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf";
 export const PROOF_TYPE_MESSAGE = "Upload a JPG or PNG screenshot, or a PDF.";
+
+/** The proof file inputs: the main picker (gallery or files) and the phone camera button. */
+export const PROOF_FIELDS = ["proof", "proof_camera"] as const;
+
+/**
+ * The proof file the member chose (MEM-06-4). The form sends it as `proof`; when the browser
+ * cannot move a camera photo into that input it arrives as `proof_camera`. Empty inputs are
+ * skipped, so the one the member picked last (the form clears the other) wins.
+ */
+export function pickProofFile(formData: FormData): File | null {
+  for (const field of PROOF_FIELDS) {
+    const value = formData.get(field);
+    if (value instanceof File && value.size > 0) return value;
+  }
+  return null;
+}
 
 /** Real file type from the first bytes (the browser's type and file name are not trusted). */
 export function sniffProofType(bytes: Uint8Array): ProofMime | null {

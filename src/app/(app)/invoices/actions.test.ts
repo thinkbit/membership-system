@@ -117,7 +117,7 @@ describe("submitPaymentProof", () => {
   it("uploads the proof to <org>/<member>/<uuid>.png and submits a pending payment", async () => {
     const state = await submit(form(valid));
     expect(state.ok).toBe(true);
-    expect(state.message).toMatch(/stays open until the treasurer confirms/);
+    expect(state.message).toMatch(/stays unpaid until the treasurer confirms/);
     expect(db.uploads).toHaveLength(1);
     expect(db.uploads[0].bucket).toBe("payment-proofs");
     expect(db.uploads[0].path).toMatch(new RegExp(`^${ORG}/${MEMBER}/[0-9a-f-]{36}\\.png$`));
@@ -128,6 +128,16 @@ describe("submitPaymentProof", () => {
         args: { invoice: INVOICE, method: "gcash", reference_no: "1234567890123", proof_path: db.uploads[0].path },
       },
     ]);
+  });
+
+  it("accepts a photo sent from the phone camera input (MEM-06-4)", async () => {
+    const fd = form(valid, null);
+    fd.set("proof", new File([], "", { type: "application/octet-stream" }));
+    fd.set("proof_camera", new File([PNG], "camera.png", { type: "image/png" }));
+    const state = await submit(fd);
+    expect(state.ok).toBe(true);
+    expect(db.uploads).toHaveLength(1);
+    expect(db.uploads[0].contentType).toBe("image/png");
   });
 
   it("accepts a bank transfer", async () => {

@@ -4,11 +4,11 @@ import { Clock, Download, Receipt } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { FormAlert } from "@/components/form-alert";
-import { Badge } from "@/components/ui/badge";
+import { Amount } from "@/components/dues/amount";
+import { InvoiceStatusBadge, PaymentStatusBadge } from "@/components/dues/status-badge";
 import { Button } from "@/components/ui/button";
 import { lastRejectedPayment, PAYMENT_METHOD_LABELS, pendingPayment } from "@/lib/domain/invoices";
 import { formatManilaDate, formatMemberDate } from "@/lib/domain/member-list";
-import { formatPhp } from "@/lib/domain/money";
 import { getMyOpenInvoiceGroups, type MyOpenInvoice } from "@/lib/invoices";
 import { getMySettledInvoices, type MySettledInvoice } from "@/lib/payments";
 import { requireUser } from "@/lib/auth/session";
@@ -26,7 +26,7 @@ function formatPeriod(start: string | null, end: string | null): string {
 /**
  * Dues & invoices (MEM-06-1): the signed-in member's own open invoices, per organization, with
  * invoice number, amount in ₱ and due date. For each one the member sends a GCash or
- * bank-transfer proof with the reference number; it then shows "Pending review" and the invoice
+ * bank-transfer proof with the reference number; it then shows "Waiting for review" and the invoice
  * stays open until an officer confirms it. MEM-06-2: a rejected proof shows the officer's reason
  * and the form again; "Paid and waived" lists settled invoices with the receipt PDF (paid) or the
  * waiver reason. loading.tsx and error.tsx cover the rest.
@@ -42,14 +42,14 @@ export default async function InvoicesPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Dues &amp; invoices</h1>
         <p className="text-sm text-muted-foreground">
           Pay by GCash or bank transfer using the details your club gave you, then send a screenshot and the reference
-          number here. Your invoice stays open until the treasurer confirms the payment.
+          number here. Your invoice stays unpaid until the treasurer confirms the payment.
         </p>
       </div>
 
       {withInvoices.length === 0 ? (
         <EmptyState
           icon={Receipt}
-          title="No open invoices"
+          title="No unpaid invoices"
           description={
             groups.length === 0
               ? "No membership is linked to your account yet."
@@ -113,16 +113,14 @@ function SettledItem({ invoice }: { invoice: MySettledInvoice }) {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-        <span className="font-semibold tabular-nums">{formatPhp(invoice.amountCentavos)}</span>
-        <Badge variant={invoice.status === "paid" ? "secondary" : "outline"}>
-          {invoice.status === "paid" ? "Paid" : "Waived"}
-        </Badge>
+        <Amount centavos={invoice.amountCentavos} className="font-semibold" />
+        <InvoiceStatusBadge status={invoice.status} />
         {invoice.receipt && (
           <Button asChild variant="outline" size="sm" className="h-11 sm:h-8">
             <a href={`/invoices/receipts/${invoice.receipt.id}`}>
               <Download aria-hidden="true" />
               Receipt {invoice.receipt.receiptNo}
-              <span className="sr-only"> (PDF)</span>
+              <span className="sr-only"> for invoice {invoice.invoiceNo} (PDF)</span>
             </a>
           </Button>
         )}
@@ -147,7 +145,9 @@ function InvoiceCard({ invoice }: { invoice: MyOpenInvoice }) {
         </div>
         <dl className="sm:text-right">
           <dt className="sr-only">Amount</dt>
-          <dd className="text-xl font-semibold tabular-nums">{formatPhp(invoice.amountCentavos)}</dd>
+          <dd className="text-xl font-semibold">
+            <Amount centavos={invoice.amountCentavos} />
+          </dd>
           <dt className="sr-only">Due date</dt>
           <dd className="text-sm text-muted-foreground">Due {formatMemberDate(invoice.dueOn)}</dd>
         </dl>
@@ -158,20 +158,21 @@ function InvoiceCard({ invoice }: { invoice: MyOpenInvoice }) {
           <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
             Proof sent {formatManilaDate(pending.created_at)} · {PAYMENT_METHOD_LABELS[pending.method]}
-            {pending.reference_no ? ` · Ref ${pending.reference_no}` : ""}. The treasurer will review it.
+            {pending.reference_no ? ` · Ref ${pending.reference_no}` : ""}. The treasurer will check it against their
+            records; this invoice stays unpaid until then.
           </span>
-          <Badge variant="secondary">Pending review</Badge>
+          <PaymentStatusBadge status="pending" />
         </div>
       ) : (
         <>
           {rejected && (
             <FormAlert>
-              Your proof sent {formatManilaDate(rejected.created_at)} was not accepted
-              {rejected.rejected_reason ? `: ${rejected.rejected_reason}` : "."} Check the amount and reference number,
-              then send a new proof.
+              Rejected: your proof sent {formatManilaDate(rejected.created_at)} was not accepted
+              {rejected.rejected_reason ? `. Reason: “${rejected.rejected_reason}”.` : "."} Check the amount and
+              reference number, then send a new proof.
             </FormAlert>
           )}
-          <PaymentProofForm invoiceId={invoice.id} />
+          <PaymentProofForm invoiceId={invoice.id} invoiceNo={invoice.invoiceNo} />
         </>
       )}
     </li>
