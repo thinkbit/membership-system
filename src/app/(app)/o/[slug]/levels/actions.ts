@@ -88,7 +88,11 @@ function revalidateLevelPages(slug: string) {
   revalidatePath(`/apply/${slug}`);
 }
 
-/** Best effort: a failed audit write must not undo a saved level, but it is logged on the server. */
+/**
+ * Best effort: a failed audit write must not undo a saved level, but it is logged on the server.
+ * Only for the reorder: creating, editing and archiving a level are logged by the database trigger
+ * membership_levels_audit (one row each, MEM-02-5), so calling this for them would log twice.
+ */
 async function audit(
   supabase: Awaited<ReturnType<typeof createClient>>,
   orgId: string,
@@ -106,18 +110,6 @@ async function audit(
     after,
   });
   if (error) console.error(`audit ${action} failed`, error.code);
-}
-
-function auditSnapshot(level: Level): Json {
-  return {
-    name: level.name,
-    description: level.description,
-    dues_centavos: level.dues_centavos,
-    period: level.period,
-    approval: level.approval,
-    max_members: level.max_members,
-    active: level.active,
-  };
 }
 
 /**
@@ -176,7 +168,7 @@ export async function saveLevel(
       .single();
     if (isLevelNameTakenError(error)) return nameTaken;
     if (error || !data) return { message: "We could not save the level. Please try again.", values };
-    await audit(supabase, org.id, "membership_level.create", data.id, null, { ...parsed.data, active: true });
+    // Audit row (membership_level.create): written by the membership_levels_audit trigger.
   } else {
     const { data, error } = await supabase
       .from("membership_levels")
@@ -188,7 +180,7 @@ export async function saveLevel(
     if (isLevelNameTakenError(error)) return nameTaken;
     // RLS filters a denied update to zero rows instead of raising an error.
     if (error || !data) return { message: "We could not save the level. Please try again.", values };
-    await audit(supabase, org.id, "membership_level.update", before.id, auditSnapshot(before), parsed.data);
+    // Audit row (membership_level.update, changed columns only): written by the trigger.
   }
 
   revalidateLevelPages(org.slug);
@@ -222,14 +214,7 @@ export async function setLevelArchived(
   if (error || !data) {
     return { message: `We could not ${archive ? "archive" : "restore"} the level. Please try again.` };
   }
-  await audit(
-    supabase,
-    org.id,
-    archive ? "membership_level.archive" : "membership_level.restore",
-    levelId,
-    { active: archive },
-    { active: !archive },
-  );
+  // Audit row (membership_level.update, active before and after): written by the trigger.
 
   revalidateLevelPages(org.slug);
   redirect(`/o/${org.slug}/levels?saved=${archive ? "archived" : "restored"}`);

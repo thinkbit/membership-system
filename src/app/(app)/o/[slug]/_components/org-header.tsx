@@ -3,6 +3,7 @@ import Link from "next/link";
 import { OrgBanner } from "@/components/org-banner";
 import { Badge } from "@/components/ui/badge";
 import { canViewApplications } from "@/lib/domain/application-review";
+import { canViewAuditLog } from "@/lib/domain/audit-log";
 import { canManageCustomFields } from "@/lib/domain/custom-field";
 import { canManageOrganization } from "@/lib/domain/organization-settings";
 import { canViewRenewals } from "@/lib/domain/renewals";
@@ -47,6 +48,11 @@ export function OrgHeader({ org }: { org: OrgSummary }) {
         {canManageOrganization(org.access) && (
           <Link href={`${base}/settings`} className={linkClass}>
             Settings
+          </Link>
+        )}
+        {canViewAuditLog(org.access) && (
+          <Link href={`${base}/audit`} className={linkClass}>
+            Audit log
           </Link>
         )}
         <Link href={base} className={linkClass}>
