@@ -95,7 +95,9 @@ grant execute on all functions in schema tests to anon, authenticated;
 \set org_a a0000000-0000-4000-8000-000000000001
 select id as ana, expires_on as ana_expires, email as ana_email from membership.members
 where org_id = :'org_a' and profile_id = 'b0000000-0000-4000-8000-000000000005' \gset
-select id as lapsed from membership.members where org_id = :'org_a' and status = 'lapsed' order by member_no limit 1 \gset
+-- A lapsed member on a level that expires (MEM-06-3: lifetime members never get an expiry).
+select m.id as lapsed from membership.members m join membership.membership_levels l on l.org_id = m.org_id and l.id = m.level_id
+where m.org_id = :'org_a' and m.status = 'lapsed' and l.period <> 'lifetime' order by m.member_no limit 1 \gset
 select value as receipts_a from membership.org_counters where org_id = :'org_a' and name = 'receipt_no' \gset
 select value as members_a from membership.org_counters where org_id = :'org_a' and name = 'member_no' \gset
 
