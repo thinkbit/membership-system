@@ -96,7 +96,7 @@ export function PaymentProofForm({ invoiceId }: { invoiceId: string }) {
           aria-describedby={describedBy(id("proof"), !!proofError, id("proof-hint"))}
         />
         <p id={id("proof-hint")} className="text-xs text-muted-foreground">
-          JPG, PNG, WebP or PDF, up to 5 MB. Only you and your club&apos;s officers can see it.
+          JPG, PNG or PDF, up to 5 MB. Only you and your club&apos;s officers can see it.
         </p>
         <FieldError id={id("proof")} message={proofError ?? undefined} />
       </div>

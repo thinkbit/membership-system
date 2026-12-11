@@ -177,25 +177,27 @@ export function issueInvoiceErrorMessage(error: RpcError): { field?: keyof Issue
 
 export const PAYMENT_PROOFS_BUCKET = "payment-proofs";
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+/** JPG, PNG or PDF only (MEM-06-3; the payment-proofs bucket and submit_payment() allow the same). */
 export const PROOF_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
-  "image/webp": "webp",
   "application/pdf": "pdf",
 } as const;
 export type ProofMime = keyof typeof PROOF_TYPES;
-export const PROOF_ACCEPT = ".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf";
+export const PROOF_ACCEPT = ".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf";
+export const PROOF_TYPE_MESSAGE = "Upload a JPG or PNG screenshot, or a PDF.";
 
 /** Real file type from the first bytes (the browser's type and file name are not trusted). */
 export function sniffProofType(bytes: Uint8Array): ProofMime | null {
-  return sniffCustomFieldFileType(bytes);
+  const type = sniffCustomFieldFileType(bytes);
+  return type !== null && type in PROOF_TYPES ? (type as ProofMime) : null;
 }
 
 /** Error message for a proof file, or null when it is acceptable. */
 export function validateProofFile(file: { size: number }, bytes: Uint8Array): string | null {
   if (file.size === 0 || bytes.length === 0) return "Choose the screenshot or PDF of your payment.";
   if (file.size > PROOF_MAX_BYTES || bytes.length > PROOF_MAX_BYTES) return "The file must be 5 MB or smaller.";
-  if (sniffProofType(bytes) === null) return "Upload a JPG, PNG or WebP screenshot, or a PDF.";
+  if (sniffProofType(bytes) === null) return PROOF_TYPE_MESSAGE;
   return null;
 }
 
@@ -261,6 +263,8 @@ export function submitPaymentErrorMessage(error: RpcError): { field?: keyof Subm
       return { message: "We could not find this invoice in your account." };
     case "invalid_proof":
       return { field: "proof", message: "We could not attach your file. Please upload it again." };
+    case "invalid_proof_type":
+      return { field: "proof", message: `${PROOF_TYPE_MESSAGE} The file must be 5 MB or smaller.` };
   }
   return { message: "We could not submit your payment. Please try again." };
 }
