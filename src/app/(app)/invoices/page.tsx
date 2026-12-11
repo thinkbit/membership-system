@@ -9,6 +9,7 @@ import { InvoiceStatusBadge, PaymentStatusBadge } from "@/components/dues/status
 import { Button } from "@/components/ui/button";
 import { lastRejectedPayment, PAYMENT_METHOD_LABELS, pendingPayment } from "@/lib/domain/invoices";
 import { formatManilaDate, formatMemberDate } from "@/lib/domain/member-list";
+import { formatPhp } from "@/lib/domain/money";
 import { getMyOpenInvoiceGroups, type MyOpenInvoice } from "@/lib/invoices";
 import { getMySettledInvoices, type MySettledInvoice } from "@/lib/payments";
 import { requireUser } from "@/lib/auth/session";
@@ -133,6 +134,8 @@ function InvoiceCard({ invoice }: { invoice: MyOpenInvoice }) {
   const pending = pendingPayment(invoice.payments);
   const rejected = lastRejectedPayment(invoice.payments);
   const headingId = `invoice-${invoice.id}`;
+  // MEM-06-5: some of the invoice is already confirmed as paid.
+  const partlyPaid = invoice.paidCentavos > 0;
 
   return (
     <li aria-labelledby={headingId} className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
@@ -144,20 +147,24 @@ function InvoiceCard({ invoice }: { invoice: MyOpenInvoice }) {
           <p className="text-xs text-muted-foreground">Period: {formatPeriod(invoice.periodStart, invoice.periodEnd)}</p>
         </div>
         <dl className="sm:text-right">
-          <dt className="sr-only">Amount</dt>
+          <dt className="sr-only">{partlyPaid ? "Balance" : "Amount"}</dt>
           <dd className="text-xl font-semibold">
-            <Amount centavos={invoice.amountCentavos} />
+            <Amount centavos={partlyPaid ? invoice.balanceCentavos : invoice.amountCentavos} />
+            {partlyPaid && <span className="text-sm font-normal text-muted-foreground"> left to pay</span>}
           </dd>
           <dt className="sr-only">Due date</dt>
           <dd className="text-sm text-muted-foreground">Due {formatMemberDate(invoice.dueOn)}</dd>
         </dl>
       </div>
 
+      {partlyPaid && <PartialPaymentSummary invoice={invoice} />}
+
       {pending ? (
         <div role="status" className="flex flex-wrap items-start gap-2 rounded-md border bg-muted/50 px-3 py-2 text-sm">
           <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            Proof sent {formatManilaDate(pending.created_at)} · {PAYMENT_METHOD_LABELS[pending.method]}
+            Proof of {formatPhp(pending.amount_centavos)} sent {formatManilaDate(pending.created_at)} ·{" "}
+            {PAYMENT_METHOD_LABELS[pending.method]}
             {pending.reference_no ? ` · Ref ${pending.reference_no}` : ""}. The treasurer will check it against their
             records; this invoice stays unpaid until then.
           </span>
@@ -172,9 +179,59 @@ function InvoiceCard({ invoice }: { invoice: MyOpenInvoice }) {
               reference number, then send a new proof.
             </FormAlert>
           )}
-          <PaymentProofForm invoiceId={invoice.id} invoiceNo={invoice.invoiceNo} />
+          <PaymentProofForm invoiceId={invoice.id} invoiceNo={invoice.invoiceNo} balanceCentavos={invoice.balanceCentavos} />
         </>
       )}
     </li>
+  );
+}
+
+/**
+ * MEM-06-5: a partly paid invoice shows the invoice amount, what is confirmed as paid, the balance
+ * and a receipt for each confirmed payment. The invoice stays unpaid until the balance is ₱0.00.
+ */
+function PartialPaymentSummary({ invoice }: { invoice: MyOpenInvoice }) {
+  const confirmed = invoice.payments.filter((p) => p.status === "confirmed");
+  return (
+    <div className="space-y-3 rounded-md border bg-muted/30 p-3 text-sm">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+        <dt className="text-muted-foreground">Invoice amount</dt>
+        <dd className="text-right">
+          <Amount centavos={invoice.amountCentavos} />
+        </dd>
+        <dt className="text-muted-foreground">Amount paid</dt>
+        <dd className="text-right">
+          <Amount centavos={invoice.paidCentavos} />
+        </dd>
+        <dt className="font-medium">Balance</dt>
+        <dd className="text-right font-semibold">
+          <Amount centavos={invoice.balanceCentavos} />
+        </dd>
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Partly paid. This invoice stays unpaid until the balance is paid and confirmed.
+      </p>
+      {confirmed.length > 0 && (
+        <ul className="space-y-1" aria-label={`Confirmed payments for invoice ${invoice.invoiceNo}`}>
+          {confirmed.map((payment) => (
+            <li key={payment.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <Amount centavos={payment.amount_centavos} /> · {PAYMENT_METHOD_LABELS[payment.method]}
+                {payment.reference_no ? ` · Ref ${payment.reference_no}` : ""}
+              </span>
+              {payment.receipt && (
+                <Button asChild variant="outline" size="sm" className="h-11 sm:h-8">
+                  <a href={`/invoices/receipts/${payment.receipt.id}`}>
+                    <Download aria-hidden="true" />
+                    Receipt {payment.receipt.receiptNo}
+                    <span className="sr-only"> for a partial payment on invoice {invoice.invoiceNo} (PDF)</span>
+                  </a>
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

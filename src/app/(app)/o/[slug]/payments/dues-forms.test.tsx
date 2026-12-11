@@ -60,7 +60,16 @@ describe("WaiveInvoiceForm", () => {
 });
 
 describe("PaymentProofForm", () => {
-  const html = renderToStaticMarkup(<PaymentProofForm invoiceId={ID} invoiceNo="INV-00056" />);
+  const html = renderToStaticMarkup(<PaymentProofForm invoiceId={ID} invoiceNo="INV-00056" balanceCentavos={70000} />);
+
+  it("asks for the amount paid, starting at the balance (MEM-06-5)", () => {
+    const input = new RegExp(`<input[^>]*id="amount-${ID}"[^>]*>`).exec(html)?.[0] ?? "";
+    expect(input).toContain('name="amount"');
+    expect(input).toContain('value="700.00"');
+    expect(input).toContain('inputMode="decimal"');
+    expect(html).toMatch(new RegExp(`<label[^>]*for="amount-${ID}"[^>]*>Amount you paid \\(₱\\)</label>`));
+    expect(html).toContain("Up to ₱700.00, the balance of INV-00056");
+  });
 
   it("offers the gallery / files picker with JPG, PNG and PDF", () => {
     const input = new RegExp(`<input[^>]*id="proof-${ID}"[^>]*>`).exec(html)?.[0] ?? "";

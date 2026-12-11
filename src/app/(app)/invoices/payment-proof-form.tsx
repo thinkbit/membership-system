@@ -15,6 +15,7 @@ import {
   PROOF_MAX_BYTES,
   PROOF_TYPE_MESSAGE,
 } from "@/lib/domain/invoices";
+import { formatPhp } from "@/lib/domain/money";
 import { formatFileSize, proofPreviewKind } from "@/lib/domain/proof-preview";
 
 type Preview = { name: string; size: number; kind: "image" | "pdf"; url: string | null };
@@ -28,8 +29,21 @@ type Preview = { name: string; size: number; kind: "image" | "pdf"; url: string 
  * camera directly. Either way the chosen file is previewed (image thumbnail, or the PDF's name and
  * size) before sending, and "Remove" clears it. The camera photo is moved into the main `proof`
  * input when the browser allows it; otherwise it is sent as `proof_camera` (pickProofFile()).
+ *
+ * MEM-06-5: "Amount you paid" starts at the balance; a smaller amount is a partial payment and the
+ * invoice stays unpaid until the rest is confirmed. More than the balance is refused (here, in the
+ * server action and in the database).
  */
-export function PaymentProofForm({ invoiceId, invoiceNo }: { invoiceId: string; invoiceNo: string }) {
+export function PaymentProofForm({
+  invoiceId,
+  invoiceNo,
+  balanceCentavos,
+}: {
+  invoiceId: string;
+  invoiceNo: string;
+  /** What is left to pay on the invoice (centavos). */
+  balanceCentavos: number;
+}) {
   const [state, formAction, pending] = useActionState<SubmitPaymentState, FormData>(submitPaymentProof, {});
   const [fileError, setFileError] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -40,7 +54,8 @@ export function PaymentProofForm({ invoiceId, invoiceNo }: { invoiceId: string; 
   const previewRef = useRef<HTMLDivElement>(null);
   const errors = state.errors ?? {};
   const proofError = fileError ?? (proofChosen ? undefined : errors.proof);
-  const values = state.values ?? { method: "gcash", reference_no: "" };
+  const balanceLabel = formatPhp(balanceCentavos);
+  const values = state.values ?? { method: "gcash", reference_no: "", amount: balanceLabel.replace("₱", "") };
   const id = (name: string) => `${name}-${invoiceId}`;
 
   // Free the object URL of the previous preview.
@@ -141,6 +156,24 @@ export function PaymentProofForm({ invoiceId, invoiceNo }: { invoiceId: string; 
         </div>
         <FieldError id={id("method")} message={errors.method} />
       </fieldset>
+
+      <div className="space-y-2">
+        <Label htmlFor={id("amount")}>Amount you paid (₱)</Label>
+        <Input
+          id={id("amount")}
+          name="amount"
+          defaultValue={values.amount ?? ""}
+          inputMode="decimal"
+          autoComplete="off"
+          className="h-11 sm:h-9 sm:max-w-48"
+          aria-invalid={errors.amount ? true : undefined}
+          aria-describedby={describedBy(id("amount"), !!errors.amount, id("amount-hint"))}
+        />
+        <p id={id("amount-hint")} className="text-xs text-muted-foreground">
+          Up to {balanceLabel}, the balance of {invoiceNo}. You can pay part of it now and the rest later.
+        </p>
+        <FieldError id={id("amount")} message={errors.amount} />
+      </div>
 
       <div className="space-y-2">
         <Label htmlFor={id("reference_no")}>Reference number</Label>
