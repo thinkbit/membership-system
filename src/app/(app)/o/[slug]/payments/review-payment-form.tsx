@@ -29,6 +29,11 @@ type ReviewPaymentFormProps = {
   amountLabel: string;
   /** What confirming does to the membership, e.g. "Ana becomes active until 31 Dec 2027." */
   confirmEffect: string;
+  /**
+   * MEM-06-5: the balance left after confirming a partial payment (e.g. "₱700.00"). When set, the
+   * dialog says the invoice stays unpaid instead of being marked paid.
+   */
+  balanceAfterLabel?: string;
 };
 
 export const textareaClass = cn(
@@ -42,7 +47,15 @@ export const textareaClass = cn(
  * will happen; its button submits the form. Rejecting needs a reason first (it is emailed to the
  * member). The server action checks everything again.
  */
-export function ReviewPaymentForm({ slug, paymentId, memberName, invoiceNo, amountLabel, confirmEffect }: ReviewPaymentFormProps) {
+export function ReviewPaymentForm({
+  slug,
+  paymentId,
+  memberName,
+  invoiceNo,
+  amountLabel,
+  confirmEffect,
+  balanceAfterLabel,
+}: ReviewPaymentFormProps) {
   const [state, formAction, pending] = useActionState<ReviewPaymentState, FormData>(
     reviewPayment.bind(null, slug, paymentId),
     {},
@@ -146,7 +159,9 @@ export function ReviewPaymentForm({ slug, paymentId, memberName, invoiceNo, amou
             <AlertDialogDescription>
               {open === "reject"
                 ? `Invoice ${invoiceNo} stays unpaid and ${memberName} can send a new proof. They get an email with this reason:`
-                : `Invoice ${invoiceNo} is marked paid and a receipt is issued with the next receipt number. ${confirmEffect}`}
+                : balanceAfterLabel
+                  ? `This is a partial payment. A receipt is issued with the next receipt number and invoice ${invoiceNo} stays unpaid with a balance of ${balanceAfterLabel}. The membership changes when the balance is paid.`
+                  : `Invoice ${invoiceNo} is marked paid and a receipt is issued with the next receipt number. ${confirmEffect}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {open === "reject" && dialog && (

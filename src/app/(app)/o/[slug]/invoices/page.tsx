@@ -125,7 +125,10 @@ function InvoiceList({ invoices, slug, canWaive }: { invoices: OrgInvoiceRow[]; 
                   <MemberLink invoice={invoice} slug={slug} />
                 </p>
               </div>
-              <Amount centavos={invoice.amountCentavos} className="text-right font-semibold" />
+              <div className="text-right">
+                <Amount centavos={invoice.amountCentavos} className="font-semibold" />
+                <PaidAndBalance invoice={invoice} />
+              </div>
             </div>
             <p className="text-xs text-muted-foreground">
               Due {formatMemberDate(invoice.dueOn)} · Period {formatPeriod(invoice)}
@@ -179,8 +182,9 @@ function InvoiceList({ invoices, slug, canWaive }: { invoices: OrgInvoiceRow[]; 
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">{formatPeriod(invoice)}</td>
                 <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{formatMemberDate(invoice.dueOn)}</td>
-                <td className="px-4 py-3 text-right font-semibold">
-                  <Amount centavos={invoice.amountCentavos} />
+                <td className="px-4 py-3 text-right">
+                  <Amount centavos={invoice.amountCentavos} className="font-semibold" />
+                  <PaidAndBalance invoice={invoice} />
                 </td>
                 <td className="px-4 py-3">
                   <InvoiceStatusBadge status={invoice.status} />
@@ -210,6 +214,32 @@ function MemberLink({ invoice, slug }: { invoice: OrgInvoiceRow; slug: string })
   );
 }
 
+/**
+ * MEM-06-5: an open invoice with confirmed partial payments shows the amount paid and the balance
+ * (and a waived one what was paid before the waiver). Nothing for unpaid or fully paid invoices.
+ */
+function PaidAndBalance({ invoice }: { invoice: OrgInvoiceRow }) {
+  if (invoice.paidCentavos <= 0 || invoice.status === "paid") return null;
+  return (
+    <dl className="mt-0.5 text-xs text-muted-foreground">
+      <div className="flex justify-end gap-1">
+        <dt>Paid</dt>
+        <dd>
+          <Amount centavos={invoice.paidCentavos} />
+        </dd>
+      </div>
+      {invoice.status === "open" && (
+        <div className="flex justify-end gap-1 font-medium text-foreground">
+          <dt>Balance</dt>
+          <dd>
+            <Amount centavos={invoice.balanceCentavos} />
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
 function WaivedReason({ invoice }: { invoice: OrgInvoiceRow }) {
   if (invoice.status !== "waived" || !invoice.waivedReason) return null;
   return (
@@ -228,23 +258,24 @@ function InvoiceActions({ invoice, slug, canWaive }: { invoice: OrgInvoiceRow; s
           Proof waiting for review<span className="sr-only"> for {invoice.invoiceNo}</span>
         </Link>
       )}
-      {invoice.receipt && (
+      {invoice.receipts.map((receipt) => (
         <a
-          href={`/o/${slug}/receipts/${invoice.receipt.id}`}
+          key={receipt.id}
+          href={`/o/${slug}/receipts/${receipt.id}`}
           className={`${linkClass} inline-flex min-h-11 items-center gap-1 text-sm font-medium whitespace-nowrap md:min-h-0`}
         >
           <Download aria-hidden="true" className="size-4" />
-          Receipt {invoice.receipt.receiptNo}
+          Receipt {receipt.receiptNo}
           <span className="sr-only"> for {invoice.invoiceNo} (PDF)</span>
         </a>
-      )}
+      ))}
       {canWaive && invoice.status === "open" && invoice.pendingPayments === 0 && (
         <WaiveInvoiceForm
           slug={slug}
           invoiceId={invoice.id}
           invoiceNo={invoice.invoiceNo}
           memberName={invoice.memberName}
-          amountLabel={formatPhp(invoice.amountCentavos)}
+          amountLabel={formatPhp(invoice.paidCentavos > 0 ? invoice.balanceCentavos : invoice.amountCentavos)}
         />
       )}
     </>

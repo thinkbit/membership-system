@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { CircleCheck, Download, FileText, History, Wallet } from "lucide-react";
+import { BarChart3, CircleCheck, Download, FileText, History, Wallet } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Amount } from "@/components/dues/amount";
@@ -11,6 +11,7 @@ import { manilaToday } from "@/lib/domain/dashboard";
 import { PAYMENT_METHOD_LABELS } from "@/lib/domain/invoices";
 import { formatManilaDate, formatMemberDate } from "@/lib/domain/member-list";
 import { formatPhp } from "@/lib/domain/money";
+import { confirmOutcome } from "@/lib/domain/partial-payments";
 import { canReviewPayments, canViewPayments, describeMembershipChange, membershipAfterPayment } from "@/lib/domain/payments";
 import { getOrganizationBySlug } from "@/lib/orgs";
 import {
@@ -60,8 +61,15 @@ export default async function PaymentsPage({ params, searchParams }: PageProps<"
         <p className="text-sm text-muted-foreground">
           Check each proof against your GCash or bank records before confirming. Confirming marks the invoice paid,
           extends the membership and issues a receipt. Rejecting keeps the invoice unpaid so the member can send a new
-          proof.
+          proof. A partial payment gets its own receipt and the invoice stays unpaid until the balance is paid.
         </p>
+        <Link
+          href={`/o/${org.slug}/payments/report`}
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-0"
+        >
+          <BarChart3 aria-hidden="true" className="size-4" />
+          Payments report
+        </Link>
       </div>
 
       {justReviewed && <ReviewedNotice slug={org.slug} payment={justReviewed} />}
@@ -146,9 +154,9 @@ function ReviewedNotice({ slug, payment }: { slug: string; payment: ReviewedPaym
       <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
       <span className="min-w-0 flex-1">
         {payment.status === "confirmed"
-          ? `Payment for ${payment.invoiceNo} confirmed. ${payment.memberName}'s invoice is paid${
-              payment.receipt ? ` and receipt ${payment.receipt.receiptNo} was issued` : ""
-            }.`
+          ? `Payment for ${payment.invoiceNo} confirmed${
+              payment.invoiceStatus === "open" ? ` as a partial payment. The invoice stays unpaid` : `. ${payment.memberName}'s invoice is paid`
+            }${payment.receipt ? ` and receipt ${payment.receipt.receiptNo} was issued` : ""}.`
           : `Payment for ${payment.invoiceNo} rejected. The invoice stays unpaid and ${payment.memberName} was emailed the reason.`}
       </span>
       {payment.receipt && (
@@ -178,7 +186,9 @@ function QueueItem({
 }) {
   const headingId = `payment-${payment.id}`;
   const amountLabel = formatPhp(payment.amountCentavos);
-  const amountMismatch = payment.amountCentavos !== payment.invoiceAmountCentavos;
+  // MEM-06-5: compare with what is left to pay, not the whole invoice.
+  const outcome = confirmOutcome(payment.invoiceAmountCentavos, payment.invoicePaidCentavos, payment.amountCentavos);
+  const balanceCentavos = payment.invoiceAmountCentavos - payment.invoicePaidCentavos;
   return (
     <li aria-labelledby={headingId} className="grid gap-4 rounded-xl border bg-card p-4 sm:p-6 md:grid-cols-[minmax(0,16rem)_1fr]">
       <ProofPreview payment={payment} />
@@ -216,13 +226,42 @@ function QueueItem({
           <dt className="text-muted-foreground">Invoice amount</dt>
           <dd>
             <Amount centavos={payment.invoiceAmountCentavos} />
-            {amountMismatch && (
+          </dd>
+          {payment.invoicePaidCentavos > 0 && (
+            <>
+              <dt className="text-muted-foreground">Already paid</dt>
+              <dd>
+                <Amount centavos={payment.invoicePaidCentavos} />
+              </dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">Balance</dt>
+          <dd>
+            <Amount centavos={Math.max(balanceCentavos, 0)} />
+            {outcome.kind === "partial" && (
+              <Badge variant="secondary" className="ml-2">
+                Partial payment
+              </Badge>
+            )}
+            {outcome.kind === "exceeds" && (
               <Badge variant="destructive" className="ml-2">
-                Does not match
+                More than the balance
               </Badge>
             )}
           </dd>
         </dl>
+
+        {outcome.kind === "partial" && payment.invoiceStatus === "open" && (
+          <p className="text-sm text-muted-foreground">
+            After confirming, {formatPhp(outcome.balanceCentavos)} is still to be paid on {payment.invoiceNo}.
+          </p>
+        )}
+        {outcome.kind === "exceeds" && payment.invoiceStatus === "open" && (
+          <p className="text-sm text-muted-foreground">
+            This payment is more than the balance, so it cannot be confirmed. Reject it so the member can send the right
+            amount.
+          </p>
+        )}
 
         {payment.invoiceStatus !== "open" ? (
           <p className="text-sm text-muted-foreground">
@@ -238,6 +277,7 @@ function QueueItem({
             invoiceNo={payment.invoiceNo}
             amountLabel={amountLabel}
             confirmEffect={confirmEffect}
+            balanceAfterLabel={outcome.kind === "partial" ? formatPhp(outcome.balanceCentavos) : undefined}
           />
         ) : (
           <PaymentStatusBadge status="pending" />

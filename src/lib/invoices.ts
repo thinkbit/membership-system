@@ -1,5 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import type { InvoiceStatus, PaymentStatus } from "@/lib/domain/invoices";
+import { invoiceBalance } from "@/lib/domain/partial-payments";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -28,6 +29,8 @@ export type MemberPayment = {
   created_at: string;
   /** MEM-06-2: why an officer rejected the proof. */
   rejected_reason: string | null;
+  /** MEM-06-5: the receipt of a confirmed (partial) payment. */
+  receipt: { id: string; receiptNo: string } | null;
 };
 
 export type MyOpenInvoice = {
@@ -37,6 +40,9 @@ export type MyOpenInvoice = {
   dueOn: string;
   periodStart: string | null;
   periodEnd: string | null;
+  /** MEM-06-5: confirmed payments so far and what is left to pay (centavos). */
+  paidCentavos: number;
+  balanceCentavos: number;
   payments: MemberPayment[];
 };
 
@@ -79,7 +85,8 @@ export async function getMyOpenInvoiceGroups(): Promise<MyInvoiceGroup[]> {
   const mine = new Set(members.map((m) => `${m.org_id}/${m.id}`));
   const invoices = (invoicesRes.data ?? []).filter((i) => mine.has(`${i.org_id}/${i.member_id}`));
 
-  let payments: (MemberPayment & { invoice_id: string })[] = [];
+  let payments: (Omit<MemberPayment, "receipt"> & { invoice_id: string })[] = [];
+  const receiptByPayment = new Map<string, { id: string; receiptNo: string }>();
   if (invoices.length > 0) {
     const paymentsRes = await supabase
       .from("payments")
@@ -91,6 +98,13 @@ export async function getMyOpenInvoiceGroups(): Promise<MyInvoiceGroup[]> {
       .order("created_at", { ascending: false });
     if (paymentsRes.error) throw new InvoicesLoadError(paymentsRes.error.code);
     payments = paymentsRes.data ?? [];
+    // MEM-06-5: receipts of partial payments already confirmed on these open invoices.
+    const confirmedIds = payments.filter((p) => p.status === "confirmed").map((p) => p.id);
+    if (confirmedIds.length > 0) {
+      const receiptsRes = await supabase.from("receipts").select("id, payment_id, receipt_no").in("payment_id", confirmedIds);
+      if (receiptsRes.error) throw new InvoicesLoadError(receiptsRes.error.code);
+      for (const r of receiptsRes.data ?? []) receiptByPayment.set(r.payment_id, { id: r.id, receiptNo: r.receipt_no });
+    }
   }
 
   const orgName = new Map((orgsRes.data ?? []).map((o) => [o.id, o.name]));
@@ -102,16 +116,22 @@ export async function getMyOpenInvoiceGroups(): Promise<MyInvoiceGroup[]> {
         memberNo: m.member_no,
         invoices: invoices
           .filter((i) => i.member_id === m.id)
-          .map((i) => ({
-            id: i.id,
-            invoiceNo: i.invoice_no,
-            amountCentavos: i.amount_centavos,
-            dueOn: i.due_on,
-            periodStart: i.period_start,
-            periodEnd: i.period_end,
-            payments: payments
-              .filter((p) => p.invoice_id === i.id)
-              .map((p) => ({
+          .map((i) => {
+            const own = payments.filter((p) => p.invoice_id === i.id);
+            const balance = invoiceBalance(
+              i.amount_centavos,
+              own.map((p) => ({ status: p.status, amountCentavos: p.amount_centavos })),
+            );
+            return {
+              id: i.id,
+              invoiceNo: i.invoice_no,
+              amountCentavos: i.amount_centavos,
+              dueOn: i.due_on,
+              periodStart: i.period_start,
+              periodEnd: i.period_end,
+              paidCentavos: balance.paidCentavos,
+              balanceCentavos: balance.balanceCentavos,
+              payments: own.map((p) => ({
                 id: p.id,
                 status: p.status,
                 method: p.method,
@@ -119,8 +139,10 @@ export async function getMyOpenInvoiceGroups(): Promise<MyInvoiceGroup[]> {
                 amount_centavos: p.amount_centavos,
                 created_at: p.created_at,
                 rejected_reason: p.rejected_reason,
+                receipt: receiptByPayment.get(p.id) ?? null,
               })),
-          })),
+            };
+          }),
       }),
     )
     .sort((a, b) => a.orgName.localeCompare(b.orgName));
@@ -148,8 +170,11 @@ export type OrgInvoiceRow = {
   createdAt: string;
   /** MEM-06-2: why the invoice was waived (status waived only). */
   waivedReason: string | null;
-  /** MEM-06-2: the receipt of the confirmed payment (status paid only). */
-  receipt: { id: string; receiptNo: string } | null;
+  /** MEM-06-5: confirmed payments so far and what is left to pay (centavos). */
+  paidCentavos: number;
+  balanceCentavos: number;
+  /** MEM-06-2 / MEM-06-5: the receipts of the confirmed payments, oldest first. */
+  receipts: { id: string; receiptNo: string }[];
 };
 
 export type BillableMember = {
@@ -178,9 +203,10 @@ export async function getOrgInvoices(orgId: string): Promise<OrgInvoiceRow[]> {
     supabase.from("members").select("id, full_name, member_no").eq("org_id", orgId).in("id", memberIds),
     supabase
       .from("payments")
-      .select("id, invoice_id, status")
+      .select("id, invoice_id, status, amount_centavos, confirmed_at")
       .eq("org_id", orgId)
       .in("status", ["pending", "confirmed"])
+      .order("confirmed_at", { ascending: true, nullsFirst: false })
       .in(
         "invoice_id",
         invoices.map((i) => i.id),
@@ -191,38 +217,51 @@ export async function getOrgInvoices(orgId: string): Promise<OrgInvoiceRow[]> {
 
   const memberById = new Map((membersRes.data ?? []).map((m) => [m.id, m]));
   const pending = new Map<string, number>();
-  const confirmedPayment = new Map<string, string>();
+  const confirmedPayments = new Map<string, { id: string; amountCentavos: number }[]>();
   for (const p of paymentsRes.data ?? []) {
     if (p.status === "pending") pending.set(p.invoice_id, (pending.get(p.invoice_id) ?? 0) + 1);
-    else confirmedPayment.set(p.invoice_id, p.id);
+    else confirmedPayments.set(p.invoice_id, [...(confirmedPayments.get(p.invoice_id) ?? []), { id: p.id, amountCentavos: p.amount_centavos }]);
   }
+  const confirmedIds = [...confirmedPayments.values()].flat().map((p) => p.id);
   const receiptByPayment = new Map<string, { id: string; receiptNo: string }>();
-  if (confirmedPayment.size > 0) {
+  if (confirmedIds.length > 0) {
     const receiptsRes = await supabase
       .from("receipts")
       .select("id, payment_id, receipt_no")
       .eq("org_id", orgId)
-      .in("payment_id", [...confirmedPayment.values()]);
+      .in("payment_id", confirmedIds);
     if (receiptsRes.error) throw new InvoicesLoadError(receiptsRes.error.code);
     for (const r of receiptsRes.data ?? []) receiptByPayment.set(r.payment_id, { id: r.id, receiptNo: r.receipt_no });
   }
 
-  return invoices.map((i) => ({
-    id: i.id,
-    invoiceNo: i.invoice_no,
-    memberId: i.member_id,
-    memberName: memberById.get(i.member_id)?.full_name ?? "—",
-    memberNo: memberById.get(i.member_id)?.member_no ?? null,
-    amountCentavos: i.amount_centavos,
-    dueOn: i.due_on,
-    periodStart: i.period_start,
-    periodEnd: i.period_end,
-    status: i.status,
-    pendingPayments: pending.get(i.id) ?? 0,
-    createdAt: i.created_at,
-    waivedReason: i.status === "waived" ? i.waived_reason : null,
-    receipt: i.status === "paid" ? (receiptByPayment.get(confirmedPayment.get(i.id) ?? "") ?? null) : null,
-  }));
+  return invoices.map((i) => {
+    const confirmed = confirmedPayments.get(i.id) ?? [];
+    const balance = invoiceBalance(
+      i.amount_centavos,
+      confirmed.map((p) => ({ status: "confirmed", amountCentavos: p.amountCentavos })),
+    );
+    return {
+      id: i.id,
+      invoiceNo: i.invoice_no,
+      memberId: i.member_id,
+      memberName: memberById.get(i.member_id)?.full_name ?? "—",
+      memberNo: memberById.get(i.member_id)?.member_no ?? null,
+      amountCentavos: i.amount_centavos,
+      dueOn: i.due_on,
+      periodStart: i.period_start,
+      periodEnd: i.period_end,
+      status: i.status,
+      pendingPayments: pending.get(i.id) ?? 0,
+      createdAt: i.created_at,
+      waivedReason: i.status === "waived" ? i.waived_reason : null,
+      paidCentavos: balance.paidCentavos,
+      balanceCentavos: i.status === "open" ? balance.balanceCentavos : 0,
+      receipts: confirmed.flatMap((p) => {
+        const receipt = receiptByPayment.get(p.id);
+        return receipt ? [receipt] : [];
+      }),
+    };
+  });
 }
 
 /** Members who can be invoiced (not applicants, rejected or archived), by name, with their level's dues. */

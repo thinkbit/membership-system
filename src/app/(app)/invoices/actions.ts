@@ -17,13 +17,14 @@ import {
   type SubmitPaymentFieldErrors,
   type SubmitPaymentValues,
 } from "@/lib/domain/invoices";
+import { invoiceBalance, parsePaymentAmount } from "@/lib/domain/partial-payments";
 import { createClient } from "@/lib/supabase/server";
 
 export type SubmitPaymentState = {
   ok?: boolean;
   message?: string;
   errors?: SubmitPaymentFieldErrors;
-  values?: Omit<SubmitPaymentValues, "invoice_id">;
+  values?: Omit<SubmitPaymentValues, "invoice_id"> & { amount?: string };
 };
 
 const GENERIC_ERROR = "We could not submit your payment. Please try again.";
@@ -34,7 +35,8 @@ const GENERIC_ERROR = "We could not submit your payment. Please try again.";
  * (members.profile_id = caller) before anything is uploaded. The proof goes to
  * payment-proofs/<org_id>/<member_id>/<uuid>.<ext> (no client file name); the type is read from
  * the bytes. membership.submit_payment() checks ownership, the open status, the pending proof,
- * the reference number and the file again, and sets the amount from the invoice.
+ * the reference number and the file again. MEM-06-5: the amount is at most the invoice's balance
+ * (checked here before uploading and again by the database).
  */
 export async function submitPaymentProof(_prev: SubmitPaymentState, formData: FormData): Promise<SubmitPaymentState> {
   const user = await requireUser();
@@ -43,7 +45,8 @@ export async function submitPaymentProof(_prev: SubmitPaymentState, formData: Fo
     method: formData.get("method")?.toString() ?? "",
     reference_no: formData.get("reference_no")?.toString() ?? "",
   };
-  const values = { method: raw.method, reference_no: raw.reference_no };
+  const amountRaw = formData.get("amount")?.toString() ?? "";
+  const values = { method: raw.method, reference_no: raw.reference_no, amount: amountRaw };
 
   const parsed = parseSubmitPayment(raw);
   const errors: SubmitPaymentFieldErrors = parsed.ok ? {} : { ...parsed.errors };
@@ -67,7 +70,7 @@ export async function submitPaymentProof(_prev: SubmitPaymentState, formData: Fo
   // Ownership and state checks before uploading (members cannot delete a proof once uploaded).
   const { data: invoice, error: invoiceError } = await supabase
     .from("invoices")
-    .select("id, org_id, member_id, status")
+    .select("id, org_id, member_id, status, amount_centavos")
     .eq("id", parsed.data.invoice_id)
     .maybeSingle();
   if (invoiceError) return { ok: false, message: GENERIC_ERROR, values };
@@ -86,16 +89,24 @@ export async function submitPaymentProof(_prev: SubmitPaymentState, formData: Fo
     return { ok: false, message: submitPaymentErrorMessage({ hint: "invoice_not_open" }).message, values };
   }
 
-  const { count: pendingCount, error: pendingError } = await supabase
+  const { data: invoicePayments, error: paymentsError } = await supabase
     .from("payments")
-    .select("id", { count: "exact", head: true })
+    .select("status, amount_centavos")
     .eq("org_id", invoice.org_id)
     .eq("invoice_id", invoice.id)
-    .eq("status", "pending");
-  if (pendingError) return { ok: false, message: GENERIC_ERROR, values };
-  if ((pendingCount ?? 0) > 0) {
+    .in("status", ["pending", "confirmed"]);
+  if (paymentsError) return { ok: false, message: GENERIC_ERROR, values };
+  if ((invoicePayments ?? []).some((p) => p.status === "pending")) {
     return { ok: false, message: submitPaymentErrorMessage({ hint: "payment_pending" }).message, values };
   }
+
+  // MEM-06-5: the member may pay part of the balance (empty = all of it), never more.
+  const { balanceCentavos } = invoiceBalance(
+    invoice.amount_centavos,
+    (invoicePayments ?? []).map((p) => ({ status: p.status, amountCentavos: p.amount_centavos })),
+  );
+  const amount = parsePaymentAmount(amountRaw, balanceCentavos);
+  if (!amount.ok) return { ok: false, errors: { amount: amount.message }, values };
 
   const path = paymentProofPath(invoice.org_id, invoice.member_id, randomUUID(), mime);
   const { error: uploadError } = await supabase.storage
@@ -108,6 +119,7 @@ export async function submitPaymentProof(_prev: SubmitPaymentState, formData: Fo
     method: parsed.data.method,
     reference_no: parsed.data.reference_no,
     proof_path: path,
+    amount_centavos: amount.centavos,
   });
   if (error) {
     if (!error.hint) console.error("submit_payment failed", error.code);
