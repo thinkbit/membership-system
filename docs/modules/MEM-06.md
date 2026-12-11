@@ -37,3 +37,55 @@ Errors carry a `hint` that `issueInvoiceErrorMessage()` / `submitPaymentErrorMes
 ### Not in this stage
 
 Payments queue (confirm/reject), receipts and PDF, marking paid / extending membership, waivers, and the officer email on proof submission are MEM-06-2. `/admin/payments` (platform admin) is still a placeholder.
+
+## Complete (MEM-06-2)
+
+### Screens
+
+- **`/o/[slug]/payments`** (org header "Payments", for officers and platform admins): the **payments queue**. Every pending proof, oldest first, with the **proof image** (or an "Open PDF proof" link; short-lived signed Storage link), member, invoice number and period, **amount**, **method**, **reference number**, date sent, and the invoice amount with a "Does not match" badge when they differ. Owners, admins and treasurers **Confirm** or **Reject** each one; each button opens a dialog that says what will happen (for confirm: "Invoice INV-00012 is marked paid and a receipt is issued with the next receipt number. Ana becomes active until 31 Dec 2027."). Rejecting needs a **reason** (3–500 characters), which the member sees. After a review the page shows a notice with the receipt download. Below, **Recently reviewed** (50 newest): status, who reviewed and when, the rejection reason, and the **receipt PDF** link. Platform admins see the queue read-only; members get 403. Empty states for both lists, `loading.tsx`, `error.tsx`.
+- **`/o/[slug]/receipts/[receiptId]`**: the receipt **PDF** (download) for officers and platform admins of the org. The receipt must belong to the org from the slug.
+- **`/o/[slug]/invoices`** (from MEM-06-1): an open invoice without a pending proof has a **Waive** button that opens a form needing a **reason**; the invoice then shows **Waived** with the reason. Paid invoices link to their receipt PDF; "Proof to review" links to the queue.
+- **`/invoices`** (member, from MEM-06-1): a rejected proof shows the officer's **reason** with the upload form again; a new section **Paid and waived** lists settled invoices with the **receipt PDF** (paid) or the waiver reason.
+- **`/invoices/receipts/[receiptId]`**: the member's own receipt PDF (only receipts of the caller's member rows; 404 otherwise).
+- **`/admin/payments`** (platform admin): read-only count of proofs to review and open invoices per organization, linking to each org's queue (replaces the placeholder).
+
+### Rules
+
+- **Confirm** (owner/admin/treasurer, pending payment, open invoice): the payment becomes `confirmed` with `confirmed_by` = the officer and `confirmed_at` = now; the invoice becomes `paid`; the member is activated or extended (below); **one receipt** is issued with the org's next `receipt_no` (`OR-` + 5 digits, same format as the seed); a `payment.confirmed` email is queued to the member's address from the database; `audit_log` gets `payment.confirm` with before/after. All in one transaction, so a refused confirm uses no receipt number.
+- **Membership after a paid or waived invoice** (`membershipAfterPayment()` in `src/lib/domain/payments.ts` = `membership.membership_after_payment()`):
+  - the covered period ends on the invoice's period end, or one level period from its start (or today) when it has none (`renewal_period_end()`: 31 Dec for calendar-year orgs, +1 year −1 day for anniversary, +1 month −1 day for monthly); a lifetime level without a period end means no expiry;
+  - `expires_on` moves to that end and is **never shortened**; an empty `joined_on` becomes the earlier of today and the period start;
+  - `pending_payment`, `grace` and `lapsed` become **active** when the new expiry is today or later; `active` stays active (extended by one period: renewal invoices start the day after the expiry); `suspended` stays suspended (dates still extend); archived and other members are unchanged;
+  - a status change is recorded in `member_status_history` with the reason "Payment confirmed for invoice INV-…" (or "Invoice INV-… waived: …") and the officer; a `pending_payment` member without a member number gets the next one.
+- **Reject** (pending payment, reason 3–500 characters): the payment becomes `rejected` with the reason, reviewer and time; the **invoice stays open** and the member can send a new proof (the reference number is free again); a `payment.rejected` email with the reason is queued; `audit_log` `payment.reject`.
+- **Waive** (open invoice, reason 3–500 characters, refused while a proof waits for review): the invoice becomes `waived` with `waived_reason`; the waived period counts as covered, so the member is activated / extended like a paid invoice (otherwise a waived renewal would still lapse them); `audit_log` `invoice.waive`. Paid, void and waived invoices cannot be waived.
+- **Receipt PDF:** generated on request from the receipt row (no file is stored; `receipts.pdf_path` stays empty for new receipts). A4, org name, receipt number, date and time (Manila), member and member number, invoice and period, method and reference, and the **amount in ₱** (2 decimals). It notes that it acknowledges payment of dues and is **not a BIR-registered official receipt**. Built with a small dependency-free PDF writer (`src/lib/pdf/simple-pdf.ts`, standard Helvetica, WinAnsi text so ñ/é work; the ₱ sign is drawn as a P with two bars because the standard fonts have no ₱ glyph).
+
+Server actions: `src/app/(app)/o/[slug]/payments/actions.ts` (`reviewPayment`, confirm or reject) and `src/app/(app)/o/[slug]/invoices/actions.ts` (`waiveInvoice`); both validate with zod, look the row up inside the org from the slug, and the database checks everything again. Loaders: `src/lib/payments.ts`.
+
+### Database
+
+Migration `20261211010808_dues_payments_complete.sql`:
+
+| Change | Purpose |
+|---|---|
+| `payments.rejected_reason` | Why the proof was rejected (1–500 characters, only on rejected payments) |
+| `membership_after_payment(status, joined_on, expires_on, period_start, period_end, level_period, membership_year, today)` | Pure rule above (immutable) |
+| `apply_invoice_to_membership(invoice, reason)` | Internal, SECURITY DEFINER, no grants. Locks the member, applies the rule, gives a member number when needed |
+| `confirm_payment(payment)` | SECURITY DEFINER. Finance officers of the payment's org (P0002 `payment_not_found` for anyone else, so "not yours" and "missing" look the same). Refuses a reviewed payment (55000 `payment_not_pending`, details = status) and a non-open invoice (55000 `invoice_not_open`). Returns `{payment_id, invoice_id, invoice_no, receipt_id, receipt_no, member_status, expires_on}` |
+| `reject_payment(payment, reason)` | SECURITY DEFINER. Same access; 22023 `invalid_reason`; 55000 `payment_not_pending`. Returns `{payment_id, invoice_id, invoice_no, invoice_status}` |
+| `waive_invoice(invoice, reason)` | SECURITY DEFINER. Finance officers (P0002 `invoice_not_found`); 22023 `invalid_reason`; 55000 `invoice_not_open` / `payment_pending`. Returns `{invoice_id, invoice_no, status, member_status, expires_on}` |
+| Policies | Dropped `payments_update_finance`, `payments_delete_finance`, `receipts_insert/update/delete_finance`: payments are reviewed and receipts issued only through the functions. `payments_insert_finance` now allows only a `pending`, unreviewed payment |
+| Trigger `invoices_guard_settled` | API users cannot set or leave `paid` / `waived`, edit `waived_reason`, or change the amount, member or period of a paid/waived invoice (42501). Officers can still void an open invoice |
+
+Lock order in all three functions: invoice, then payment, then member (the same as `submit_payment()`), so a confirm, a reject, a waiver and a new proof for the same invoice queue up instead of deadlocking.
+
+### SQL tests
+
+`supabase/tests/dues_payments_complete.test.sql` (57 checks): member, another org's admin, platform admin and anon cannot confirm/reject/waive; confirming records officer and time, marks the invoice paid, moves an active member's expiry to the period end, issues `OR-` + next number exactly once, a second confirm is refused and uses no number, queues the email to the member's own address, audits; a lapsed member and a `pending_payment` member without a number become active (31 December for a calendar-year org, next member number, history row with reason and officer); receipt numbers run without gaps; rejecting needs a reason, keeps the invoice open, gets no receipt, cannot then be confirmed, emails and audits, and the member reads the reason and sends a new proof; waiving needs a reason, is refused with a pending proof and for a paid invoice, shows the reason and extends the member, audits; officers cannot confirm by update, insert receipts, mark paid, reopen or waive directly, or insert a confirmed payment, but can still void; receipts are visible to their member only; `membership_after_payment()` cases. Run with `bash supabase/tests/run.sh dues_payments_complete`.
+
+Vitest: `src/lib/domain/payments.test.ts` (access, the membership rule with the same cases as the SQL test plus month/lifetime/anniversary, the confirm preview text, reason validation, error messages), `src/lib/pdf/receipt.test.ts` (valid PDF structure and xref offsets, ₱ amount, Latin-1 names and escaping, Manila time, file names), `src/app/(app)/o/[slug]/payments/actions.test.ts` and `src/app/(app)/o/[slug]/invoices/waive-action.test.ts` (roles, crafted ids, another org's rows, reviewed / closed rows, missing reasons, error mapping), `src/app/(app)/o/[slug]/receipts/[receiptId]/route.test.ts` (officer and member receipt routes: scope, 403/404, headers).
+
+### Not in this stage
+
+Officer-recorded cash payments (a screen to record and confirm cash in one step), voiding from the screen, and an outbox template viewer for `payment.confirmed` / `payment.rejected` (MEM-09).
