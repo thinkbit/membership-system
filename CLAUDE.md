@@ -65,7 +65,7 @@ supabase/tests/       SQL RLS checks for a local throwaway Postgres (see README 
 - **Money is integer centavos** (`*_centavos` columns, `number` in TS). Never store pesos or floats. Display with `formatPhp()` and parse input with `parsePhp()` from `@/lib/domain/money`.
 - **Sequential numbers** (`member_no`, `invoice_no`, `receipt_no`) come only from `membership.next_number(org, counter)` (atomic, per org). Never use `max()+1` or `count()`.
 - **Member status** changes must follow the lifecycle (`canTransition()` in `@/lib/domain/member-status`, enforced by a DB trigger). Use `rpc("change_member_status", ...)` to record a reason.
-- **Dependencies: MIT / Apache-2.0 / BSD / ISC only.** No GPL/AGPL (CI license check fails the PR). Prefer what is already installed.
+- **Dependencies: MIT / Apache-2.0 / BSD / ISC only.** No GPL/AGPL (CI license check fails the PR). Prefer what is already installed. Exception (approved by the organizer): MPL-2.0 is allowed for **dev-only, unmodified** test tools, such as `@axe-core/playwright` and `axe-core` (in `devDependencies`, never in the production build). Say so in the PR description.
 - Money is PHP (₱); dates/times use Asia/Manila.
 - Stay inside your task's scope. When you build a page, replace its `<PlaceholderPage />` and keep the nav entry in `src/config/navigation.ts`.
 - UI: shadcn/ui components + Tailwind tokens (`bg-primary`, `text-muted-foreground`, `bg-brand`); no hardcoded colors. Mobile-first, check 375px and 1440px. Labels on inputs, `aria-label` on icon-only buttons, visible focus.
