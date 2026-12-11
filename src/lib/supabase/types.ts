@@ -1161,6 +1161,27 @@ export type Database = {
           after: Json | null;
         }[];
       };
+      // MEM-06-1: owner/admin/treasurer issue an open invoice numbered from the org invoice_no
+      // counter. 23505 (hint duplicate_period, details = existing invoice_no) when the member
+      // already has an open/paid invoice for period_start. Returns {id, invoice_no}.
+      issue_invoice: {
+        Args: {
+          org: string;
+          member: string;
+          amount_centavos: number;
+          due_on: string;
+          period_start: string;
+          period_end?: string | null;
+        };
+        Returns: Json;
+      };
+      // MEM-06-1: member submits a pending gcash/bank payment for their own open invoice; the
+      // amount is the invoice amount. Errors carry a hint (see submitPaymentErrorMessage()).
+      // Returns {id, status, invoice_no}.
+      submit_payment: {
+        Args: { invoice: string; method: "gcash" | "bank"; reference_no: string; proof_path: string };
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;
