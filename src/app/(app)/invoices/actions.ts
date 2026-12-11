@@ -10,6 +10,7 @@ import {
   PAYMENT_PROOFS_BUCKET,
   PROOF_TYPE_MESSAGE,
   paymentProofPath,
+  pickProofFile,
   sniffProofType,
   submitPaymentErrorMessage,
   validateProofFile,
@@ -47,9 +48,9 @@ export async function submitPaymentProof(_prev: SubmitPaymentState, formData: Fo
   const parsed = parseSubmitPayment(raw);
   const errors: SubmitPaymentFieldErrors = parsed.ok ? {} : { ...parsed.errors };
 
-  const file = formData.get("proof");
+  const file = pickProofFile(formData);
   let bytes: Uint8Array | null = null;
-  if (!(file instanceof File) || file.size === 0) {
+  if (!file) {
     errors.proof = "Choose the screenshot or PDF of your payment.";
   } else {
     bytes = new Uint8Array(await file.arrayBuffer());
@@ -118,5 +119,5 @@ export async function submitPaymentProof(_prev: SubmitPaymentState, formData: Fo
 
   revalidatePath("/invoices");
   revalidatePath("/");
-  return { ok: true, message: "Thanks! Your proof was sent. The invoice stays open until the treasurer confirms it." };
+  return { ok: true, message: "Thanks! Your proof was sent. The invoice stays unpaid until the treasurer confirms it." };
 }

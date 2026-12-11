@@ -124,3 +124,45 @@ Run: `npm test`, `bash supabase/tests/run.sh dues_payments_security dues_payment
 - **Validation:** every action parses its input with zod on the server (ids as UUIDs, amounts with `parsePhp()`, dates, reasons 3–500 characters, method, reference number, file bytes and size), and the SQL functions re-check everything.
 - **Errors:** actions map database errors by hint to fixed messages and log only the error code; error boundaries show a plain message, never the raw error.
 - **Note:** `/o/[slug]/payments` has a `loading.tsx`, so Next starts streaming before `forbidden()` runs and the 403 page is sent with HTTP status 200. No queue data is rendered (checked in the Playwright test); server actions still answer 403.
+
+## Polish (MEM-06-4)
+
+UX and accessibility pass over every Dues & payments screen at 375 px and 1440 px. No database change.
+
+### What changed
+
+| Area | Now |
+|---|---|
+| **Status words** | One set of plain words everywhere, from `PAYMENT_STATUS_LABELS` / `INVOICE_STATUS_LABELS` (`src/lib/domain/invoices.ts`): payments **Waiting for review**, **Confirmed**, **Rejected**; invoices **Unpaid**, **Paid**, **Waived**, **Cancelled** (void). Shown by the shared `PaymentStatusBadge` / `InvoiceStatusBadge` (`src/components/dues/status-badge.tsx`), each with a decorative icon so colour is never the only cue. The invoice list's "Proof to review" badge is now a link, "Proof waiting for review" |
+| **Amounts** | Shown only through `Amount` (`src/components/dues/amount.tsx`) = `formatPhp()`: `₱1,234.50`, always 2 decimals, tabular digits, never wrapped. Right-aligned in every table (`text-right` on the header and cells) and on the right of each phone card |
+| **Tables** | Officer **Recent invoices** and **Recently reviewed** payments are real tables (caption, `th scope`, row header = invoice number) from the `md` breakpoint; on phones each row is a card, so nothing scrolls sideways at 375 px |
+| **Confirm / reject** | Buttons say **Confirm payment for INV-00012** and **Reject payment for INV-00012** (screen readers also hear "from Ana Sample"); the reason field is "Reason for rejecting INV-00012". Both still open a confirmation dialog first, whose title and submit button name the invoice ("Confirm ₱1,234.50 from Ana Sample for INV-00012?" → **Confirm payment for INV-00012**). Escape or Cancel returns focus to the button that opened it |
+| **Waive** | The button says **Waive INV-00034** and now opens a **confirmation dialog** ("Waive invoice INV-00034?" with who no longer pays what, that the period counts as covered and that it cannot be undone) that also takes the reason. **Waive INV-00034** in the dialog submits; an empty reason keeps the dialog open with the error under the field; a server error shows in the dialog |
+| **Proof upload (member)** | Two pickers in a "Proof of payment" group: **Choose screenshot or file** (gallery / files; phones also offer the camera there) and, on touch screens (`pointer: coarse`), **Take a photo**, which opens the back camera (`capture="environment"`, JPG/PNG). The chosen file is **previewed before sending**: an image thumbnail (or a PDF icon), file name, type and size, and **Remove**. Focus moves to the preview; a file over 5 MB or of another type is flagged at once and the send button is disabled. A new choice clears the server's old file message. The camera photo is moved into the `proof` input (`DataTransfer`); browsers that cannot do that send it as `proof_camera`, and the server action takes the first non-empty one (`pickProofFile()`). The server still checks size and the real type from the bytes. The send button names the invoice: **Send proof for INV-00056** |
+| **Wording** | "open" became "unpaid" in member-facing text ("Your invoice stays unpaid until the treasurer confirms the payment", empty state "No unpaid invoices"); a rejected proof reads "Rejected: your proof sent … was not accepted. Reason: “…”."; the queue explains when an invoice is "already paid, waived or cancelled"; `/admin/payments` columns are "Waiting for review" and "Unpaid invoices"; receipt links name the invoice for screen readers |
+| **Receipt PDF** | The PDF catalog now declares `/Lang (en-PH)` and `/DisplayDocTitle true`, so viewers and screen readers show the title "Receipt OR-00021" and read it in English |
+
+### How the pages were checked
+
+axe-core 4 (WCAG 2.0/2.1/2.2 A and AA plus best practices) ran with Playwright against a production build (`npm run build && next start`) on the **local Supabase stack** (`npm run db:start`), with data created through the UI: a new org with a ₱1,234.50 yearly level, an approved applicant, three invoices, proofs as PNG and PDF, one confirmed, one rejected, one waived, and a platform admin. All names and emails were invented (`@example.com`). axe-core is MPL-2.0, so it ran from outside the repo and is not a dependency.
+
+Each of these was scanned at **375 px** (the member on a phone context with touch) and **1440 px**, 44 scans in all:
+
+- member `/invoices`: open invoice with the form, form errors, proof preview (image and PDF), waiting for review, rejected with reason plus "Paid and waived";
+- `/memberships/<id>/invoices`;
+- `/o/<slug>/invoices`: empty, list, waive dialog with an error, waived notice, paid + waived + unpaid rows, platform admin read-only;
+- `/o/<slug>/payments`: empty, pending image proof, pending PDF proof, confirm dialog, reject without reason, reject dialog, confirmed notice with the reviewed table, rejected notice, platform admin read-only;
+- `/admin/payments`.
+
+Result: **no violations of any impact** (so none critical or serious) and no horizontal scrolling. The run also checked that Escape on the confirm dialog returns focus to its button, that focus moves to the proof preview, and that the downloaded receipt PDF has `/Lang (en-PH)` and `₱1,234.50`. The receipt itself is a PDF download, not an HTML page, so axe does not apply to it; its links were checked on the pages above. `e2e/dues-payments.spec.ts` was updated for the new labels and checks the preview.
+
+Not checked on a real phone: the camera button was verified in a mobile browser emulation (`pointer: coarse` shows it), but the camera itself opening needs a physical device.
+
+### Tests
+
+| File | What it proves |
+|---|---|
+| `src/lib/domain/dues-polish.test.ts` | The plain status words, ₱ amounts with 2 decimals, `pickProofFile()` (main picker first, camera fallback, empty and non-file fields), `proofPreviewKind()` (JPG/PNG/PDF by type or extension; WebP, HEIC and text refused) and `formatFileSize()` |
+| `src/components/dues/dues-components.test.tsx` | Badges show the plain words with an `aria-hidden` icon; `Amount` is `₱1,234.50`, tabular and unwrapped |
+| `src/app/(app)/o/[slug]/payments/dues-forms.test.tsx` | Confirm, reject and waive buttons name the invoice (and member) and are `type="button"` that open a dialog; the reason label names the invoice; the proof form has the gallery/files input (JPG/PNG/PDF), the camera input (`capture="environment"`, touch screens only) and a send button naming the invoice |
+| `src/app/(app)/invoices/actions.test.ts` (added case) | A photo sent as `proof_camera` is uploaded like one from the main picker |

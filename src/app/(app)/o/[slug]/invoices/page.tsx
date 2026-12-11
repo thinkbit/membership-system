@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { CircleCheck, Download, Receipt } from "lucide-react";
+import { CircleCheck, Clock, Download, Receipt } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { Amount } from "@/components/dues/amount";
+import { InvoiceStatusBadge } from "@/components/dues/status-badge";
 import { addDays, manilaToday } from "@/lib/domain/dashboard";
-import { canIssueInvoices, canViewOrgInvoices, INVOICE_STATUS_LABELS, type InvoiceStatus } from "@/lib/domain/invoices";
+import { canIssueInvoices, canViewOrgInvoices } from "@/lib/domain/invoices";
 import { formatMemberDate } from "@/lib/domain/member-list";
 import { formatPhp } from "@/lib/domain/money";
 import { canReviewPayments } from "@/lib/domain/payments";
@@ -21,12 +22,6 @@ export const metadata: Metadata = { title: "Invoices" };
 /** Days until an invoice issued today is due (the officer can change it). */
 const DEFAULT_DUE_DAYS = 14;
 
-const STATUS_VARIANTS: Record<InvoiceStatus, "default" | "secondary" | "outline" | "destructive"> = {
-  open: "default",
-  paid: "secondary",
-  waived: "outline",
-  void: "outline",
-};
 
 /**
  * Invoices (MEM-06-1): owners, admins and treasurers issue an invoice to a member (numbered from
@@ -57,7 +52,7 @@ export default async function OrgInvoicesPage({ params, searchParams }: PageProp
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
         <p className="text-sm text-muted-foreground">
-          Issue dues invoices to members. Numbers run in sequence for {org.name}. Members see their open invoices under
+          Issue dues invoices to members. Numbers run in sequence for {org.name}. Members see their unpaid invoices under
           Dues &amp; invoices and send a GCash or bank-transfer proof with the reference number.
         </p>
       </div>
@@ -65,7 +60,7 @@ export default async function OrgInvoicesPage({ params, searchParams }: PageProp
       {justWaived?.status === "waived" && (
         <p role="status" className="flex items-start gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
           <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-          Invoice {justWaived.invoiceNo} for {justWaived.memberName} was waived.
+          Invoice {justWaived.invoiceNo} for {justWaived.memberName} was waived. The period counts as covered.
         </p>
       )}
 
@@ -95,11 +90,7 @@ export default async function OrgInvoicesPage({ params, searchParams }: PageProp
           />
         ) : (
           <>
-            <ul className="divide-y rounded-xl border bg-card">
-              {invoices.map((invoice) => (
-                <InvoiceItem key={invoice.id} invoice={invoice} slug={org.slug} canWaive={canWaive} />
-              ))}
-            </ul>
+            <InvoiceList invoices={invoices} slug={org.slug} canWaive={canWaive} />
             {invoices.length >= ORG_INVOICES_LIMIT && (
               <p className="text-sm text-muted-foreground">Showing the newest {ORG_INVOICES_LIMIT} invoices.</p>
             )}
@@ -110,51 +101,152 @@ export default async function OrgInvoicesPage({ params, searchParams }: PageProp
   );
 }
 
-function InvoiceItem({ invoice, slug, canWaive }: { invoice: OrgInvoiceRow; slug: string; canWaive: boolean }) {
-  const linkClass =
-    "rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const linkClass =
+  "rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+function formatPeriod(invoice: OrgInvoiceRow): string {
+  return `${formatMemberDate(invoice.periodStart)}${invoice.periodEnd ? ` – ${formatMemberDate(invoice.periodEnd)}` : ""}`;
+}
+
+/**
+ * Recent invoices (MEM-06-4): a table from the md breakpoint (amounts right-aligned), and one card
+ * per invoice on phones so nothing scrolls sideways at 375 px. Only one of the two is displayed.
+ */
+function InvoiceList({ invoices, slug, canWaive }: { invoices: OrgInvoiceRow[]; slug: string; canWaive: boolean }) {
   return (
-    <li className="space-y-2 px-4 py-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 space-y-0.5">
-          <p className="font-medium">
-            {invoice.invoiceNo}{" "}
-            <span className="font-normal text-muted-foreground">·</span>{" "}
-            <Link href={`/o/${slug}/members/${invoice.memberId}`} className={`${linkClass} break-words`}>
-              {invoice.memberName}
-            </Link>
-            {invoice.memberNo && <span className="font-normal text-muted-foreground"> ({invoice.memberNo})</span>}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Due {formatMemberDate(invoice.dueOn)} · Period {formatMemberDate(invoice.periodStart)}
-            {invoice.periodEnd ? ` – ${formatMemberDate(invoice.periodEnd)}` : ""}
-          </p>
-          {invoice.status === "waived" && invoice.waivedReason && (
-            <p className="text-xs break-words">
-              <span className="font-medium">Waived:</span> {invoice.waivedReason}
+    <>
+      <ul className="divide-y rounded-xl border bg-card md:hidden">
+        {invoices.map((invoice) => (
+          <li key={invoice.id} className="space-y-2 px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-0.5">
+                <p className="font-medium">{invoice.invoiceNo}</p>
+                <p className="break-words">
+                  <MemberLink invoice={invoice} slug={slug} />
+                </p>
+              </div>
+              <Amount centavos={invoice.amountCentavos} className="text-right font-semibold" />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Due {formatMemberDate(invoice.dueOn)} · Period {formatPeriod(invoice)}
             </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-          <span className="font-semibold tabular-nums">{formatPhp(invoice.amountCentavos)}</span>
-          <Badge variant={STATUS_VARIANTS[invoice.status]}>{INVOICE_STATUS_LABELS[invoice.status]}</Badge>
-          {invoice.pendingPayments > 0 && (
-            <Link href={`/o/${slug}/payments`} className={linkClass}>
-              <Badge variant="secondary">Proof to review</Badge>
-            </Link>
-          )}
-          {invoice.receipt && (
-            <a href={`/o/${slug}/receipts/${invoice.receipt.id}`} className={`${linkClass} inline-flex items-center gap-1 text-sm font-medium`}>
-              <Download aria-hidden="true" className="size-4" />
-              {invoice.receipt.receiptNo}
-              <span className="sr-only"> receipt for {invoice.invoiceNo} (PDF)</span>
-            </a>
-          )}
-        </div>
+            <WaivedReason invoice={invoice} />
+            <div className="flex flex-wrap items-center gap-2">
+              <InvoiceStatusBadge status={invoice.status} />
+              <InvoiceActions invoice={invoice} slug={slug} canWaive={canWaive} />
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
+        <table className="w-full text-sm">
+          <caption className="sr-only">Recent invoices, newest first</caption>
+          <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Invoice
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Member
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Period
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Due
+              </th>
+              <th scope="col" className="px-4 py-3 text-right font-medium">
+                Amount
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Status
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {invoices.map((invoice) => (
+              <tr key={invoice.id} className="align-top">
+                <th scope="row" className="px-4 py-3 text-left font-medium whitespace-nowrap">
+                  {invoice.invoiceNo}
+                </th>
+                <td className="px-4 py-3 break-words">
+                  <MemberLink invoice={invoice} slug={slug} />
+                  <WaivedReason invoice={invoice} />
+                </td>
+                <td className="px-4 py-3 text-muted-foreground">{formatPeriod(invoice)}</td>
+                <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{formatMemberDate(invoice.dueOn)}</td>
+                <td className="px-4 py-3 text-right font-semibold">
+                  <Amount centavos={invoice.amountCentavos} />
+                </td>
+                <td className="px-4 py-3">
+                  <InvoiceStatusBadge status={invoice.status} />
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <InvoiceActions invoice={invoice} slug={slug} canWaive={canWaive} />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      {canWaive && invoice.status === "open" && invoice.pendingPayments === 0 && (
-        <WaiveInvoiceForm slug={slug} invoiceId={invoice.id} invoiceNo={invoice.invoiceNo} />
+    </>
+  );
+}
+
+function MemberLink({ invoice, slug }: { invoice: OrgInvoiceRow; slug: string }) {
+  return (
+    <>
+      <Link href={`/o/${slug}/members/${invoice.memberId}`} className={linkClass}>
+        {invoice.memberName}
+      </Link>
+      {invoice.memberNo && <span className="text-muted-foreground"> ({invoice.memberNo})</span>}
+    </>
+  );
+}
+
+function WaivedReason({ invoice }: { invoice: OrgInvoiceRow }) {
+  if (invoice.status !== "waived" || !invoice.waivedReason) return null;
+  return (
+    <p className="mt-0.5 text-xs break-words">
+      <span className="font-medium">Waived:</span> {invoice.waivedReason}
+    </p>
+  );
+}
+
+function InvoiceActions({ invoice, slug, canWaive }: { invoice: OrgInvoiceRow; slug: string; canWaive: boolean }) {
+  return (
+    <>
+      {invoice.pendingPayments > 0 && (
+        <Link href={`/o/${slug}/payments`} className={`${linkClass} inline-flex min-h-11 items-center gap-1 text-sm font-medium md:min-h-0`}>
+          <Clock aria-hidden="true" className="size-4" />
+          Proof waiting for review<span className="sr-only"> for {invoice.invoiceNo}</span>
+        </Link>
       )}
-    </li>
+      {invoice.receipt && (
+        <a
+          href={`/o/${slug}/receipts/${invoice.receipt.id}`}
+          className={`${linkClass} inline-flex min-h-11 items-center gap-1 text-sm font-medium whitespace-nowrap md:min-h-0`}
+        >
+          <Download aria-hidden="true" className="size-4" />
+          Receipt {invoice.receipt.receiptNo}
+          <span className="sr-only"> for {invoice.invoiceNo} (PDF)</span>
+        </a>
+      )}
+      {canWaive && invoice.status === "open" && invoice.pendingPayments === 0 && (
+        <WaiveInvoiceForm
+          slug={slug}
+          invoiceId={invoice.id}
+          invoiceNo={invoice.invoiceNo}
+          memberName={invoice.memberName}
+          amountLabel={formatPhp(invoice.amountCentavos)}
+        />
+      )}
+    </>
   );
 }

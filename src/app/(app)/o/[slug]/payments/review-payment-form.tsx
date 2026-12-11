@@ -77,7 +77,7 @@ export function ReviewPaymentForm({ slug, paymentId, memberName, invoiceNo, amou
     <form id={formId} action={formAction} className="space-y-3" noValidate>
       {state.message && <FormAlert>{state.message}</FormAlert>}
       <div className="space-y-2">
-        <Label htmlFor={reasonId}>Reason (required to reject)</Label>
+        <Label htmlFor={reasonId}>Reason for rejecting {invoiceNo} (only needed to reject)</Label>
         <textarea
           key={state.reason ?? ""}
           ref={reasonRef}
@@ -108,7 +108,8 @@ export function ReviewPaymentForm({ slug, paymentId, memberName, invoiceNo, amou
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button ref={confirmRef} type="button" className="h-11 sm:h-9" disabled={pending} onClick={() => ask("confirm")}>
           <Check aria-hidden="true" />
-          Confirm payment<span className="sr-only"> from {memberName} for {invoiceNo}</span>
+          Confirm payment for {invoiceNo}
+          <span className="sr-only"> from {memberName}</span>
         </Button>
         <Button
           ref={rejectRef}
@@ -119,7 +120,8 @@ export function ReviewPaymentForm({ slug, paymentId, memberName, invoiceNo, amou
           onClick={() => ask("reject")}
         >
           <X aria-hidden="true" />
-          Reject<span className="sr-only"> payment from {memberName} for {invoiceNo}</span>
+          Reject payment for {invoiceNo}
+          <span className="sr-only"> from {memberName}</span>
         </Button>
       </div>
 
@@ -137,11 +139,13 @@ export function ReviewPaymentForm({ slug, paymentId, memberName, invoiceNo, amou
         >
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {open === "reject" ? `Reject ${memberName}'s payment?` : `Confirm ${amountLabel} from ${memberName}?`}
+              {open === "reject"
+                ? `Reject the payment for ${invoiceNo}?`
+                : `Confirm ${amountLabel} from ${memberName} for ${invoiceNo}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {open === "reject"
-                ? `Invoice ${invoiceNo} stays open and ${memberName} can send a new proof. They get an email with your reason.`
+                ? `Invoice ${invoiceNo} stays unpaid and ${memberName} can send a new proof. They get an email with this reason:`
                 : `Invoice ${invoiceNo} is marked paid and a receipt is issued with the next receipt number. ${confirmEffect}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -164,7 +168,7 @@ export function ReviewPaymentForm({ slug, paymentId, memberName, invoiceNo, amou
               className="h-11 sm:h-9"
               disabled={pending}
             >
-              {pending ? "Saving…" : open === "reject" ? "Reject payment" : "Confirm payment"}
+              {pending ? "Saving…" : open === "reject" ? `Reject payment for ${invoiceNo}` : `Confirm payment for ${invoiceNo}`}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
