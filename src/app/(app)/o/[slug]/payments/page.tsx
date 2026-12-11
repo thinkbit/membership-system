@@ -4,6 +4,8 @@ import { forbidden, notFound } from "next/navigation";
 import { CircleCheck, Download, FileText, History, Wallet } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Amount } from "@/components/dues/amount";
+import { PaymentStatusBadge } from "@/components/dues/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { manilaToday } from "@/lib/domain/dashboard";
 import { PAYMENT_METHOD_LABELS } from "@/lib/domain/invoices";
@@ -57,7 +59,7 @@ export default async function PaymentsPage({ params, searchParams }: PageProps<"
         <h1 className="text-2xl font-semibold tracking-tight">Payments</h1>
         <p className="text-sm text-muted-foreground">
           Check each proof against your GCash or bank records before confirming. Confirming marks the invoice paid,
-          extends the membership and issues a receipt. Rejecting keeps the invoice open so the member can send a new
+          extends the membership and issues a receipt. Rejecting keeps the invoice unpaid so the member can send a new
           proof.
         </p>
       </div>
@@ -131,11 +133,7 @@ export default async function PaymentsPage({ params, searchParams }: PageProps<"
             description="Confirmed and rejected payments, with their receipts, are listed here."
           />
         ) : (
-          <ul className="divide-y rounded-xl border bg-card">
-            {reviewed.map((payment) => (
-              <ReviewedItem key={payment.id} slug={org.slug} payment={payment} />
-            ))}
-          </ul>
+          <ReviewedList slug={org.slug} reviewed={reviewed} />
         )}
       </section>
     </div>
@@ -151,7 +149,7 @@ function ReviewedNotice({ slug, payment }: { slug: string; payment: ReviewedPaym
           ? `Payment for ${payment.invoiceNo} confirmed. ${payment.memberName}'s invoice is paid${
               payment.receipt ? ` and receipt ${payment.receipt.receiptNo} was issued` : ""
             }.`
-          : `Payment for ${payment.invoiceNo} rejected. The invoice stays open and ${payment.memberName} was emailed the reason.`}
+          : `Payment for ${payment.invoiceNo} rejected. The invoice stays unpaid and ${payment.memberName} was emailed the reason.`}
       </span>
       {payment.receipt && (
         <a
@@ -159,7 +157,8 @@ function ReviewedNotice({ slug, payment }: { slug: string; payment: ReviewedPaym
           className="inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <Download aria-hidden="true" className="size-4" />
-          Download receipt
+          Download receipt {payment.receipt.receiptNo}
+          <span className="sr-only"> (PDF)</span>
         </a>
       )}
     </div>
@@ -201,7 +200,10 @@ function QueueItem({
               Invoice {payment.invoiceNo} · Period {formatPeriod(payment.periodStart, payment.periodEnd)}
             </p>
           </div>
-          <p className="text-xl font-semibold tabular-nums">{amountLabel}</p>
+          <p className="text-xl font-semibold sm:text-right">
+            <span className="sr-only">Amount paid: </span>
+            <Amount centavos={payment.amountCentavos} />
+          </p>
         </div>
 
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -212,15 +214,19 @@ function QueueItem({
           <dt className="text-muted-foreground">Sent</dt>
           <dd>{formatManilaDate(payment.submittedAt)}</dd>
           <dt className="text-muted-foreground">Invoice amount</dt>
-          <dd className="tabular-nums">
-            {formatPhp(payment.invoiceAmountCentavos)}
-            {amountMismatch && <Badge variant="destructive" className="ml-2">Does not match</Badge>}
+          <dd>
+            <Amount centavos={payment.invoiceAmountCentavos} />
+            {amountMismatch && (
+              <Badge variant="destructive" className="ml-2">
+                Does not match
+              </Badge>
+            )}
           </dd>
         </dl>
 
         {payment.invoiceStatus !== "open" ? (
           <p className="text-sm text-muted-foreground">
-            Invoice {payment.invoiceNo} is no longer open, so this payment can only be rejected.
+            Invoice {payment.invoiceNo} is already paid, waived or cancelled, so this payment can only be rejected.
           </p>
         ) : null}
 
@@ -234,7 +240,7 @@ function QueueItem({
             confirmEffect={confirmEffect}
           />
         ) : (
-          <Badge variant="secondary">Pending review</Badge>
+          <PaymentStatusBadge status="pending" />
         )}
       </div>
     </li>
@@ -283,37 +289,112 @@ function ProofPreview({ payment }: { payment: QueuedPayment }) {
   );
 }
 
-function ReviewedItem({ slug, payment }: { slug: string; payment: ReviewedPayment }) {
+const linkClass =
+  "inline-flex items-center gap-1 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+function reviewedBy(payment: ReviewedPayment): string {
+  const parts = [payment.reviewedBy ? `by ${payment.reviewedBy}` : "", payment.reviewedAt ? `on ${formatManilaDate(payment.reviewedAt)}` : ""];
+  const text = parts.filter(Boolean).join(" ");
+  return text ? `Reviewed ${text}` : "";
+}
+
+function ReceiptLink({ slug, payment }: { slug: string; payment: ReviewedPayment }) {
+  if (!payment.receipt) return null;
   return (
-    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0 space-y-0.5">
-        <p className="font-medium break-words">
-          {payment.invoiceNo} <span className="font-normal text-muted-foreground">·</span> {payment.memberName}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {PAYMENT_METHOD_LABELS[payment.method]}
-          {payment.referenceNo ? ` · Ref ${payment.referenceNo}` : ""} · {payment.status === "confirmed" ? "Confirmed" : "Rejected"}
-          {payment.reviewedBy ? ` by ${payment.reviewedBy}` : ""}
-          {payment.reviewedAt ? ` on ${formatManilaDate(payment.reviewedAt)}` : ""}
-        </p>
-        {payment.rejectedReason && <p className="text-xs break-words">Reason: {payment.rejectedReason}</p>}
+    <a href={`/o/${slug}/receipts/${payment.receipt.id}`} className={`${linkClass} min-h-11 whitespace-nowrap md:min-h-0`}>
+      <Download aria-hidden="true" className="size-4" />
+      Receipt {payment.receipt.receiptNo}
+      <span className="sr-only"> for {payment.invoiceNo} (PDF)</span>
+    </a>
+  );
+}
+
+/**
+ * Recently reviewed (MEM-06-4): a table from the md breakpoint (amounts right-aligned), one card
+ * per payment on phones. Only one of the two is displayed.
+ */
+function ReviewedList({ slug, reviewed }: { slug: string; reviewed: ReviewedPayment[] }) {
+  return (
+    <>
+      <ul className="divide-y rounded-xl border bg-card md:hidden">
+        {reviewed.map((payment) => (
+          <li key={payment.id} className="space-y-1 px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 font-medium break-words">
+                {payment.invoiceNo} <span className="font-normal text-muted-foreground">·</span> {payment.memberName}
+              </p>
+              <Amount centavos={payment.amountCentavos} className="text-right font-semibold" />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {PAYMENT_METHOD_LABELS[payment.method]}
+              {payment.referenceNo ? ` · Ref ${payment.referenceNo}` : ""}
+              {reviewedBy(payment) ? ` · ${reviewedBy(payment)}` : ""}
+            </p>
+            {payment.rejectedReason && <p className="text-xs break-words">Reason: {payment.rejectedReason}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <PaymentStatusBadge status={payment.status} />
+              <ReceiptLink slug={slug} payment={payment} />
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
+        <table className="w-full text-sm">
+          <caption className="sr-only">Recently reviewed payments, newest first</caption>
+          <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Invoice
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Member
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Method and reference
+              </th>
+              <th scope="col" className="px-4 py-3 text-right font-medium">
+                Amount
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Status
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Receipt
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {reviewed.map((payment) => (
+              <tr key={payment.id} className="align-top">
+                <th scope="row" className="px-4 py-3 text-left font-medium whitespace-nowrap">
+                  {payment.invoiceNo}
+                </th>
+                <td className="px-4 py-3 break-words">
+                  {payment.memberName}
+                  {payment.rejectedReason && (
+                    <p className="mt-0.5 text-xs break-words">Reason: {payment.rejectedReason}</p>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  {PAYMENT_METHOD_LABELS[payment.method]}
+                  {payment.referenceNo && <span className="block font-mono text-xs break-all">{payment.referenceNo}</span>}
+                </td>
+                <td className="px-4 py-3 text-right font-semibold">
+                  <Amount centavos={payment.amountCentavos} />
+                </td>
+                <td className="px-4 py-3">
+                  <PaymentStatusBadge status={payment.status} />
+                  <span className="mt-1 block text-xs text-muted-foreground">{reviewedBy(payment)}</span>
+                </td>
+                <td className="px-4 py-3">
+                  {payment.receipt ? <ReceiptLink slug={slug} payment={payment} /> : <span className="text-muted-foreground">—</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-        <span className="font-semibold tabular-nums">{formatPhp(payment.amountCentavos)}</span>
-        <Badge variant={payment.status === "confirmed" ? "secondary" : "outline"}>
-          {payment.status === "confirmed" ? "Confirmed" : "Rejected"}
-        </Badge>
-        {payment.receipt && (
-          <a
-            href={`/o/${slug}/receipts/${payment.receipt.id}`}
-            className="inline-flex items-center gap-1 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <Download aria-hidden="true" className="size-4" />
-            {payment.receipt.receiptNo}
-            <span className="sr-only"> receipt (PDF)</span>
-          </a>
-        )}
-      </div>
-    </li>
+    </>
   );
 }

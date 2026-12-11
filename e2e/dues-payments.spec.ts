@@ -93,11 +93,13 @@ test("member uploads a GCash proof, the treasurer confirms it, and the member do
 
   await memberPage.getByRole("radio", { name: "GCash" }).check();
   await memberPage.getByLabel("Reference number").fill(reference);
-  await memberPage.getByLabel("Screenshot of your payment").setInputFiles({ name: "gcash.png", mimeType: "image/png", buffer: PNG_PROOF });
-  await memberPage.getByRole("button", { name: "Send proof of payment" }).click();
+  await memberPage.getByLabel("Choose screenshot or file").setInputFiles({ name: "gcash.png", mimeType: "image/png", buffer: PNG_PROOF });
+  // MEM-06-4: the chosen file is previewed before sending.
+  await expect(memberPage.getByRole("group", { name: `Selected proof for invoice ${invoiceNo}` })).toContainText("gcash.png");
+  await memberPage.getByRole("button", { name: `Send proof for ${invoiceNo}` }).click();
   const pendingStatus = memberPage.getByRole("listitem", { name: `Invoice ${invoiceNo}` }).getByRole("status");
   await expect(pendingStatus).toContainText(`GCash · Ref ${reference}`);
-  await expect(pendingStatus).toContainText("Pending review");
+  await expect(pendingStatus).toContainText("Waiting for review");
 
   // A member cannot open the officers' payments queue. (The page streams behind loading.tsx, so
   // Next sends the 403 page with HTTP 200; what matters is that no queue data is rendered.)
@@ -120,10 +122,10 @@ test("member uploads a GCash proof, the treasurer confirms it, and the member do
   const proofSrc = await queueItem.getByRole("img").getAttribute("src");
   expect(proofSrc).toMatch(/\/storage\/v1\/object\/sign\/payment-proofs\/.+token=/);
 
-  await queueItem.getByRole("button", { name: `Confirm payment from ${member.name} for ${invoiceNo}` }).click();
-  const confirm = treasurer.getByRole("alertdialog", { name: `Confirm ₱500.00 from ${member.name}?` });
+  await queueItem.getByRole("button", { name: `Confirm payment for ${invoiceNo} from ${member.name}` }).click();
+  const confirm = treasurer.getByRole("alertdialog", { name: `Confirm ₱500.00 from ${member.name} for ${invoiceNo}?` });
   await expect(confirm).toContainText(`Invoice ${invoiceNo} is marked paid`);
-  await confirm.getByRole("button", { name: "Confirm payment" }).click();
+  await confirm.getByRole("button", { name: `Confirm payment for ${invoiceNo}` }).click();
   const notice = treasurer.getByRole("status").filter({ hasText: `Payment for ${invoiceNo} confirmed` });
   await expect(notice).toBeVisible();
   const receiptNo = (await notice.innerText()).match(/OR-\d{5}/)?.[0];
