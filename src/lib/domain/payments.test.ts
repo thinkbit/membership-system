@@ -224,7 +224,16 @@ describe("parseConfirmPaymentResult", () => {
         member_status: "active",
         expires_on: "2027-12-31",
       }),
-    ).toEqual({ invoiceNo: "INV-00012", receiptId: PAYMENT, receiptNo: "OR-00021", memberStatus: "active", expiresOn: "2027-12-31" });
+    ).toEqual({
+      invoiceNo: "INV-00012",
+      invoiceStatus: null,
+      paidCentavos: null,
+      balanceCentavos: null,
+      receiptId: PAYMENT,
+      receiptNo: "OR-00021",
+      memberStatus: "active",
+      expiresOn: "2027-12-31",
+    });
   });
 
   it("returns null for anything else", () => {
