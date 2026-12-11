@@ -79,7 +79,9 @@ export async function readSetupKey(page: Page): Promise<string> {
  * an authenticator with the shown setup key and confirms it with a computed code.
  */
 export async function completeOfficerMfa(page: Page) {
-  await page.waitForLoadState("domcontentloaded");
+  // The form action (e.g. "Create organization") redirects after a server round trip: wait for it
+  // to finish, or the URL check below runs on the old page and skips the setup.
+  await page.waitForLoadState("networkidle");
   if (!new URL(page.url()).pathname.startsWith("/mfa/setup")) return;
   await page.getByRole("button", { name: "Set up authenticator app" }).click();
   const secret = await readSetupKey(page);
