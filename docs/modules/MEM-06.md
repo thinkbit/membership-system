@@ -166,3 +166,71 @@ Not checked on a real phone: the camera button was verified in a mobile browser 
 | `src/components/dues/dues-components.test.tsx` | Badges show the plain words with an `aria-hidden` icon; `Amount` is `₱1,234.50`, tabular and unwrapped |
 | `src/app/(app)/o/[slug]/payments/dues-forms.test.tsx` | Confirm, reject and waive buttons name the invoice (and member) and are `type="button"` that open a dialog; the reason label names the invoice; the proof form has the gallery/files input (JPG/PNG/PDF), the camera input (`capture="environment"`, touch screens only) and a send button naming the invoice |
 | `src/app/(app)/invoices/actions.test.ts` (added case) | A photo sent as `proof_camera` is uploaded like one from the main picker |
+
+## Stretch (MEM-06-5)
+
+Partial payments and a payments report with CSV export.
+
+### Screens
+
+- **`/o/[slug]/payments/report`** ("Payments report" link on the Payments page; owners, admins, treasurers and platform admins, others get 403): pick a period with **From** and **To** dates (default: this calendar year, Manila; at most 5 years) and **Show report**. Three totals in ₱: **Collected**, **Outstanding** and **Waived**, plus the number of invoices and the amount invoiced (cancelled invoices are listed but not counted). Below, one row per invoice (a table from `md`, cards on phones): invoice, member, period, status, amount, collected, outstanding, waived; the first 200 are listed and the totals and CSV always cover all of them. Empty state, field errors for bad dates (the totals then show this year), `loading.tsx`, `error.tsx`. The period is in the URL (`?from=2026-01-01&to=2026-12-31`), so a report can be bookmarked.
+- **`/o/[slug]/payments/report/csv?from=…&to=…`** (**Download CSV**): the same rows and totals as the screen. Header row, one row per invoice, then a `Total` row. Amounts in pesos with 2 decimals (`1250.50`), dates as `YYYY-MM-DD`, UTF-8 with BOM and CRLF line ends, file name `payments-report-<slug>-<from>-to-<to>.csv`. Cells that a spreadsheet would run as a formula (`=`, `+`, `-`, `@`) start with an apostrophe. A bad period answers 400.
+- **`/invoices`** (member): the proof form has **Amount you paid (₱)**, filled in with the balance; a smaller amount is a partial payment. A partly paid invoice shows **Invoice amount**, **Amount paid** and **Balance**, the balance as the big number ("left to pay"), and each confirmed payment with its receipt PDF. The waiting-for-review notice names the amount sent.
+- **`/o/[slug]/payments`**: each proof shows the invoice amount, **Already paid** (when there is a confirmed payment) and the **Balance**, with a **Partial payment** badge (and "After confirming, ₱700.00 is still to be paid on INV-…") or **More than the balance** (cannot be confirmed; reject it). The confirm dialog for a partial payment says that a receipt is issued and the invoice **stays unpaid with a balance of ₱…**; the notice after confirming says "confirmed as a partial payment".
+- **`/o/[slug]/invoices`**: a partly paid invoice shows **Paid** and **Balance** under the amount, and every receipt of the invoice is linked. Waiving a partly paid invoice waives the balance (the dialog names the balance).
+
+### Rules
+
+- **Balance** = invoice amount − the sum of its **confirmed** payments (centavos; `invoiceBalance()`).
+- **Paying in parts**: a member chooses an amount from ₱0.01 up to the balance (empty = the whole balance). More than the balance is refused on the form (`parsePaymentAmount()`), in the server action before the file is uploaded, by `submit_payment()` and by a trigger on every new pending payment (officer-recorded ones too). Still one proof waiting per invoice at a time.
+- **Confirming**: refused when the payment is more than the balance (`amount_exceeds_balance`). Otherwise the payment is confirmed and gets its **own receipt** (`OR-` + next number). If a balance remains, the invoice **stays open** and the membership is not changed. When the confirmed payments reach the invoice amount, the invoice becomes **paid** and the member is activated / extended **once** (only that last confirmation calls `apply_invoice_to_membership()`). The `payment.confirmed` email carries `paid_centavos`, `balance_centavos` and `invoice_status`.
+- **Invoices with confirmed payments** cannot be voided (waive the balance instead) and their amount cannot go below what was paid.
+- **Report** (`paymentsReportAmounts()` in `src/lib/domain/payments-report.ts`), per invoice of the period (by period start, or due date when it has none):
+
+  | Status | Collected | Outstanding | Waived |
+  |---|---|---|---|
+  | Paid | invoice amount | 0 | 0 |
+  | Unpaid (open) | confirmed payments | amount − paid | 0 |
+  | Waived | confirmed payments before the waiver | 0 | amount − paid |
+  | Cancelled (void) | 0 | 0 | 0 |
+
+  So collected + outstanding + waived = the invoiced amount. The screen and the CSV use the same rows and `paymentsReportTotals()`.
+
+Server action: `submitPaymentProof` (`src/app/(app)/invoices/actions.ts`) reads `amount`. Loaders: `src/lib/payments-report.ts` (`getPaymentsReport()`, reads every page of the RPC so large periods are never cut off), plus paid/balance in `getMyOpenInvoiceGroups()`, `getOrgInvoices()` and `getPaymentQueue()`.
+
+### Database
+
+Migration `20261211021532_dues_payments_stretch.sql`:
+
+| Change | Purpose |
+|---|---|
+| `invoice_paid_centavos(org, invoice)` | Internal (no grants). Sum of the confirmed payments |
+| Trigger `payments_guard_balance` | Before insert: a pending payment above the balance is refused (22023 `amount_exceeds_balance`, details = balance) |
+| Trigger `invoices_guard_partial` | API users: no void with confirmed payments (55000 `invoice_has_payments`), no amount below what was paid (22023 `amount_below_paid`) |
+| `submit_payment(invoice, method, reference_no, proof_path, amount_centavos default null)` | Replaces the 4-argument version. Amount defaults to the balance; 22023 `invalid_amount` below 1 centavo, 22023 `amount_exceeds_balance` above the balance. Returns also `amount_centavos`, `balance_centavos` |
+| `confirm_payment(payment)` | As before plus the balance check; paid only when the balance reaches 0. Returns also `invoice_status`, `paid_centavos`, `balance_centavos` |
+| `payments_report(org, from_date, to_date)` | SECURITY INVOKER (RLS applies) and checks finance officer or platform admin (42501); 22023 `invalid_period` for an end before the start or more than 5 years. One row per invoice with member name/number, status, amount, `paid_centavos`, period and due date |
+
+No new table, so no new RLS policies.
+
+### Tests
+
+| File | What it proves |
+|---|---|
+| `supabase/tests/dues_payments_stretch.test.sql` (34 checks) | Over-balance and zero amounts refused; a ₱300 partial confirmed keeps a ₱1,000 invoice open with paid 30000 / balance 70000, a receipt and an email with the balance, and leaves the expiry alone; the next payment defaults to the balance and cannot exceed it; the last payment marks it paid with two receipts and extends to the period end; officer-recorded payments above the balance refused; a lapsed member stays lapsed after a partial payment and becomes active after the last one with exactly one status-history row; confirm refuses a payment above the balance; partly paid invoices cannot be voided or lowered below the paid amount; the balance can be waived; `payments_report()` rows and paid amounts, period filter, bad periods, and who may call it (treasurer, platform admin yes; member, other org's admin, anon no) |
+| `src/lib/domain/partial-payments.test.ts` | Balances in integer centavos (only confirmed payments count, no floating-point drift, never negative), `confirmOutcome()` (partial / paid / exceeds by one centavo), `parsePaymentAmount()`, database errors mapped to the amount field and the officer message |
+| `src/lib/domain/payments-report.test.ts` | Collected / outstanding / waived per status, totals in centavos (parts add up to the invoiced amount), the CSV (header, one row per invoice, Total row equal to the screen totals, quoting, formula defusing, pesos format, file name) and the period parsing (default year, bad dates, end before start, 5-year limit) |
+| `src/lib/payments-report.test.ts` | The loader asks for the org and period and reads every page (1,005 invoices → two requests, totals over all) |
+| `src/app/(app)/o/[slug]/payments/report/csv/route.test.ts` | CSV for owner, admin, treasurer and platform admin with the right headers and totals; 403 for members, 404 for another slug, sign-in required, 400 for a bad period |
+| `src/app/(app)/invoices/actions.test.ts` (added cases) | The typed amount is sent in centavos, empty = balance, over-balance / zero / text refused before uploading, the database refusal shown on the amount field |
+| `e2e/dues-payments-stretch.spec.ts` (Playwright, local stack) | A member pays ₱1,000 in two parts through the UI: ₱300 confirmed → paid ₱300 / balance ₱700, still pending payment, report ₱300 collected / ₱700 outstanding, CSV with the same totals; ₱700.01 refused; ₱700 confirmed → paid, member active, report ₱1,000 collected |
+
+Run: `npm test`, `bash supabase/tests/run.sh dues_payments_stretch`, `npm run test:e2e -- e2e/dues-payments-stretch.spec.ts`.
+
+### Accessibility check
+
+axe-core 4.14 (WCAG 2.0/2.1/2.2 A and AA plus best practices) ran with Playwright against a production build on the local Supabase stack, inside the e2e flow above (invented `@example.com` users), at **375 px and 1440 px**: member `/invoices` with the amount field, the amount-over-balance error and the **partial-payment invoice view**; the payments queue with a partial payment, the partial and final confirm dialogs and the partial-confirm notice; officer invoices with paid/balance; the **payments report** with data, empty, with a period error, and after full payment. 24 scans: **no violations of any impact** and no horizontal scrolling. axe-core is MPL-2.0, so it ran from outside the repo and is not a dependency.
+
+### Not in this stage
+
+The member portal's "Total due" (`/memberships/[id]/invoices`, MEM-08) still adds up invoice amounts, not balances. Officers cannot record a payment amount from a screen (cash recording is still a future screen).
