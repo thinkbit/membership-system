@@ -33,6 +33,8 @@ export type QueuedPayment = {
   invoiceId: string;
   invoiceNo: string;
   invoiceAmountCentavos: number;
+  /** MEM-06-5: confirmed payments on the invoice before this one (centavos). */
+  invoicePaidCentavos: number;
   invoiceStatus: InvoiceStatus;
   periodStart: string | null;
   periodEnd: string | null;
@@ -65,6 +67,8 @@ export type ReviewedPayment = {
   reviewedBy: string | null;
   rejectedReason: string | null;
   receipt: { id: string; receiptNo: string } | null;
+  /** MEM-06-5: the invoice's status now ("open" after a partial payment). */
+  invoiceStatus: InvoiceStatus | null;
 };
 
 /** Pending proofs of the org, oldest first, with a short-lived link to each proof file. */
@@ -93,16 +97,26 @@ export async function getPaymentQueue(orgId: string): Promise<QueuedPayment[]> {
   const invoices = new Map((invoicesRes.data ?? []).map((i) => [i.id, i]));
 
   const memberIds = [...new Set((invoicesRes.data ?? []).map((i) => i.member_id))];
-  const [membersRes, levelsRes] = await Promise.all([
+  const [membersRes, levelsRes, confirmedRes] = await Promise.all([
     supabase
       .from("members")
       .select("id, full_name, member_no, status, joined_on, expires_on, level_id")
       .eq("org_id", orgId)
       .in("id", memberIds),
     supabase.from("membership_levels").select("id, period").eq("org_id", orgId),
+    // MEM-06-5: what is already paid on each invoice, for the balance and the confirm preview.
+    supabase
+      .from("payments")
+      .select("invoice_id, amount_centavos")
+      .eq("org_id", orgId)
+      .eq("status", "confirmed")
+      .in("invoice_id", [...invoices.keys()]),
   ]);
   if (membersRes.error) throw new PaymentsLoadError(membersRes.error.code);
   if (levelsRes.error) throw new PaymentsLoadError(levelsRes.error.code);
+  if (confirmedRes.error) throw new PaymentsLoadError(confirmedRes.error.code);
+  const paidByInvoice = new Map<string, number>();
+  for (const p of confirmedRes.data ?? []) paidByInvoice.set(p.invoice_id, (paidByInvoice.get(p.invoice_id) ?? 0) + p.amount_centavos);
   const members = new Map((membersRes.data ?? []).map((m) => [m.id, m]));
   const levelPeriod = new Map((levelsRes.data ?? []).map((l) => [l.id, l.period]));
 
@@ -126,6 +140,7 @@ export async function getPaymentQueue(orgId: string): Promise<QueuedPayment[]> {
         invoiceId: invoice.id,
         invoiceNo: invoice.invoice_no,
         invoiceAmountCentavos: invoice.amount_centavos,
+        invoicePaidCentavos: paidByInvoice.get(invoice.id) ?? 0,
         invoiceStatus: invoice.status,
         periodStart: invoice.period_start,
         periodEnd: invoice.period_end,
@@ -169,7 +184,7 @@ export async function getReviewedPayments(orgId: string): Promise<ReviewedPaymen
   const [invoicesRes, receiptsRes, reviewersRes] = await Promise.all([
     supabase
       .from("invoices")
-      .select("id, member_id, invoice_no")
+      .select("id, member_id, invoice_no, status")
       .eq("org_id", orgId)
       .in(
         "id",
@@ -214,6 +229,7 @@ export async function getReviewedPayments(orgId: string): Promise<ReviewedPaymen
       reviewedBy: p.confirmed_by ? (reviewers.get(p.confirmed_by) ?? null) : null,
       rejectedReason: p.rejected_reason,
       receipt: receipt ? { id: receipt.id, receiptNo: receipt.receipt_no } : null,
+      invoiceStatus: invoice?.status ?? null,
     };
   });
 }

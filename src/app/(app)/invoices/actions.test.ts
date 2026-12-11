@@ -29,13 +29,15 @@ vi.mock("@/lib/auth/session", () => ({
   }),
 }));
 
-type DbError = { code: string; message: string; hint?: string };
+type DbError = { code: string; message: string; hint?: string; details?: string };
 
 const db = vi.hoisted(() => ({
-  invoice: null as { id: string; org_id: string; member_id: string; status: string } | null,
+  invoice: null as { id: string; org_id: string; member_id: string; status: string; amount_centavos: number } | null,
   /** The member row matched by (org_id, id, profile_id), or null when it is not the caller's. */
   ownMember: true,
   pending: 0,
+  /** MEM-06-5: confirmed (partial) payments on the invoice, in centavos. */
+  confirmed: [] as number[],
   memberFilters: [] as [string, unknown][],
   uploads: [] as { bucket: string; path: string; contentType?: string }[],
   rpcs: [] as { fn: string; args: Record<string, unknown> }[],
@@ -54,6 +56,9 @@ function fakeClient() {
           filters.push([column, value]);
           return builder;
         },
+        in() {
+          return builder;
+        },
         async maybeSingle() {
           if (table === "invoices") return { data: db.invoice, error: null };
           if (table === "members") {
@@ -63,8 +68,14 @@ function fakeClient() {
           }
           return { data: null, error: null };
         },
-        then(resolve: (v: { count: number; error: null }) => void) {
-          resolve({ count: db.pending, error: null });
+        then(resolve: (v: { data: { status: string; amount_centavos: number }[]; error: null }) => void) {
+          resolve({
+            data: [
+              ...Array.from({ length: db.pending }, () => ({ status: "pending", amount_centavos: 50000 })),
+              ...db.confirmed.map((amount_centavos) => ({ status: "confirmed", amount_centavos })),
+            ],
+            error: null,
+          });
         },
       };
       return builder;
@@ -104,9 +115,10 @@ const submit = (fd: FormData): Promise<SubmitPaymentState> => submitPaymentProof
 beforeEach(() => {
   vi.clearAllMocks();
   session.signedIn = true;
-  db.invoice = { id: INVOICE, org_id: ORG, member_id: MEMBER, status: "open" };
+  db.invoice = { id: INVOICE, org_id: ORG, member_id: MEMBER, status: "open", amount_centavos: 50000 };
   db.ownMember = true;
   db.pending = 0;
+  db.confirmed = [];
   db.uploads = [];
   db.rpcs = [];
   db.rpcError = null;
@@ -125,7 +137,13 @@ describe("submitPaymentProof", () => {
     expect(db.rpcs).toEqual([
       {
         fn: "submit_payment",
-        args: { invoice: INVOICE, method: "gcash", reference_no: "1234567890123", proof_path: db.uploads[0].path },
+        args: {
+          invoice: INVOICE,
+          method: "gcash",
+          reference_no: "1234567890123",
+          proof_path: db.uploads[0].path,
+          amount_centavos: 50000,
+        },
       },
     ]);
   });
@@ -160,9 +178,9 @@ describe("submitPaymentProof", () => {
   });
 
   it("refuses an invoice that is not open, or that already has a pending proof", async () => {
-    db.invoice = { id: INVOICE, org_id: ORG, member_id: MEMBER, status: "paid" };
+    db.invoice = { id: INVOICE, org_id: ORG, member_id: MEMBER, status: "paid", amount_centavos: 50000 };
     expect((await submit(form(valid))).message).toMatch(/no longer open/);
-    db.invoice = { id: INVOICE, org_id: ORG, member_id: MEMBER, status: "open" };
+    db.invoice = { id: INVOICE, org_id: ORG, member_id: MEMBER, status: "open", amount_centavos: 50000 };
     db.pending = 1;
     expect((await submit(form(valid))).message).toMatch(/already sent a proof/);
     expect(db.uploads).toEqual([]);
@@ -176,7 +194,7 @@ describe("submitPaymentProof", () => {
       reference_no: "Use 4 to 40 letters, digits or dashes, as shown on your receipt.",
       proof: "Upload a JPG or PNG screenshot, or a PDF.",
     });
-    expect(state.values).toEqual({ method: "cash", reference_no: "!!" });
+    expect(state.values).toEqual({ method: "cash", reference_no: "!!", amount: "" });
     expect(db.uploads).toEqual([]);
   });
 
@@ -228,5 +246,40 @@ describe("submitPaymentProof", () => {
     const state = await submit(form(valid));
     expect(state.message).toBe("We could not submit your payment. Please try again.");
     expect(JSON.stringify(state)).not.toContain("internals");
+  });
+  // MEM-06-5: partial payments.
+  describe("partial payments", () => {
+    it("sends the amount typed, in centavos, when it is less than the balance", async () => {
+      const state = await submit(form({ ...valid, amount: "₱150.50" }));
+      expect(state.ok).toBe(true);
+      expect(db.rpcs[0].args.amount_centavos).toBe(15050);
+    });
+
+    it("uses the remaining balance when the amount is left empty", async () => {
+      db.confirmed = [20000];
+      expect((await submit(form(valid))).ok).toBe(true);
+      expect(db.rpcs[0].args.amount_centavos).toBe(30000);
+    });
+
+    it("refuses more than the balance before uploading anything", async () => {
+      db.confirmed = [20000];
+      const state = await submit(form({ ...valid, amount: "300.01" }));
+      expect(state).toMatchObject({ ok: false, errors: { amount: expect.stringContaining("₱300.00") } });
+      expect(state.values?.amount).toBe("300.01");
+      expect(db.uploads).toEqual([]);
+      expect(db.rpcs).toEqual([]);
+    });
+
+    it("refuses zero and text amounts", async () => {
+      expect((await submit(form({ ...valid, amount: "0" }))).errors?.amount).toMatch(/at least ₱0.01/);
+      expect((await submit(form({ ...valid, amount: "five hundred" }))).errors?.amount).toMatch(/amount in pesos/);
+      expect(db.uploads).toEqual([]);
+    });
+
+    it("shows the database's balance refusal on the amount field", async () => {
+      db.rpcError = { code: "22023", message: "too much", hint: "amount_exceeds_balance", details: "12345" } as DbError;
+      const state = await submit(form(valid));
+      expect(state.errors?.amount).toBe("The payment is more than the balance of ₱123.45. Enter ₱123.45 or less.");
+    });
   });
 });

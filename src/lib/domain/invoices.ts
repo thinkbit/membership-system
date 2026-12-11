@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sniffCustomFieldFileType } from "./custom-field";
 import { isUuid } from "./member-portal";
 import { formatPhp, parsePhp } from "./money";
+import { balanceFromDetail, exceedsBalanceMessage } from "./partial-payments";
 
 /**
  * Dues & payments (MEM-06-1): issuing invoices and submitting GCash or bank-transfer proofs.
@@ -248,7 +249,7 @@ export const submitPaymentSchema = z.object({
 
 export type SubmitPaymentInput = z.output<typeof submitPaymentSchema>;
 export type SubmitPaymentValues = Record<"invoice_id" | "method" | "reference_no", string>;
-export type SubmitPaymentFieldErrors = Partial<Record<keyof SubmitPaymentValues | "proof", string>>;
+export type SubmitPaymentFieldErrors = Partial<Record<keyof SubmitPaymentValues | "proof" | "amount", string>>;
 
 export function parseSubmitPayment(
   values: SubmitPaymentValues,
@@ -282,6 +283,16 @@ export function submitPaymentErrorMessage(error: RpcError): { field?: keyof Subm
       return { field: "proof", message: "We could not attach your file. Please upload it again." };
     case "invalid_proof_type":
       return { field: "proof", message: `${PROOF_TYPE_MESSAGE} The file must be 5 MB or smaller.` };
+    // MEM-06-5: partial payments.
+    case "amount_exceeds_balance": {
+      const balance = balanceFromDetail(error.details);
+      return {
+        field: "amount",
+        message: balance === null ? "The payment is more than the balance of this invoice." : exceedsBalanceMessage(balance),
+      };
+    }
+    case "invalid_amount":
+      return { field: "amount", message: "The amount must be at least ₱0.01." };
   }
   return { message: "We could not submit your payment. Please try again." };
 }

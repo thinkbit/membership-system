@@ -1179,16 +1179,25 @@ export type Database = {
         };
         Returns: Json;
       };
-      // MEM-06-1: member submits a pending gcash/bank payment for their own open invoice; the
-      // amount is the invoice amount. Errors carry a hint (see submitPaymentErrorMessage()).
-      // Returns {id, status, invoice_no}.
+      // MEM-06-1: member submits a pending gcash/bank payment for their own open invoice.
+      // MEM-06-5: amount_centavos defaults to the balance and may not exceed it (hint
+      // amount_exceeds_balance, details = balance). Errors carry a hint (see
+      // submitPaymentErrorMessage()). Returns {id, status, invoice_no, amount_centavos, balance_centavos}.
       submit_payment: {
-        Args: { invoice: string; method: "gcash" | "bank"; reference_no: string; proof_path: string };
+        Args: {
+          invoice: string;
+          method: "gcash" | "bank";
+          reference_no: string;
+          proof_path: string;
+          amount_centavos?: number | null;
+        };
         Returns: Json;
       };
       // MEM-06-2: owner/admin/treasurer confirms a pending payment: invoice paid, member
       // activated / extended, receipt OR-00001.. from the receipt_no counter, outbox + audit.
-      // Returns {payment_id, invoice_id, invoice_no, receipt_id, receipt_no, member_status, expires_on}.
+      // MEM-06-5: a partial payment keeps the invoice open; the one that settles it marks it paid.
+      // Returns {payment_id, invoice_id, invoice_no, invoice_status, paid_centavos, balance_centavos,
+      // receipt_id, receipt_no, member_status, expires_on}.
       confirm_payment: {
         Args: { payment: string };
         Returns: Json;
@@ -1218,6 +1227,24 @@ export type Database = {
           today: string;
         };
         Returns: { new_status: string; new_joined_on: string | null; new_expires_on: string | null }[];
+      };
+      // MEM-06-5: officers / platform admins. Invoices whose period starts in [from_date, to_date]
+      // (due date when no period), at most 5 years, with the confirmed amount paid.
+      payments_report: {
+        Args: { org: string; from_date: string; to_date: string };
+        Returns: {
+          invoice_id: string;
+          invoice_no: string;
+          member_id: string;
+          member_name: string;
+          member_no: string | null;
+          status: "open" | "paid" | "waived" | "void";
+          amount_centavos: number;
+          paid_centavos: number;
+          period_start: string | null;
+          period_end: string | null;
+          due_on: string;
+        }[];
       };
     };
     Enums: {

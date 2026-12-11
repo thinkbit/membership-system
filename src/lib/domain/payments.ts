@@ -4,6 +4,7 @@ import type { IsoDate } from "./dashboard";
 import { isUuid } from "./member-portal";
 import type { MemberStatus } from "./member-status";
 import type { MembershipYear } from "./organization-settings";
+import { balanceFromDetail, exceedsBalanceMessage } from "./partial-payments";
 import { renewalPeriodEnd, type LevelPeriod } from "./renewals";
 
 /**
@@ -144,6 +145,13 @@ export function reviewPaymentErrorMessage(error: RpcError): { field?: "reason"; 
       return { message: "The invoice is no longer open (it was paid, waived or voided), so this payment cannot be confirmed." };
     case "invalid_reason":
       return { field: "reason", message: `Give a reason of ${REASON_MIN} to ${REASON_MAX} characters.` };
+    // MEM-06-5: a payment can be at most the invoice's remaining balance.
+    case "amount_exceeds_balance": {
+      const balance = balanceFromDetail(error.details);
+      return {
+        message: `${balance === null ? "This payment is more than the invoice's balance." : exceedsBalanceMessage(balance)} Reject it so the member can send the right amount.`,
+      };
+    }
   }
   if (error?.code === "42501") return { message: "Only owners, admins and treasurers can review payments." };
   return { message: "We could not save the review. Please try again." };
@@ -171,6 +179,10 @@ export function waiveInvoiceErrorMessage(error: RpcError): { field?: "reason"; m
 
 export type ConfirmPaymentResult = {
   invoiceNo: string;
+  /** MEM-06-5: "open" after a partial payment, "paid" once the balance is settled. */
+  invoiceStatus: "open" | "paid" | null;
+  paidCentavos: number | null;
+  balanceCentavos: number | null;
   receiptId: string;
   receiptNo: string;
   memberStatus: string | null;
@@ -181,6 +193,9 @@ export function parseConfirmPaymentResult(data: unknown): ConfirmPaymentResult |
   const parsed = z
     .object({
       invoice_no: z.string(),
+      invoice_status: z.enum(["open", "paid"]).nullish(),
+      paid_centavos: z.number().int().nullish(),
+      balance_centavos: z.number().int().nullish(),
       receipt_id: z.string(),
       receipt_no: z.string(),
       member_status: z.string().nullish(),
@@ -190,6 +205,9 @@ export function parseConfirmPaymentResult(data: unknown): ConfirmPaymentResult |
   if (!parsed.success) return null;
   return {
     invoiceNo: parsed.data.invoice_no,
+    invoiceStatus: parsed.data.invoice_status ?? null,
+    paidCentavos: parsed.data.paid_centavos ?? null,
+    balanceCentavos: parsed.data.balance_centavos ?? null,
     receiptId: parsed.data.receipt_id,
     receiptNo: parsed.data.receipt_no,
     memberStatus: parsed.data.member_status ?? null,
