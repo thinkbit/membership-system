@@ -55,7 +55,7 @@ const ACTIVATED: readonly MemberStatus[] = ["pending_payment", "grace", "lapsed"
  * The member after a paid or waived invoice:
  *  - only pending_payment, active, grace, lapsed and suspended members change;
  *  - the period covered ends on the invoice's period end, or one level period from its start (or
- *    today) when it has none; a lifetime level without a period end means no expiry;
+ *    today) when it has none; a lifetime level never expires (no expiry, whatever the period end);
  *  - the expiry moves to that end, never earlier than it already is;
  *  - an empty join date becomes the earlier of today and the period start;
  *  - pending_payment, grace and lapsed become active when the new expiry is today or later.
@@ -65,7 +65,8 @@ export function membershipAfterPayment(member: MembershipDates, period: CoveredP
 
   const start = period.periodStart ?? today;
   let expiresOn = member.expiresOn;
-  if (period.levelPeriod === "lifetime" && !period.periodEnd) {
+  // MEM-06-3: a lifetime level has no expiry, even when the invoice carries a period end.
+  if (period.levelPeriod === "lifetime") {
     expiresOn = null;
   } else {
     const end = period.periodEnd ?? renewalPeriodEnd(start, period.levelPeriod, period.membershipYear);

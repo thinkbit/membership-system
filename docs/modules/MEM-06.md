@@ -53,7 +53,7 @@ Payments queue (confirm/reject), receipts and PDF, marking paid / extending memb
 
 - **Confirm** (owner/admin/treasurer, pending payment, open invoice): the payment becomes `confirmed` with `confirmed_by` = the officer and `confirmed_at` = now; the invoice becomes `paid`; the member is activated or extended (below); **one receipt** is issued with the org's next `receipt_no` (`OR-` + 5 digits, same format as the seed); a `payment.confirmed` email is queued to the member's address from the database; `audit_log` gets `payment.confirm` with before/after. All in one transaction, so a refused confirm uses no receipt number.
 - **Membership after a paid or waived invoice** (`membershipAfterPayment()` in `src/lib/domain/payments.ts` = `membership.membership_after_payment()`):
-  - the covered period ends on the invoice's period end, or one level period from its start (or today) when it has none (`renewal_period_end()`: 31 Dec for calendar-year orgs, +1 year −1 day for anniversary, +1 month −1 day for monthly); a lifetime level without a period end means no expiry;
+  - the covered period ends on the invoice's period end, or one level period from its start (or today) when it has none (`renewal_period_end()`: 31 Dec for calendar-year orgs, +1 year −1 day for anniversary, +1 month −1 day for monthly); a lifetime level never has an expiry (MEM-06-3: even when the invoice has a period end);
   - `expires_on` moves to that end and is **never shortened**; an empty `joined_on` becomes the earlier of today and the period start;
   - `pending_payment`, `grace` and `lapsed` become **active** when the new expiry is today or later; `active` stays active (extended by one period: renewal invoices start the day after the expiry); `suspended` stays suspended (dates still extend); archived and other members are unchanged;
   - a status change is recorded in `member_status_history` with the reason "Payment confirmed for invoice INV-…" (or "Invoice INV-… waived: …") and the officer; a `pending_payment` member without a member number gets the next one.
@@ -89,3 +89,38 @@ Vitest: `src/lib/domain/payments.test.ts` (access, the membership rule with the 
 ### Not in this stage
 
 Officer-recorded cash payments (a screen to record and confirm cash in one step), voiding from the screen, and an outbox template viewer for `payment.confirmed` / `payment.rejected` (MEM-09).
+
+## Test (MEM-06-3)
+
+Tests and a security pass over everything above, plus three small fixes (each with a test that fails without it).
+
+### Fixes
+
+Migration `20261211012805_dues_payments_test_fixes.sql`:
+
+| Fix | Before | Now |
+|---|---|---|
+| Proof types | WebP was accepted (bucket, form and server action) | **JPG, PNG or PDF** only, up to 5 MB: `validateProofFile()` / `sniffProofType()` read the bytes, the `payment-proofs` bucket allows only `image/jpeg`, `image/png`, `application/pdf`, and `submit_payment()` refuses a stored file whose `mimetype` or `size` is outside the limits (22023 `invalid_proof_type`, shown on the file field). Existing WebP proofs still display |
+| Reference reuse across methods | The unique index was per (org, **method**, reference), so a GCash reference could be sent again as a "bank" payment | One live payment per reference **per org, any method**: `submit_payment()` checks first (23505 `reference_used`, "This reference number was already used for another payment."), and the index `payments_org_reference_any_method_key (org_id, reference_no) where status <> 'rejected'` replaces `payments_org_reference_key` as the race backstop. A rejected payment still frees its reference; another org may use the same number |
+| Lifetime expiry | A lifetime member who paid (or was waived) an invoice **with a period end** got that date as `expires_on`, so their membership would end | `membership_after_payment()` and `membershipAfterPayment()` always give a lifetime level no expiry |
+
+### Tests
+
+| File | What it proves |
+|---|---|
+| `src/lib/domain/payments-expiry.test.ts` | Expiry after a confirmed payment: yearly (calendar and anniversary, renewals, leap day), monthly (renewal, 31st of the month), lifetime (with and without a period end, moving to lifetime); applying the same period twice does not move the expiry again |
+| `src/lib/domain/payment-proof.test.ts` | JPG/PNG/PDF accepted by their bytes; WebP, GIF and HTML refused; exactly 5 MB accepted, one byte more refused; database refusals mapped to clear field messages |
+| `src/app/(app)/invoices/actions.test.ts` (added cases) | The server action refuses a WebP named `.png` and a file over 5 MB **before uploading**, stores JPG/PDF under their real type whatever the browser said, and never shows raw database errors |
+| `src/lib/payments.test.ts` | The queue signs proof links for at most 10 minutes (`PROOF_URL_SECONDS` = 600), only for files in the org's own folder of the private bucket, and reads only the org's rows |
+| `supabase/tests/dues_payments_security.test.sql` (120 checks) | Members read exactly their own invoices, payments, receipts and proof files (not another member's, not another org's; anon nothing); a member submits only for their own open invoice and cannot confirm, reject, waive, issue or write finance rows directly; the bucket is private, 5 MB, JPG/PNG/PDF, and WebP / oversized / missing / another member's files are refused; reference reuse (same method, other method, another member) refused, another org may reuse it, a rejection frees it; a treasurer reads and manages finance rows only in their org; a platform admin reads both orgs' rows but cannot write any; confirming twice gives one receipt, one number, one email, one audit row and one extension; yearly / monthly / lifetime expiry end to end and in `membership_after_payment()` |
+| `supabase/tests/dues_payments_concurrency.test.sql` (11 checks, dblink) | The treasurer and the owner confirming one payment **at the same time**: one success, one `payment_not_pending`, one receipt and the membership extended once. Two members sending the same reference at the same time (GCash and bank): one payment, the other `reference_used` |
+| `e2e/dues-payments.spec.ts` (Playwright) | An owner creates an org and invites a treasurer; a visitor applies and is approved (first invoice); the member uploads a **GCash proof**; a member opening the queue sees 403; the **treasurer confirms** it (proof shown through a signed link); the member is active and **downloads the receipt PDF** (`%PDF-`, receipt and invoice numbers, ₱500.00, reference) |
+
+Run: `npm test`, `bash supabase/tests/run.sh dues_payments_security dues_payments_concurrency`, and `npm run test:e2e -- e2e/dues-payments.spec.ts` (local stack).
+
+### Security check (this module's code)
+
+- **Authorization:** `issueInvoice`, `reviewPayment` (confirm/reject) and `waiveInvoice` call `requireUser()`, look the org up from the slug and call `forbidden()` (403) unless the caller is an owner, admin or treasurer (platform admins too); the database functions check the role again. `submitPaymentProof` checks the invoice belongs to the caller's own member row before uploading. Receipt routes: officers only within the slug's org, members only their own receipts (404 otherwise). `/admin/payments` is behind `requireRole("admin")` and RLS.
+- **Validation:** every action parses its input with zod on the server (ids as UUIDs, amounts with `parsePhp()`, dates, reasons 3–500 characters, method, reference number, file bytes and size), and the SQL functions re-check everything.
+- **Errors:** actions map database errors by hint to fixed messages and log only the error code; error boundaries show a plain message, never the raw error.
+- **Note:** `/o/[slug]/payments` has a `loading.tsx`, so Next starts streaming before `forbidden()` runs and the 403 page is sent with HTTP status 200. No queue data is rendered (checked in the Playwright test); server actions still answer 403.

@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth/session";
 import {
   parseSubmitPayment,
   PAYMENT_PROOFS_BUCKET,
+  PROOF_TYPE_MESSAGE,
   paymentProofPath,
   sniffProofType,
   submitPaymentErrorMessage,
@@ -58,7 +59,7 @@ export async function submitPaymentProof(_prev: SubmitPaymentState, formData: Fo
   if (errors.invoice_id) return { ok: false, message: "That invoice was not found. Reload the page.", values };
   if (!parsed.ok || Object.keys(errors).length > 0 || !bytes) return { ok: false, errors, values };
   const mime = sniffProofType(bytes);
-  if (!mime) return { ok: false, errors: { proof: "Upload a JPG, PNG or WebP screenshot, or a PDF." }, values };
+  if (!mime) return { ok: false, errors: { proof: PROOF_TYPE_MESSAGE }, values };
 
   const supabase = await createClient();
 
