@@ -152,7 +152,7 @@ describe("payment proof", () => {
   it("rejects empty, oversized and unknown files", () => {
     expect(validateProofFile({ size: 0 }, new Uint8Array())).toMatch(/Choose/);
     expect(validateProofFile({ size: PROOF_MAX_BYTES + 1 }, png)).toBe("The file must be 5 MB or smaller.");
-    expect(validateProofFile({ size: 4 }, new Uint8Array([1, 2, 3, 4]))).toMatch(/JPG, PNG or WebP/);
+    expect(validateProofFile({ size: 4 }, new Uint8Array([1, 2, 3, 4]))).toMatch(/JPG or PNG screenshot, or a PDF/);
   });
 
   it("stores proofs under <org_id>/<member_id>/<file>", () => {

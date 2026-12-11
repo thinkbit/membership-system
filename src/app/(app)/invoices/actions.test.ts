@@ -164,7 +164,7 @@ describe("submitPaymentProof", () => {
     expect(state.errors).toEqual({
       method: "Choose GCash or bank transfer.",
       reference_no: "Use 4 to 40 letters, digits or dashes, as shown on your receipt.",
-      proof: "Upload a JPG, PNG or WebP screenshot, or a PDF.",
+      proof: "Upload a JPG or PNG screenshot, or a PDF.",
     });
     expect(state.values).toEqual({ method: "cash", reference_no: "!!" });
     expect(db.uploads).toEqual([]);
@@ -179,5 +179,44 @@ describe("submitPaymentProof", () => {
     db.rpcError = { code: "23505", message: "dup", hint: "reference_used" };
     const state = await submit(form(valid));
     expect(state.errors?.reference_no).toMatch(/already used/);
+  });
+
+  // MEM-06-3: JPG, PNG or PDF only, up to 5 MB, judged by the bytes on the server.
+  it("refuses a WebP screenshot, even one named .png, without uploading it", async () => {
+    const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50]);
+    const state = await submit(form(valid, new File([webp], "gcash.png", { type: "image/png" })));
+    expect(state.errors?.proof).toBe("Upload a JPG or PNG screenshot, or a PDF.");
+    expect(db.uploads).toEqual([]);
+    expect(db.rpcs).toEqual([]);
+  });
+
+  it("refuses a file over 5 MB without uploading it", async () => {
+    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    big.set(PNG);
+    const state = await submit(form(valid, new File([big], "gcash.png", { type: "image/png" })));
+    expect(state.errors?.proof).toBe("The file must be 5 MB or smaller.");
+    expect(db.uploads).toEqual([]);
+  });
+
+  it.each([
+    ["a JPG", new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]), "image/jpeg", /\.jpg$/],
+    ["a PDF", new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]), "application/pdf", /\.pdf$/],
+  ])("stores %s under its real type, whatever the browser said", async (_label, bytes, mime, ext) => {
+    const state = await submit(form(valid, new File([bytes], "proof.bin", { type: "application/octet-stream" })));
+    expect(state.ok).toBe(true);
+    expect(db.uploads).toEqual([{ bucket: "payment-proofs", path: expect.stringMatching(ext), contentType: mime }]);
+  });
+
+  it("shows a file the database refuses for its type or size on the file field", async () => {
+    db.rpcError = { code: "22023", message: "bad proof", hint: "invalid_proof_type" };
+    const state = await submit(form(valid));
+    expect(state.errors?.proof).toMatch(/JPG or PNG screenshot, or a PDF/);
+  });
+
+  it("never shows the database's own error text", async () => {
+    db.rpcError = { code: "XX000", message: "relation membership.payments: secret internals" };
+    const state = await submit(form(valid));
+    expect(state.message).toBe("We could not submit your payment. Please try again.");
+    expect(JSON.stringify(state)).not.toContain("internals");
   });
 });
