@@ -1,0 +1,128 @@
+# Merges a PR into main by itself when all of these are true:
+#   - CI ("checks") passed on the PR's latest commit, and GitHub says it can merge cleanly
+#   - Claude's latest review says "**Verdict: ready to merge**"
+#   - nobody pushed new work after that review (merging main in doesn't count); if they did,
+#     it asks Claude to review again and waits
+#   - it doesn't change .github/ (workflow changes always go to the organizer)
+#   - it builds on no earlier stage that is still open (stacked PRs merge in stage order)
+#   - it has no "no-automerge" or "needs-update" label
+# "Changes needed" PRs are left for the organizer and the builder.
+# One PR per run: main changes after each merge, the other PRs get main merged in and
+# re-tested, and the next run picks up the next one.
+#
+# Needs repo secret MERGE_TOKEN: the organizer's fine-grained token (Contents, Pull requests
+# and Issues read/write on this repo). Merges then count as the organizer's, so unlock.yml
+# and merge-guard.yml behave as for a manual merge.
+# Off switch: repo variable AUTO_MERGE=off. Skip one PR: add the label "no-automerge".
+name: Auto-merge
+
+on:
+  workflow_run:
+    workflows: ["CI", "Claude review", "Resolve PR conflicts"]
+    types: [completed]
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    if: vars.AUTO_MERGE != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Merge the next ready PR
+        env:
+          GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::Repo secret MERGE_TOKEN is not set; nothing merged."; exit 0; fi
+          api() { gh api "$@"; }
+          note() { echo "$1"; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; }
+
+          open=$(api "repos/$REPO/pulls?state=open&base=main&per_page=100&sort=created&direction=asc") || exit 1
+          heads=$(jq -r '.[].head.ref' <<<"$open")
+
+          for n in $(jq -r '.[] | select(.draft == false and .head.repo.full_name == .base.repo.full_name) | .number' <<<"$open"); do
+            pr=$(api "repos/$REPO/pulls/$n") || continue
+            branch=$(jq -r .head.ref <<<"$pr"); sha=$(jq -r .head.sha <<<"$pr"); title=$(jq -r .title <<<"$pr")
+            labels=$(jq -r '[.labels[].name] | join(",")' <<<"$pr")
+            case ",$labels," in *,no-automerge,*|*,needs-update,*) note "#$n: skipped (label: $labels)"; continue;; esac
+
+            # Stacked: wait for the earlier stage's PR (same module, lower stage, or "Builds on <branch>").
+            base_branch=$(jq -r '.body // ""' <<<"$pr" | grep -oE 'Builds on (origin/)?feat/[a-z0-9-]+' | head -1 | sed -E 's#Builds on (origin/)?##')
+            earlier=""
+            if [ -n "$base_branch" ] && grep -qx "$base_branch" <<<"$heads"; then earlier=$base_branch; fi
+            if [[ "$branch" =~ ^(feat/[a-z]+-[0-9]+)-([0-9]+)$ ]]; then
+              for ((k=1; k<${BASH_REMATCH[2]}; k++)); do grep -qx "${BASH_REMATCH[1]}-$k" <<<"$heads" && earlier="${BASH_REMATCH[1]}-$k"; done
+            fi
+            [ -n "$earlier" ] && { note "#$n: waiting for $earlier to merge first"; continue; }
+
+            # Workflow changes always need the organizer.
+            if api "repos/$REPO/pulls/$n/files?per_page=100" --paginate --jq '.[].filename' | grep -q '^\.github/'; then
+              note "#$n: changes .github/, left for the organizer"; continue
+            fi
+
+            # CI on the latest commit.
+            # Runs waiting for approval (action_required) or cancelled are ignored; one success and no failure is enough.
+            checks=$(api "repos/$REPO/commits/$sha/check-runs?per_page=100" | jq -r '[.check_runs[] | select(.name == "checks") | (.conclusion // .status)] as $c
+              | if ($c | any(. == "failure" or . == "timed_out")) then "failed"
+                elif ($c | any(. == "success")) then "success"
+                elif ($c | any(. == "in_progress" or . == "queued")) then "running" else "not run" end')
+            [ "$checks" = "success" ] || { note "#$n: CI $checks"; continue; }
+
+            # Claude's latest verdict and the commit it reviewed ("Reviewed commit: <sha>" line).
+            vbody=$(api "repos/$REPO/issues/$n/comments?per_page=100" --paginate \
+              | jq -rs '[add[] | select(.user.login == "claude[bot]" and (.body | startswith("**Verdict:")))] | last | .body // ""')
+            if [ -z "$vbody" ]; then note "#$n: no review yet"; continue; fi
+            vline=$(head -1 <<<"$vbody")
+            rsha=$(grep -oE 'Reviewed commit: `?[0-9a-f]{40}' <<<"$vbody" | grep -oE '[0-9a-f]{40}' | tail -1)
+
+            # New work = non-merge commits on the branch since the reviewed commit that did not come from main.
+            new_work=1
+            if [ -n "$rsha" ]; then
+              if [ "$rsha" = "$sha" ]; then new_work=0
+              else
+                b=$(api "repos/$REPO/compare/$rsha...$sha" | jq -c '[.commits[] | select((.parents | length) == 1) | .sha]') || b=""
+                m=$(api "repos/$REPO/compare/$rsha...main" | jq -c '[.commits[].sha]') || m=""
+                [ -n "$b" ] && [ -n "$m" ] && new_work=$(jq -n --argjson b "$b" --argjson m "$m" '[$b[] | select(. as $x | $m | index($x) | not)] | length')
+              fi
+            fi
+            if [ "$new_work" != "0" ]; then
+              marker="<!-- auto-review-requested:$sha -->"
+              if api "repos/$REPO/issues/$n/comments?per_page=100" --paginate | jq -rs '[add[].body] | join("\n")' | grep -qF "$marker"; then
+                note "#$n: re-review requested for this commit, waiting"; continue
+              fi
+              if api -X POST "repos/$REPO/actions/workflows/claude-review.yml/dispatches" -f ref=main -f "inputs[pr]=$n" >/dev/null; then
+                api "repos/$REPO/issues/$n/comments" -f body="New commits since Claude's last review, so Claude is reviewing again before this can merge automatically. $marker" >/dev/null || true
+                note "#$n: new commits since the last review; asked Claude to review again"
+              else
+                note "#$n: new commits since the last review; could not start a re-review"
+              fi
+              continue
+            fi
+            case "$vline" in
+              *"ready to merge"*) ;;
+              *) note "#$n: review says changes needed, left for the organizer"; continue;;
+            esac
+
+            # GitHub must agree it merges cleanly.
+            m=null
+            for i in 1 2 3 4 5; do m=$(api "repos/$REPO/pulls/$n" --jq '.mergeable'); [ "$m" != "null" ] && break; sleep 4; done
+            [ "$m" = "true" ] || { note "#$n: not cleanly mergeable yet ($m)"; continue; }
+
+            if api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=merge -f "commit_title=$title" -f "sha=$sha" >/dev/null; then
+              api "repos/$REPO/issues/$n/comments" -f body="Merged automatically: CI passed on this commit and Claude's review says ready to merge. Organizer: click **Merge** on the board so the points count." >/dev/null || true
+              note "#$n: merged ($title)"
+              exit 0
+            fi
+            note "#$n: merge failed (the branch probably just changed); will retry"
+          done
+          note "Nothing to merge right now."

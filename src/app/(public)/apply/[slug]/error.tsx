@@ -1,0 +1,7 @@
+"use client";
+
+import { RouteError } from "@/components/route-error";
+
+export default function JoinError({ error, retry }: { error: unknown; retry: () => void }) {
+  return <RouteError title="We could not load this join page" error={error} retry={retry} />;
+}

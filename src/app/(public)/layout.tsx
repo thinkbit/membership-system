@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/config/app";
 
@@ -20,9 +21,12 @@ export default function PublicLayout({ children }: LayoutProps<"/">) {
           </span>
           {APP_NAME}
         </Link>
-        <Button asChild variant="outline" size="sm" className="ml-auto">
-          <Link href="/login">Sign in</Link>
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
+          <Button asChild variant="outline" size="sm">
+            <Link href="/login">Sign in</Link>
+          </Button>
+        </div>
       </header>
       <main id="main-content" className="flex-1 p-4 md:p-8">
         <div className="mx-auto w-full max-w-5xl">{children}</div>

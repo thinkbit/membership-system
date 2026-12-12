@@ -48,6 +48,7 @@ Never commit `.env.local` or paste keys into chat, issues or code. Your local da
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Generates Next route types, then `tsc --noEmit` |
 | `npm test` | Vitest unit tests |
+| `npm run test:e2e` | Playwright end-to-end tests in `e2e/` (needs the local stack, see "End-to-end tests") |
 | `npm run build` / `npm start` | Production build / serve |
 
 Run `npm run lint && npm run typecheck && npm test && npm run build` before every PR (CI runs the same).
@@ -71,7 +72,7 @@ The team shares one Supabase project; this app uses the `membership` schema.
    ```
    Everyone else is a `member` until an admin changes their row.
 
-6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments). Never run the seed against production.
+6. **Seed data (local only):** `npx supabase db reset` applies the migrations and `supabase/seed.sql` (2 fake orgs, ~60 fake members, invoices, payments) and `supabase/seeds/members_bulk.sql` (1,200 more fake members in the first org). Never run the seed against production.
 7. **Become an org officer:** `user_roles.admin` above is the *platform* admin (read-only across all orgs). To manage an org, add yourself to `org_roles`:
    ```sql
    insert into membership.org_roles (org_id, profile_id, role)
@@ -89,14 +90,14 @@ Copy the Client ID and Secret into the Supabase Google provider settings, not in
 
 ## Data model
 
-Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`; migrations: `20261207000000_init_membership_schema.sql` (platform `user_roles`), `20261207010000_data_foundation.sql` (everything below) and `20261207020000_foundation_fixes.sql` (outbox/audit log hardening, invoice uniqueness, Storage buckets and policies). Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
+Multi-tenant: every org's data is isolated by `org_id` + RLS. All tables are in schema `membership`. Migrations are in `supabase/migrations/` and apply in file-name order; the first three set up the platform `user_roles`, the data model below, and the outbox/audit log hardening, invoice uniqueness and Storage policies. Each later migration's header comment says what it adds, and its module's notes in `docs/modules/` describe it. Types: `src/lib/supabase/types.ts`. Money is integer **centavos**.
 
 | Table | Purpose |
 |---|---|
 | `organizations` | Tenant (club / alumni group): `slug`, `name`, `logo_path`, `primary_color`, `settings` jsonb (`membership_year` calendar/anniversary, `grace_days`, `directory_enabled`, `plan`) |
 | `profiles` | One per auth user (`id = auth.users.id`), auto-created on sign-up. Not org-scoped |
 | `org_roles` | Org officers: `owner`, `admin`, `treasurer` (unique per org + profile) |
-| `membership_levels` | Levels/tiers: dues (centavos), period year/month/lifetime, approval auto/review, `max_members` |
+| `membership_levels` | Levels/tiers: dues (centavos), period year/month/lifetime, approval auto/review, `max_members`, `sort_order` (join page order), `active` (`false` = archived). Names are unique per org ignoring case. Levels are never deleted: archive them |
 | `members` | Membership in an org: `member_no`, level, status, `joined_on`/`expires_on`, directory opt-in, `batch`, `custom` jsonb, `profile_id` (null until claimed) |
 | `member_status_history` | Every status change (written by trigger; read-only) |
 | `applications` | Public apply form submissions (anon may insert), review status/notes |
@@ -122,10 +123,12 @@ Functions (call with `supabase.rpc(...)`):
 | `is_admin()` | Platform admin check |
 | `next_number(org, counter)` | Atomic next `member_no` / `invoice_no` / `receipt_no` value (officers only) |
 | `change_member_status(member, new_status, reason)` | Status change with a reason in the history |
-| `create_organization(org_slug, org_name)` | New org owned by the caller |
+| `create_organization(org_slug, org_name)` | New org owned by the caller (max 5 created per user, else SQLSTATE 54000) |
 | `claim_my_memberships()` | Links member rows whose email matches the caller's confirmed email |
 | `log_audit(org_id, action, target_table, target_id, before, after)` | The only way to write `audit_log`; returns the row id. Officers may log anything in their org; members only actions on their own member row (`target_table = 'members'`) or own payments (`'payments'`). Called without a user (service role) it logs a system action with `actor_id` null |
 | `is_my_member_in_org(org, member)`, `try_uuid(text)` | Storage policy helpers (member row belongs to the caller **and** to that org; safe text→uuid cast) |
+| `set_level_order(org, level_ids[])` | Owner/admin: sets every level's `sort_order` from the array position (must list every level of the org once) |
+| `is_level_seat_status(status)` | True for statuses that take a seat on a level (`pending_payment`, `active`, `grace`, `suspended`) |
 
 Access (RLS): officers manage their own org (owner: everything; admin: everything except owner roles, finance included; treasurer: invoices/payments/receipts plus member status/dates). Members read their own member row, invoices, payments, receipts and sent announcements, and may submit pending payments for their own open invoices. Only officers queue outbox rows directly; nobody writes `audit_log` except through `log_audit()`. Anonymous visitors only read `public_organizations`, active levels and custom field definitions, and insert applications. Platform admins can read everything.
 
@@ -137,33 +140,102 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 |---|---|---|---|---|---|
 | `org-logos` | yes | 2 MB, jpg/png/webp | `<org_id>/<file>` | anyone | org owner/admin (insert, update, delete) |
 | `member-photos` | no | 2 MB, jpg/png/webp | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert, update, delete) |
-| `payment-proofs` | no | 5 MB, jpg/png/webp/pdf | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert only; no overwrite/delete, upload a new file) |
+| `payment-proofs` | no | 5 MB, jpg/png/pdf | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert only; no overwrite/delete, upload a new file) |
 | `custom-field-files` | no | 5 MB, jpg/png/webp/pdf | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert only) |
 
 "The member" means the caller's claimed member row (`members.profile_id = auth.uid()`) **in that org** (`is_my_member_in_org`). Officers are owner/admin/treasurer; platform admins can read private buckets but never write. Use unique file names (e.g. a uuid) so uploads never need to overwrite. Files from the public apply form (no member row yet) are uploaded by server code with the service role. `organizations.logo_path`, `profiles.photo_path` and `payments.proof_path` hold these object paths.
 
-### SQL tests (local Postgres only)
+## Module notes
 
-`supabase/tests/foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs). It runs on a throwaway Postgres 16 with `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins; never run it on a Supabase project):
+Each module documents its screens, rules, tables, functions and SQL tests in its own file, `docs/modules/<KEY>.md` (for example `docs/modules/MEM-03.md`). When you work on a module, add to or edit only that module's file; don't add module sections to this README.
+
+### Join & applications (MEM-04)
+
+Full details (tables, functions, SQL tests): `docs/modules/MEM-04.md`.
+
+- **Join page** `/o/<slug>/join` (public, no sign-in): the visitor picks one of the org's active levels, enters their name, email and the org's custom fields, and submits. Every field is validated with zod on the server. On a phone it is one column with 44 px controls. A failed submit shows a summary that screen readers announce, puts each error under its field and moves focus to the first one. The confirmation looks the same for every email, so it never reveals whether someone is already a member.
+- **Privacy consent**: the whole privacy notice (RA 10173) is shown above the checkbox, and the checkbox says what the applicant agrees to. The application stores the notice version (`PRIVACY_NOTICE_VERSION`; bump it when the notice or checkbox text changes) and the consent time, set by the database.
+- **Review queue** `/o/<slug>/applications` (org owners and admins; platform admins read-only; others get 403): tabs for waiting, approved and rejected applications. Approve and Reject each ask for confirmation in a dialog that says what will happen; rejecting needs a note, which is emailed to the applicant. Approving creates the member (next member number), an open first invoice for the level's dues and a queued welcome email, all in one database transaction.
+- **Auto-approve levels**: an application for a level with approval set to "Automatic" (shown to visitors as "Instant approval") is approved by the database as soon as it is saved. If that is not possible (level full, email already a member), it waits in the queue with the reason shown to officers.
+- **Abuse limits**: 3 applications per email per org per 24 hours, and 30 per org per 10 minutes.
+- **Custom fields builder** `/o/<slug>/fields` ("Join form" in the org menu; owners and admins only, others get 403): add, edit, delete and reorder the extra questions the join page asks. Types: text, choice (pick one; needs at least one option, one per line), date and file. Each field can be marked required, and the join page asks the fields in the builder's order. An org has at most 30 fields, 2 of them file fields; a file field keeps its type.
+- **Government IDs are not collected**: a label that asks for one is refused with "Government IDs are not collected…", in the builder and by the database. Blocked labels include TIN, SSS number, GSIS, PhilHealth ID, Pag-IBIG/HDMF, UMID, PhilSys/National ID/PhilID, passport no., driver's license/LTO, PRC ID or license, postal ID, voter's ID/COMELEC, senior citizen/OSCA ID, PWD ID, NBI and police clearance, and "government ID"/"valid ID". The check ignores case, extra spaces and punctuation ("t.i.n.", "S S S", "Phil-Health"). A field saved earlier with such a label is never shown on the join page.
+- **File answers**: the join page takes JPG, PNG, WebP or PDF files up to 5 MB. The server checks each file's size and its real type (from the first bytes) before saving anything, then stores it in the private `custom-field-files` bucket under `<org_id>/applications/<application_id>/<field_id>.<ext>`. Only the org's owners and admins can open applicant files (from the review queue, through a short-lived link). Treasurers, members, platform admins and other orgs cannot.
+
+### Dues & payments (MEM-06)
+
+Full details (screens, rules, functions, SQL tests, accessibility checks): `docs/modules/MEM-06.md`.
+
+- **Invoices** `/o/<slug>/invoices` (owners, admins, treasurers; platform admins read-only; others get 403): issue an invoice to a member with the amount in ₱ (filled in from the level's dues), due date and period. Numbers come from the org's counter (`INV-00012`), and a member has at most one unpaid or paid invoice per period start. Below, **Recent invoices** (a table on wide screens, cards on phones) with member, period, due date, amount, status (**Unpaid**, **Paid**, **Waived**, **Cancelled**), "Proof waiting for review" and the receipt link.
+- **Proofs** `/invoices` ("Dues & invoices", members): each unpaid invoice with its amount and due date. The member picks GCash or bank transfer, types the reference number and adds a proof: **Choose screenshot or file** (gallery or files) or, on a phone, **Take a photo** with the camera. The file is previewed (thumbnail or PDF name, size, Remove) before **Send proof for INV-…**. JPG, PNG or PDF up to 5 MB, checked by its bytes on the server and stored privately in `payment-proofs`. The invoice then shows **Waiting for review** and stays unpaid until an officer confirms it; a rejected proof shows the reason and the form again.
+- **Payments queue** `/o/<slug>/payments` (same officers): every proof waiting for review, oldest first, with the proof image or PDF link (short-lived signed link), member, invoice, amount (flagged when it does not match the invoice), method and reference. **Confirm payment for INV-…** and **Reject payment for INV-…** each ask for confirmation in a dialog that says what will happen; rejecting needs a reason, which is emailed to the member (via the outbox). Confirming marks the invoice paid, activates or extends the membership and issues a receipt, all in one transaction. **Recently reviewed** lists the last 50 with who reviewed them, the reason and the receipt.
+- **Receipts**: one per confirmed payment, numbered `OR-00021` from the org's counter. A one-page A4 PDF generated on request (org, member, invoice and period, method and reference, amount in ₱), for the member at `/invoices/receipts/<id>` and for officers at `/o/<slug>/receipts/<id>`. It is an acknowledgement of dues, **not a BIR-registered official receipt**.
+- **Waivers**: an unpaid invoice with no proof waiting can be waived by the same officers. **Waive INV-…** opens a confirmation dialog that needs a reason; the invoice shows **Waived** with the reason, and the period counts as covered (the membership is extended like a paid invoice). Paid, cancelled and waived invoices cannot be waived.
+- **Money and wording**: amounts are integer centavos in the database and always shown as `₱1,234.50` (2 decimals, right-aligned in tables). Payment statuses read **Waiting for review**, **Confirmed** and **Rejected**.
+- **Platform admin** `/admin/payments`: read-only counts of proofs waiting for review and unpaid invoices per organization.
+- **Accessibility checks** (MEM-06-4): axe (WCAG 2.2 A/AA and best practices) reported no issues on the invoices, proof upload, payments queue and admin pages, including their dialogs, errors and empty states, at 375 px and 1440 px. The receipt is a PDF (tagged with its title and language `en-PH`).
+- **Partial payments** (MEM-06-5): the proof form asks **Amount you paid (₱)**, filled in with the balance; a member may pay less and the rest later, never more than the balance (refused on the form, by the server action and by the database). Each confirmed payment gets its own receipt. A partly paid invoice shows **Amount paid** and **Balance** (member and officer screens) and **stays unpaid**; when the confirmed payments reach the invoice amount it becomes paid and the membership is extended once. The queue flags **Partial payment** or **More than the balance**, and a partly paid invoice cannot be cancelled (waive the balance instead).
+- **Payments report** `/o/<slug>/payments/report` (MEM-06-5; same officers and platform admins): choose a period (From / To, default this year) to see **Collected**, **Outstanding** and **Waived** totals in ₱ and one row per invoice whose period starts in it. Paid invoices count as collected, unpaid ones split into collected (confirmed payments) and outstanding, waived ones into collected and waived; cancelled ones do not count. **Download CSV** exports the same rows (one per invoice, amounts in pesos with 2 decimals) and a final Total row with the same totals as the screen. axe reported no issues on the report and the partial-payment invoice views at 375 px and 1440 px.
+
+### Member portal & card (MEM-08)
+
+Full details (screens, rules, functions, tests): `docs/modules/MEM-08.md`.
+
+- **Dashboard** `/` (signed-in members): profile photo or initials, name, email and phone, then one card per linked membership with status, level, "Valid until" date and countdown, and open dues in ₱. Actions: **View open invoices**, **Membership card** (when there is a card), **Edit profile** and **Membership details**. Each action is described by its org's name, so screen readers can tell several memberships apart. Members only ever see their own memberships; any other id shows "Membership not found".
+- **Profile** `/profile`: edit display name (required) and phone; upload, replace or remove a profile photo (JPG, PNG or WebP, up to 2 MB, checked by its bytes on the server). Every control has a label and works by keyboard. After saving, focus moves to the "saved" message, or to the first field with an error. Remove photo is a separate form, so pressing Enter in the upload form never removes the photo.
+- **Membership card** `/card`: org name, logo and brand colour, member name and number, level, "Valid until" date, LAPSED or SUSPENDED when not in good standing, and a QR code to the verify page. The card is one SVG that fits the screen width (343 px wide on a 375 px phone, with no text under 7 px). Its alt text lists every value and where the QR code leads. Text on the brand colour is white or near-black, whichever has at least 4.5:1 contrast (`readableTextColor`). Pending-payment members see "Your card is on its way" and a link to their invoices instead.
+- **PNG download**: **Download PNG** draws the same SVG at 2x (1712 x 1080 px), so the file matches the screen and stays sharp when zoomed on a phone. **Open verify page** opens the card's verify page in a new tab.
+- **Verify page** `/o/<slug>/verify/<member no>` (public, `noindex`, opened from the QR code): the org banner, the member's name and level, and their status as text with an icon (**Active** with a check, **Lapsed** with a warning, never colour alone) plus a plain sentence ("This membership is in good standing."). Nothing else about the member is shown. Unknown numbers show "No member found". Lookups are limited per visitor IP.
+- **Member directory** (MEM-08-5, opt-in, **off by default**): an org owner or admin turns it on under Organization settings → Member directory. Then:
+  - **In the portal** `/memberships/<id>/directory` (members in good standing and officers): search by name and filter by level or batch. A **Member directory** button appears on the dashboard.
+  - **Directory settings** `/memberships/<id>/directory/settings` (also linked from Profile): each member opts in or out and ticks which details appear next to their name: level, batch, member number, member since, email, phone, and custom fields the org marked "show in directory" (never file uploads). Labelled checkboxes, usable with Tab and Space. Opting out removes the member on the next page load.
+  - **Public** `/o/<slug>/directory` (no sign-in, `noindex`): the same list without email or phone. `/directory` lists the clubs that turned it on; any other club shows "No public directory".
+  - Only opted-in members in good standing (active or grace) of that org ever appear. A level or batch filter only matches members who show that value, so filters never reveal hidden details. Lists come from `membership.member_directory()` / `public_directory()`; nothing else can read other members' rows.
+- **Accessibility checks** (MEM-08-4, MEM-08-5): axe (WCAG 2.2 A/AA and best practices) reported no issues on the dashboard, profile, card, membership, invoices, verify, directory, directory settings, organization settings and public directory pages at 375 px and 1440 px. axe-core is MPL-2.0, so it is not a project dependency; see the module notes for how it was run.
+
+## UI consistency (MEM-UI)
+
+Every screen follows the patterns in [`UI.md`](UI.md): the shared page layout (`PageHeader` with title, description, primary action and breadcrumbs), one table, form, message, empty, loading and error pattern each, theme tokens only (checked by `npm run lint`) and a light/dark/device theme switch in the header. `e2e/ui-consistency.spec.ts` runs axe on every page at 375 px and 1440 px in both themes.
+
+| Page | Before | After | After, dark mode |
+| --- | --- | --- | --- |
+| Members (officer) | ![Members page before](docs/screenshots/mem-ui/members-before.png) | ![Members page after](docs/screenshots/mem-ui/members-after.png) | ![Members page after, dark mode](docs/screenshots/mem-ui/members-after-dark.png) |
+| Membership levels (officer) | ![Levels page before](docs/screenshots/mem-ui/levels-before.png) | ![Levels page after](docs/screenshots/mem-ui/levels-after.png) | ![Levels page after, dark mode](docs/screenshots/mem-ui/levels-after-dark.png) |
+| Dues & invoices (member) | ![Invoices page before](docs/screenshots/mem-ui/invoices-before.png) | ![Invoices page after](docs/screenshots/mem-ui/invoices-after.png) | ![Invoices page after, dark mode](docs/screenshots/mem-ui/invoices-after-dark.png) |
+
+Screenshots use the fake seed data at 1440 px. Before MEM-UI there was no dark mode.
+
+## SQL tests (local Postgres only)
+
+Run the SQL/RLS tests on a throwaway local Postgres 16 (never on a Supabase project):
 
 ```bash
-psql -v ON_ERROR_STOP=1 -d <scratch-db> \
-  -f supabase/tests/00_local_supabase_stub.sql \
-  -f supabase/migrations/20261207000000_init_membership_schema.sql \
-  -f supabase/migrations/20261207010000_data_foundation.sql \
-  -f supabase/migrations/20261207020000_foundation_fixes.sql \
-  -f supabase/seed.sql \
-  -f supabase/tests/foundation_fixes.test.sql   # prints PASS lines, rolls back
+PGHOST=localhost PGUSER=postgres bash supabase/tests/run.sh    # every test file
+bash supabase/tests/run.sh org_onboarding                      # one file
 ```
 
-## How auth works
+For each `supabase/tests/*.test.sql` file it creates a fresh database, applies `supabase/tests/00_local_supabase_stub.sql` (minimal `auth`/`storage` stand-ins), every migration in file-name order and `supabase/seed.sql`, then runs the file. Every check prints `PASS`; the first `FAIL` or `ERROR` stops the run.
 
-- `/login` → "Email me a sign-in code" (6-digit code; only `ALLOWED_EMAIL_DOMAIN` addresses get one) or "Continue with Google" (server action, `hd=<ALLOWED_EMAIL_DOMAIN>` hint).
-- For email codes in the shared project, set the Supabase "Magic Link" email template to show `{{ .Token }}` (locally `supabase/templates/magic_link.html` already does).
-- `/auth/callback` exchanges the code, then **checks the email domain server-side**; other domains are signed out and sent to `/login?error=domain`.
-- `src/proxy.ts` refreshes the session on every request, redirects signed-out users to `/login`, and returns a 403 page for `/admin/*` unless `membership.user_roles.role = 'admin'`.
-- Public routes (no sign-in): `/apply`, `/directory`, `/verify/*`.
-- Server helpers: `getCurrentUser()`, `requireUser()`, `requireRole("admin")` in `src/lib/auth/session.ts`.
+Each test file's header comment says what it checks, and its module's notes in `docs/modules/` list it. `foundation_fixes.test.sql` checks the RLS rules above (outbox, audit log, invoice uniqueness, storage across two orgs).
+
+## End-to-end tests (Playwright)
+
+`e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.
+
+## Sign-in & roles
+
+Details, screens and tests per stage: `docs/modules/MEM-02.md`.
+
+- **Email code.** `/login` → enter an email → "Email me a sign-in code" → Supabase emails a 6-digit code → enter it on the "Check your email" step. Only `ALLOWED_EMAIL_DOMAIN` addresses get a code, and "code sent" / "wrong code" look the same whether or not the email already has an account. The code field accepts paste (spaces and dashes are ignored, also by the server), opens the number keyboard on phones and offers one-time-code autofill. "Send a new code" stays on the code step. In the shared project, set the Supabase "Magic Link" email template to show `{{ .Token }}` (locally `supabase/templates/magic_link.html` already does); locally the email lands in Mailpit.
+- **Google.** "Continue with Google" (server action with the `hd=<ALLOWED_EMAIL_DOMAIN>` hint). `/auth/callback` exchanges the code, then **checks the email domain server-side**; other domains are signed out and sent to `/login?error=domain`. The callback only redirects to paths on this site (`safeNextPath()`).
+- **Roles.** Platform level: `membership.user_roles` (`admin` = ThinkBIT platform admin, read-only across orgs; everyone else is `member`). Org level: `membership.org_roles` per organization (`owner`, `admin`, `treasurer`). `src/proxy.ts` refreshes the session on every request, redirects signed-out users to `/login` and returns 403 for `/admin/*` unless platform admin; server code checks again with `getCurrentUser()`, `requireUser()`, `requireRole("admin")` (`src/lib/auth/session.ts`) and `getOrganizationBySlug()` (`src/lib/orgs.ts`). Officer pages answer HTTP 403 to everyone else.
+- **Officer 2FA.** Anyone with an `org_roles` row must pass authenticator-app (TOTP) 2FA before any officer page: no app yet → `/mfa/setup` (QR code with the setup key as text beside it, then the first code); enrolled but not verified in this session → `/mfa/verify`. Members are never asked. In the shared project turn on Authentication → Multi-Factor → Authenticator app (TOTP); locally `supabase/config.jsonc` does.
+- **Account claim.** After every sign-in (email code and Google) `claim_my_memberships()` links member rows an officer created with the same **confirmed** email to the account, at most one per org. The dashboard lists them under "Your memberships".
+- **Sign-out.** User menu → "Sign out" ends this browser's session; "Sign out on all devices" ends every session of the user (`signOut({ scope: "global" })`), and other browsers are signed out on their next page load.
+- **Audit log** (`/o/[slug]/audit`, owner only; admins, treasurers, members and platform admins get the 403 page). Creating, editing or deleting a level, member, invoice, payment or officer role writes exactly one `audit_log` row through database triggers (`membership.audit_row_change()`): actor (`auth.uid()`, "System" for jobs), action `<entity>.create|update|delete`, and before/after values (edits store only the changed columns). App code must not also call `log_audit()` for those tables; other officer actions (settings, applications, renewals, level reorder) still use `log_audit()`. The viewer lists entries newest first (50 per page, "Older entries") with when (Manila time), who, what, the record and the before and after values; its table scrolls inside its own box on phones. Rows are append-only for everyone, including the service role and the table owner (only deleting the whole organization or user removes or anonymizes them). Only owners (and platform admins, through `list_audit_log()`) can read the log. Details: `docs/modules/MEM-02.md`.
+- **Messages.** Every sign-in and 2FA error says what to do next (texts in `src/lib/auth/sign-in-messages.ts` and `src/app/mfa/actions.ts`); the `error` query parameter only picks a known message.
+- Public routes (no sign-in): `/apply`, `/directory`, `/verify/*`, `/o/[slug]` and `/o/[slug]/join`.
+- Also public: the member verify page `/o/[slug]/verify/[memberNo]` (QR code on the membership card; name, level and Active/Lapsed only).
 
 Note: Supabase still creates an `auth.users` row for a rejected domain before the callback signs it out. Such users can't use the app. To block them at sign-up too, set the Google consent screen to Internal (above) or add a Supabase "Before User Created" auth hook.
 
