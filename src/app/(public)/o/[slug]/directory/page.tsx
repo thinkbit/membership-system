@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { DirectoryResults } from "@/components/member-directory/directory-results";
 import { DirectorySearchForm } from "@/components/member-directory/directory-search-form";
 import { OrgBanner } from "@/components/org-banner";
+import { Page, PageHeader } from "@/components/page";
 import { parseDirectoryQuery } from "@/lib/domain/member-directory";
 import { getPublicDirectory } from "@/lib/member-directory";
 import { getOrgLogoUrl } from "@/lib/org-logo";
@@ -25,16 +26,14 @@ export default async function PublicDirectoryPage({ params, searchParams }: Page
   const basePath = `/o/${org.slug}/directory`;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6">
+    <Page>
       <OrgBanner name={org.name} logoUrl={getOrgLogoUrl(org.logoPath)} color={org.primaryColor} />
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Member directory</h1>
-        <p className="text-sm text-muted-foreground">
-          Members of {org.name} who chose to be listed, with the details they chose to share.
-        </p>
-      </div>
+      <PageHeader
+        title="Member directory"
+        description={`Members of ${org.name} who chose to be listed, with the details they chose to share.`}
+      />
       <DirectorySearchForm action={basePath} query={query} levels={page.levels} batches={page.batches} />
       <DirectoryResults page={page} query={query} basePath={basePath} />
-    </div>
+    </Page>
   );
 }

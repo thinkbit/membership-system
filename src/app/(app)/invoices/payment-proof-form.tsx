@@ -1,10 +1,11 @@
 "use client";
 
-import { Camera, CircleCheck, FileText, ImageUp, Trash2, Upload } from "lucide-react";
+import { Camera, FileText, ImageUp, Trash2, Upload } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 
-import { describedBy, FieldError, FormError } from "@/app/(app)/o/[slug]/_components/form-bits";
+import { describedBy, FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
 import { submitPaymentProof, type SubmitPaymentState } from "@/app/(app)/invoices/actions";
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -118,12 +119,7 @@ export function PaymentProofForm({
   }
 
   if (state.ok) {
-    return (
-      <p role="status" className="flex items-start gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
-        <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-        {state.message}
-      </p>
-    );
+    return <Notice tone="success">{state.message}</Notice>;
   }
 
   return (
@@ -169,9 +165,9 @@ export function PaymentProofForm({
           aria-invalid={errors.amount ? true : undefined}
           aria-describedby={describedBy(id("amount"), !!errors.amount, id("amount-hint"))}
         />
-        <p id={id("amount-hint")} className="text-xs text-muted-foreground">
+        <FieldHint id={id("amount-hint")}>
           Up to {balanceLabel}, the balance of {invoiceNo}. You can pay part of it now and the rest later.
-        </p>
+        </FieldHint>
         <FieldError id={id("amount")} message={errors.amount} />
       </div>
 
@@ -188,18 +184,18 @@ export function PaymentProofForm({
           aria-invalid={errors.reference_no ? true : undefined}
           aria-describedby={describedBy(id("reference_no"), !!errors.reference_no, id("reference_no-hint"))}
         />
-        <p id={id("reference_no-hint")} className="text-xs text-muted-foreground">
+        <FieldHint id={id("reference_no-hint")}>
           The Ref No. on your GCash receipt or the bank&apos;s transaction reference.
-        </p>
+        </FieldHint>
         <FieldError id={id("reference_no")} message={errors.reference_no} />
       </div>
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Proof of payment</legend>
-        <p id={id("proof-hint")} className="text-xs text-muted-foreground">
+        <FieldHint id={id("proof-hint")}>
           A photo or screenshot of your GCash or bank receipt (JPG or PNG), or a PDF, up to 5 MB. Only you and your
           club&apos;s officers can see it.
-        </p>
+        </FieldHint>
         <div className="grid gap-2 sm:flex sm:flex-wrap">
           {/* The native file inputs stay in the tab order (visually hidden), so the labels act as their buttons. */}
           <Label
@@ -276,10 +272,12 @@ export function PaymentProofForm({
         <FieldError id={id("proof")} message={proofError ?? undefined} />
       </fieldset>
 
-      <Button type="submit" className="h-11 w-full sm:h-9 sm:w-auto" disabled={pending || !!fileError}>
-        <Upload aria-hidden="true" />
-        {pending ? "Sending…" : `Send proof for ${invoiceNo}`}
-      </Button>
+      <FormActions>
+        <Button type="submit" className="h-11 sm:h-9" disabled={pending || !!fileError}>
+          <Upload aria-hidden="true" />
+          {pending ? "Sending…" : `Send proof for ${invoiceNo}`}
+        </Button>
+      </FormActions>
     </form>
   );
 }

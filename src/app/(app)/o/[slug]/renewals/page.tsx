@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { CalendarClock } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader, PageSection } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { Badge } from "@/components/ui/badge";
 import { formatManilaDate, formatMemberDate } from "@/lib/domain/member-list";
 import { formatPhp } from "@/lib/domain/money";
@@ -50,35 +52,23 @@ export default async function RenewalsPage({ params }: PageProps<"/o/[slug]/rene
   const overview = await loadOverview(org.id, today);
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Renewals</h1>
-        <p className="text-sm text-muted-foreground">
-          Every day just after midnight (Manila time) the renewal job creates a renewal invoice for each active member
-          whose membership ends in the next {RENEWAL_LOOKAHEAD_DAYS} days, and emails a reminder 30 days before, 7 days
-          before and on the expiry date. Lifetime levels, suspended and archived members are skipped. Running it again
-          never creates a second invoice or email.
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Renewals"
+        description={`Every day just after midnight (Manila time) the renewal job creates a renewal invoice for each active member whose membership ends in the next ${RENEWAL_LOOKAHEAD_DAYS} days, and emails a reminder 30 days before, 7 days before and on the expiry date. Lifetime levels, suspended and archived members are skipped. Running it again never creates a second invoice or email.`}
+      />
 
       {canRun && <RunRenewalsForm slug={org.slug} />}
 
       {!overview.ok ? (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          We could not load the renewals. Reload the page to try again.
-        </p>
+        <Notice tone="error">We could not load the renewals. Reload the page to try again.</Notice>
       ) : (
         <>
-          <section aria-labelledby="due-heading" className="space-y-3">
-            <h2 id="due-heading" className="text-lg font-semibold">
-              Due in the next {RENEWAL_LOOKAHEAD_DAYS} days ({overview.due.length.toLocaleString("en-PH")})
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              As of {formatMemberDate(today)} (Manila). Active members on a level that renews, by expiry date.
-            </p>
+          <PageSection
+            id="due"
+            title={`Due in the next ${RENEWAL_LOOKAHEAD_DAYS} days (${overview.due.length.toLocaleString("en-PH")})`}
+            description={`As of ${formatMemberDate(today)} (Manila). Active members on a level that renews, by expiry date.`}
+          >
             {overview.due.length === 0 ? (
               <EmptyState
                 icon={CalendarClock}
@@ -98,12 +88,9 @@ export default async function RenewalsPage({ params }: PageProps<"/o/[slug]/rene
                 Showing the first {RENEWALS_LIST_LIMIT.toLocaleString("en-PH")} members.
               </p>
             )}
-          </section>
+          </PageSection>
 
-          <section aria-labelledby="runs-heading" className="space-y-3">
-            <h2 id="runs-heading" className="text-lg font-semibold">
-              Recent runs
-            </h2>
+          <PageSection id="runs" title="Recent runs">
             {overview.runs.length === 0 ? (
               <p className="text-sm text-muted-foreground">The renewal job has not run for this organization yet.</p>
             ) : (
@@ -113,10 +100,10 @@ export default async function RenewalsPage({ params }: PageProps<"/o/[slug]/rene
                 ))}
               </ul>
             )}
-          </section>
+          </PageSection>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -127,12 +114,7 @@ function RenewalItem({ row, slug }: { row: RenewalRow; slug: string }) {
       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h3 id={headingId} className="font-semibold break-words">
-            <Link
-              href={`/o/${slug}/members/${row.memberId}`}
-              className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              {row.fullName}
-            </Link>
+            <TextLink href={`/o/${slug}/members/${row.memberId}`}>{row.fullName}</TextLink>
           </h3>
           <p className="text-sm text-muted-foreground">
             {row.memberNo ?? "—"} · {row.levelName}

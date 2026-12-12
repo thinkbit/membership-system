@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useRef } from "react";
 
-import { describedBy, FieldError, FormError } from "@/app/(app)/o/[slug]/_components/form-bits";
+import { describedBy, FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +17,7 @@ export function ProfileForm({ initial }: Props) {
   const [state, formAction, pending] = useActionState(updateProfile, {} as ProfileState);
   const errors = state.errors ?? {};
   const values = state.values ?? { display_name: initial.displayName, phone: initial.phone };
-  const savedRef = useRef<HTMLParagraphElement>(null);
+  const savedRef = useRef<HTMLDivElement>(null);
 
   // The form re-mounts after each submit, which would drop keyboard focus to the page. Put it
   // where the result is: the first field with an error, or the "saved" message.
@@ -31,9 +32,9 @@ export function ProfileForm({ initial }: Props) {
     <form key={JSON.stringify(values)} action={formAction} className="space-y-5" noValidate>
       <FormError message={state.message} />
       {state.saved && (
-        <p ref={savedRef} tabIndex={-1} role="status" className="rounded-md border bg-muted px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <Notice ref={savedRef} tabIndex={-1} tone="success">
           Your profile was saved.
-        </p>
+        </Notice>
       )}
 
       <div className="space-y-2">
@@ -67,15 +68,17 @@ export function ProfileForm({ initial }: Props) {
           aria-invalid={errors.phone ? true : undefined}
           aria-describedby={describedBy("phone", !!errors.phone, "phone-hint")}
         />
-        <p id="phone-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="phone-hint">
           Optional. Digits, spaces, brackets and dashes, with an optional + at the start.
-        </p>
+        </FieldHint>
         <FieldError id="phone" message={errors.phone} />
       </div>
 
-      <Button type="submit" disabled={pending} className="h-11 w-full sm:h-9 sm:w-auto">
-        {pending ? "Saving…" : "Save profile"}
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={pending} className="h-11 sm:h-9">
+          {pending ? "Saving…" : "Save changes"}
+        </Button>
+      </FormActions>
     </form>
   );
 }

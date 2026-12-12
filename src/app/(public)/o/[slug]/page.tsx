@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { UserPlus } from "lucide-react";
 
 import { OrgBanner } from "@/components/org-banner";
+import { Page, PageSection } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getOrgLogoUrl } from "@/lib/org-logo";
@@ -29,7 +30,7 @@ export default async function OrgLandingPage({ params }: PageProps<"/o/[slug]">)
   const isPartOfOrg = user ? (await getMyOrganizations()).some((o) => o.slug === org.slug) : false;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <Page width="content" className="space-y-8">
       <OrgBanner
         as="h1"
         name={org.name}
@@ -38,13 +39,11 @@ export default async function OrgLandingPage({ params }: PageProps<"/o/[slug]">)
         className="px-5 py-6 sm:px-8 sm:py-10"
       />
 
-      <section aria-labelledby="join-heading" className="space-y-4">
-        <h2 id="join-heading" className="text-xl font-semibold tracking-tight">
-          Become a member of {org.name}
-        </h2>
-        <p className="text-muted-foreground">
-          Choose a membership level and apply online. You can pay and renew from your phone once you are in.
-        </p>
+      <PageSection
+        id="join"
+        title={`Become a member of ${org.name}`}
+        description="Choose a membership level and apply online. You can pay and renew from your phone once you are in."
+      >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <Button asChild size="lg">
             <Link href={`/apply/${org.slug}`}>
@@ -60,7 +59,7 @@ export default async function OrgLandingPage({ params }: PageProps<"/o/[slug]">)
             )}
           </Button>
         </div>
-      </section>
-    </div>
+      </PageSection>
+    </Page>
   );
 }

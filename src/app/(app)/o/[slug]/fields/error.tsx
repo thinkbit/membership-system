@@ -1,6 +1,6 @@
 "use client";
 
-import { RouteError } from "@/components/loading/route-error";
+import { RouteError } from "@/components/route-error";
 
 /** Covers the join form fields list, add and edit pages when loading fails unexpectedly. */
 export default function CustomFieldsError({ error, retry }: { error: unknown; retry: () => void }) {

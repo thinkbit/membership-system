@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BookUser, ChevronRight } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
 import { getPublicDirectoryOrgs } from "@/lib/member-directory";
 
 export const metadata: Metadata = { title: "Member directory", robots: { index: false, follow: false } };
@@ -15,13 +16,11 @@ export default async function DirectoryIndexPage() {
   const orgs = await getPublicDirectoryOrgs();
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Member directories</h1>
-        <p className="text-sm text-muted-foreground">
-          Clubs that publish a directory of their members. Only members who chose to be listed appear.
-        </p>
-      </div>
+    <Page width="form">
+      <PageHeader
+        title="Member directories"
+        description="Clubs that publish a directory of their members. Only members who chose to be listed appear."
+      />
 
       {orgs.length === 0 ? (
         <EmptyState
@@ -44,6 +43,6 @@ export default async function DirectoryIndexPage() {
           ))}
         </ul>
       )}
-    </div>
+    </Page>
   );
 }

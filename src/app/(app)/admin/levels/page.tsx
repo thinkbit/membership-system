@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Layers } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LEVEL_APPROVAL_LABELS, LEVEL_PERIOD_LABELS } from "@/lib/domain/membership-level";
 import { formatPhp } from "@/lib/domain/money";
 import { createClient } from "@/lib/supabase/server";
@@ -31,69 +34,50 @@ export default async function AdminLevelsPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Membership levels</h1>
-        <p className="text-sm text-muted-foreground">
-          All organizations, read-only. Owners and admins manage levels in their organization.
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Membership levels"
+        description="All organizations, read-only. Owners and admins manage levels in their organization."
+      />
 
       {levelsError || orgsError ? (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          We could not load the membership levels. Reload the page to try again.
-        </p>
+        <Notice tone="error">We could not load the membership levels. Reload the page to try again.</Notice>
       ) : rows.length === 0 ? (
         <EmptyState icon={Layers} title="No membership levels yet" />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <table className="w-full text-sm">
-            <caption className="sr-only">Membership levels across organizations</caption>
-            <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground uppercase">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">Organization</th>
-                <th scope="col" className="px-4 py-3 font-medium">Level</th>
-                <th scope="col" className="px-4 py-3 text-right font-medium">Dues</th>
-                <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">Period</th>
-                <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">Approval</th>
-                <th scope="col" className="px-4 py-3 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {rows.map((level) => {
-                const org = orgById.get(level.org_id);
-                return (
-                  <tr key={level.id}>
-                    <td className="px-4 py-3">
-                      {org ? (
-                        <Link href={`/o/${org.slug}/levels`} className="text-primary underline-offset-4 hover:underline">
-                          {org.name}
-                        </Link>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <th scope="row" className="px-4 py-3 text-left font-medium">{level.name}</th>
-                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
-                      {formatPhp(level.dues_centavos)}
-                    </td>
-                    <td className="hidden px-4 py-3 md:table-cell">{LEVEL_PERIOD_LABELS[level.period]}</td>
-                    <td className="hidden px-4 py-3 md:table-cell">{LEVEL_APPROVAL_LABELS[level.approval]}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={level.active ? "secondary" : "outline"}>
-                        {level.active ? "Active" : "Archived"}
-                      </Badge>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <Table label="Membership levels across organizations">
+          <TableCaption>Membership levels across organizations</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Organization</TableHead>
+              <TableHead>Level</TableHead>
+              <TableHead className="text-right">Dues</TableHead>
+              <TableHead className="hidden md:table-cell">Period</TableHead>
+              <TableHead className="hidden md:table-cell">Approval</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((level) => {
+              const org = orgById.get(level.org_id);
+              return (
+                <TableRow key={level.id}>
+                  <TableCell>{org ? <TextLink href={`/o/${org.slug}/levels`}>{org.name}</TextLink> : "—"}</TableCell>
+                  <TableHead scope="row">{level.name}</TableHead>
+                  <TableCell className="text-right whitespace-nowrap tabular-nums">
+                    {formatPhp(level.dues_centavos)}
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">{LEVEL_PERIOD_LABELS[level.period]}</TableCell>
+                  <TableCell className="hidden md:table-cell">{LEVEL_APPROVAL_LABELS[level.approval]}</TableCell>
+                  <TableCell>
+                    <Badge variant={level.active ? "secondary" : "outline"}>{level.active ? "Active" : "Archived"}</Badge>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
-    </div>
+    </Page>
   );
 }

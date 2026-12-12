@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ArrowLeft, Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet } from "lucide-react";
 
-import { describedBy, FieldError } from "@/app/(app)/o/[slug]/_components/form-bits";
+import { describedBy, FieldError } from "@/components/form-field";
 import { EmptyState } from "@/components/empty-state";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader, PageSection } from "@/components/page";
+import { TextLink } from "@/components/text-link";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Amount } from "@/components/dues/amount";
 import { InvoiceStatusBadge } from "@/components/dues/status-badge";
 import { Button } from "@/components/ui/button";
@@ -21,9 +24,6 @@ export const metadata: Metadata = { title: "Payments report" };
 
 /** Rows listed on screen; the totals and the CSV always cover every invoice of the period. */
 const REPORT_SCREEN_ROWS = 200;
-
-const linkClass =
-  "rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 function formatPeriod(row: ReportRow): string {
   if (!row.periodStart) return `Due ${formatMemberDate(row.dueOn)}`;
@@ -52,20 +52,19 @@ export default async function PaymentsReportPage({ params, searchParams }: PageP
   const shown = report.rows.slice(0, REPORT_SCREEN_ROWS);
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-2">
-        <Link href={`/o/${org.slug}/payments`} className={`${linkClass} inline-flex min-h-11 items-center gap-1 text-sm md:min-h-0`}>
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          Back to payments
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Payments report</h1>
-        <p className="text-sm text-muted-foreground">
-          Dues collected, still outstanding and waived for the invoices of a period. An invoice belongs to the period
-          its membership period starts in. Cancelled invoices are listed but not counted.
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        breadcrumbs={[{ label: "Payments", href: `/o/${org.slug}/payments` }, { label: "Payments report" }]}
+        title="Payments report"
+        description="Dues collected, still outstanding and waived for the invoices of a period. An invoice belongs to the period its membership period starts in. Cancelled invoices are listed but not counted."
+      />
 
-      <form method="get" className="grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-6" noValidate>
+      <form
+        method="get"
+        aria-label="Report period"
+        className="grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-6"
+        noValidate
+      >
         <div className="space-y-2">
           <Label htmlFor="from">From</Label>
           <Input
@@ -97,11 +96,10 @@ export default async function PaymentsReportPage({ params, searchParams }: PageP
         </Button>
       </form>
 
-      <section aria-labelledby="totals-heading" className="space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h2 id="totals-heading" className="text-lg font-semibold">
-            {periodLabel}
-          </h2>
+      <PageSection
+        id="totals"
+        title={periodLabel}
+        actions={
           <Button asChild variant="outline" className="h-11 sm:h-9">
             <a href={csvHref} download>
               <Download aria-hidden="true" />
@@ -109,17 +107,21 @@ export default async function PaymentsReportPage({ params, searchParams }: PageP
               <span className="sr-only"> of the payments report for {periodLabel}</span>
             </a>
           </Button>
-        </div>
-        {hasErrors && (
-          <p className="text-sm text-muted-foreground">Showing this year until the dates above are fixed.</p>
-        )}
+        }
+      >
+        {hasErrors && <Notice tone="warning">Showing this year until the dates above are fixed.</Notice>}
         <Totals totals={report.totals} />
-      </section>
+      </PageSection>
 
-      <section aria-labelledby="invoices-heading" className="space-y-3">
-        <h2 id="invoices-heading" className="text-lg font-semibold">
-          Invoices{report.rows.length > 0 && <span className="font-normal text-muted-foreground"> ({report.rows.length})</span>}
-        </h2>
+      <PageSection
+        id="invoices"
+        title={
+          <>
+            Invoices
+            {report.rows.length > 0 && <span className="font-normal text-muted-foreground"> ({report.rows.length})</span>}
+          </>
+        }
+      >
         {report.rows.length === 0 ? (
           <EmptyState
             icon={FileSpreadsheet}
@@ -127,9 +129,9 @@ export default async function PaymentsReportPage({ params, searchParams }: PageP
             title="No invoices in this period"
             description="Choose other dates, or issue invoices from the Invoices page."
             action={
-              <Link href={`/o/${org.slug}/invoices`} className={`${linkClass} text-sm font-medium`}>
+              <TextLink href={`/o/${org.slug}/invoices`} className="text-sm">
                 Go to invoices
-              </Link>
+              </TextLink>
             }
           />
         ) : (
@@ -143,8 +145,8 @@ export default async function PaymentsReportPage({ params, searchParams }: PageP
             )}
           </>
         )}
-      </section>
-    </div>
+      </PageSection>
+    </Page>
   );
 }
 
@@ -219,68 +221,50 @@ function ReportList({ rows }: { rows: ReportRow[] }) {
         ))}
       </ul>
 
-      <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
-        <table className="w-full text-sm">
-          <caption className="sr-only">Invoices of the period with collected, outstanding and waived amounts</caption>
-          <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
-            <tr>
-              <th scope="col" className="px-4 py-3 font-medium">
-                Invoice
-              </th>
-              <th scope="col" className="px-4 py-3 font-medium">
-                Member
-              </th>
-              <th scope="col" className="px-4 py-3 font-medium">
-                Period
-              </th>
-              <th scope="col" className="px-4 py-3 font-medium">
-                Status
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                Amount
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                Collected
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                Outstanding
-              </th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">
-                Waived
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {rows.map((row) => (
-              <tr key={row.invoiceId} className="align-top">
-                <th scope="row" className="px-4 py-3 text-left font-medium whitespace-nowrap">
-                  {row.invoiceNo}
-                </th>
-                <td className="px-4 py-3 break-words">
-                  {row.memberName}
-                  {row.memberNo && <span className="text-muted-foreground"> ({row.memberNo})</span>}
-                </td>
-                <td className="px-4 py-3 text-muted-foreground">{formatPeriod(row)}</td>
-                <td className="px-4 py-3">
-                  <InvoiceStatusBadge status={row.status} />
-                </td>
-                <td className="px-4 py-3 text-right font-semibold">
-                  <Amount centavos={row.amountCentavos} />
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Amount centavos={row.collectedCentavos} />
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Amount centavos={row.outstandingCentavos} />
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Amount centavos={row.waivedCentavos} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table label="Invoices of the period" containerClassName="hidden md:block">
+        <TableCaption>Invoices of the period with collected, outstanding and waived amounts</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Invoice</TableHead>
+            <TableHead>Member</TableHead>
+            <TableHead>Period</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Amount</TableHead>
+            <TableHead className="text-right">Collected</TableHead>
+            <TableHead className="text-right">Outstanding</TableHead>
+            <TableHead className="text-right">Waived</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.invoiceId} className="align-top">
+              <TableHead scope="row" className="whitespace-nowrap">
+                {row.invoiceNo}
+              </TableHead>
+              <TableCell className="break-words">
+                {row.memberName}
+                {row.memberNo && <span className="text-muted-foreground"> ({row.memberNo})</span>}
+              </TableCell>
+              <TableCell className="text-muted-foreground">{formatPeriod(row)}</TableCell>
+              <TableCell>
+                <InvoiceStatusBadge status={row.status} />
+              </TableCell>
+              <TableCell className="text-right font-semibold">
+                <Amount centavos={row.amountCentavos} />
+              </TableCell>
+              <TableCell className="text-right">
+                <Amount centavos={row.collectedCentavos} />
+              </TableCell>
+              <TableCell className="text-right">
+                <Amount centavos={row.outstandingCentavos} />
+              </TableCell>
+              <TableCell className="text-right">
+                <Amount centavos={row.waivedCentavos} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </>
   );
 }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 
 import { saveLevel, type LevelFormState, type LevelFormValues } from "@/app/(app)/o/[slug]/levels/actions";
+import { FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +17,7 @@ import {
   LEVEL_PERIODS,
   type LevelField,
 } from "@/lib/domain/membership-level";
-import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
 
 type LevelFormProps = {
   slug: string;
@@ -30,14 +31,6 @@ const APPROVAL_HINTS = {
   review: "An owner or admin approves each application first.",
 } as const;
 
-function FieldError({ field, message }: { field: LevelField; message?: string }) {
-  if (!message) return null;
-  return (
-    <p id={`${field}-error`} role="alert" className="text-sm text-destructive">
-      {message}
-    </p>
-  );
-}
 
 export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
   const [state, formAction, pending] = useActionState<LevelFormState, FormData>(
@@ -52,14 +45,7 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
   return (
     // key: re-mount with the submitted values after a rejected save, so nothing typed is lost.
     <form key={JSON.stringify(values)} action={formAction} className="space-y-6" noValidate>
-      {state.message && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          {state.message}
-        </p>
-      )}
+      <FormError message={state.message} />
 
       <div className="space-y-2">
         <Label htmlFor="name">Level name</Label>
@@ -72,15 +58,15 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
           aria-describedby={describedBy("name", "name-hint")}
           placeholder="Regular"
         />
-        <p id="name-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="name-hint">
           Up to {LEVEL_NAME_MAX_LENGTH} characters. Must be unique in this organization.
-        </p>
-        <FieldError field="name" message={errors.name} />
+        </FieldHint>
+        <FieldError id="name" message={errors.name} />
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="description">Description (optional)</Label>
-        <textarea
+        <Textarea
           id="description"
           name="description"
           defaultValue={values.description}
@@ -89,16 +75,11 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
           aria-invalid={errors.description ? true : undefined}
           aria-describedby={describedBy("description", "description-hint")}
           placeholder="Who this level is for. Shown on the join page."
-          className={cn(
-            "w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground md:text-sm dark:bg-input/30",
-            "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-          )}
         />
-        <p id="description-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="description-hint">
           Up to {LEVEL_DESCRIPTION_MAX_LENGTH} characters.
-        </p>
-        <FieldError field="description" message={errors.description} />
+        </FieldHint>
+        <FieldError id="description" message={errors.description} />
       </div>
 
       <div className="space-y-2">
@@ -123,10 +104,10 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
             placeholder="1,500.50"
           />
         </div>
-        <p id="dues-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="dues-hint">
           In pesos, up to two decimals. Enter 0 for a free level.
-        </p>
-        <FieldError field="dues" message={errors.dues} />
+        </FieldHint>
+        <FieldError id="dues" message={errors.dues} />
       </div>
 
       <fieldset
@@ -152,7 +133,7 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
             </label>
           ))}
         </div>
-        <FieldError field="period" message={errors.period} />
+        <FieldError id="period" message={errors.period} />
       </fieldset>
 
       <fieldset
@@ -181,7 +162,7 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
             </label>
           ))}
         </div>
-        <FieldError field="approval" message={errors.approval} />
+        <FieldError id="approval" message={errors.approval} />
       </fieldset>
 
       <div className="space-y-2">
@@ -197,20 +178,20 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
           aria-describedby={describedBy("maxMembers", "maxMembers-hint")}
           placeholder="No limit"
         />
-        <p id="maxMembers-hint" className="text-xs text-muted-foreground">
+        <FieldHint id="maxMembers-hint">
           Approvals stop once this many members hold the level. Leave empty for no limit.
-        </p>
-        <FieldError field="maxMembers" message={errors.maxMembers} />
+        </FieldHint>
+        <FieldError id="maxMembers" message={errors.maxMembers} />
       </div>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
-        <Button asChild variant="outline">
-          <Link href={`/o/${slug}/levels`}>Cancel</Link>
-        </Button>
+      <FormActions>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : levelId === null ? "Create level" : "Save changes"}
         </Button>
-      </div>
+        <Button asChild variant="outline">
+          <Link href={`/o/${slug}/levels`}>Cancel</Link>
+        </Button>
+      </FormActions>
     </form>
   );
 }

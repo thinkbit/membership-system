@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 
 import { verifyTotpCode, type CodeFormState } from "@/app/mfa/actions";
 import { CodeField } from "@/components/auth/code-field";
-import { FormAlert } from "@/components/auth/form-alert";
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 
 const initialState: CodeFormState = {};
@@ -21,7 +21,7 @@ export function VerifyForm({ next }: { next: string }) {
 
   return (
     <form action={formAction} className="space-y-3" noValidate>
-      {state.message && <FormAlert id={ERROR_ID}>{state.message}</FormAlert>}
+      {state.message && <Notice tone="error" id={ERROR_ID}>{state.message}</Notice>}
       <input type="hidden" name="next" value={next} />
       <CodeField
         ref={codeInput}

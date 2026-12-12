@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { AlertTriangle, CircleCheck, Download, FileCheck } from "lucide-react";
+import { Download, FileCheck } from "lucide-react";
 import { z } from "zod";
 
 import { EmptyState } from "@/components/empty-state";
-import { FormAlert } from "@/components/form-alert";
+import { Notice } from "@/components/notice";
+import { Page, PageHeader } from "@/components/page";
+import { linkClass, TextLink } from "@/components/text-link";
 import { Badge } from "@/components/ui/badge";
 import {
   getApplicationCounts,
@@ -106,28 +108,20 @@ export default async function ApplicationsPage({ params, searchParams }: PagePro
   const basePath = `/o/${org.slug}/applications`;
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Applications</h1>
-        <p className="text-sm text-muted-foreground">
-          {canReview
+    <Page>
+      <PageHeader
+        title="Applications"
+        description={
+          canReview
             ? `Approve or reject applications to ${org.name}. Approving creates the member with the next member number and an open first invoice; the applicant gets an email either way.`
-            : `Applications to ${org.name}, read-only.`}
-        </p>
-      </div>
+            : `Applications to ${org.name}, read-only.`
+        }
+      />
 
-      {decided && (
-        <p
-          role="status"
-          className="flex items-start gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm"
-        >
-          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-          {decided}
-        </p>
-      )}
+      {decided && <Notice tone="success">{decided}</Notice>}
 
       {!result.ok ? (
-        <FormAlert>We could not load the applications. Reload the page to try again.</FormAlert>
+        <Notice tone="error">We could not load the applications. Reload the page to try again.</Notice>
       ) : (
         <>
           <nav aria-label="Filter applications by status" className="flex flex-wrap gap-2">
@@ -170,7 +164,7 @@ export default async function ApplicationsPage({ params, searchParams }: PagePro
           )}
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -231,7 +225,7 @@ function ApplicationCard({
                 // A route that checks the caller, then redirects to a short-lived signed link.
                 <a
                   href={`/o/${slug}/applications/${app.id}/files/${answer.fieldId}`}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:min-h-0"
+                  className={linkClass("primary", "inline-flex min-h-11 items-center gap-1.5 sm:min-h-0")}
                 >
                   <Download aria-hidden="true" className="size-4" />
                   Download {answer.value}
@@ -254,20 +248,14 @@ function ApplicationCard({
       </dl>
 
       {app.status === "submitted" && app.auto_approve_error && (
-        <p className="flex items-start gap-2 rounded-md border border-destructive/60 px-3 py-2 text-sm">
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-          <span>
-            <span className="font-medium">Automatic approval failed:</span> {app.auto_approve_error}
-          </span>
-        </p>
+        <Notice tone="warning" role="none">
+          <span className="font-medium">Automatic approval failed:</span> {app.auto_approve_error}
+        </Notice>
       )}
       {app.status === "approved" && app.member_id && (
-        <Link
-          href={`/o/${slug}/members/${app.member_id}`}
-          className="inline-block rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
+        <TextLink href={`/o/${slug}/members/${app.member_id}`} className="inline-block text-sm">
           View member
-        </Link>
+        </TextLink>
       )}
       {app.status === "submitted" && canReview && (
         <ReviewForm

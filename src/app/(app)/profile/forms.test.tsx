@@ -33,7 +33,7 @@ describe("ProfileForm", () => {
   });
 
   it("submits with a real submit button", () => {
-    expect(tag(html, /<button[^>]*>[\s\S]*?<\/button>/)).toMatch(/type="submit"[\s\S]*Save profile/);
+    expect(tag(html, /<button[^>]*>[\s\S]*?<\/button>/)).toMatch(/type="submit"[\s\S]*Save changes/);
   });
 });
 

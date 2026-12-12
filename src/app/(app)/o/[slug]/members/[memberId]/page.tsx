@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 
+import { Page, PageHeader, PageSection } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { canViewMembers, formatManilaDate, formatMemberDate } from "@/lib/domain/member-list";
 import { getOrgLevel } from "@/lib/levels";
 import { getMember } from "@/lib/members";
@@ -41,40 +38,29 @@ export default async function MemberDetailPage({ params }: PageProps<"/o/[slug]/
   ];
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href={`/o/${org.slug}/members`}>
-          <ArrowLeft aria-hidden="true" />
-          All members
-        </Link>
-      </Button>
+    <Page width="content">
+      <PageHeader
+        breadcrumbs={[{ label: "Members", href: `/o/${org.slug}/members` }, { label: member.full_name }]}
+        title={member.full_name}
+        badges={
+          <>
+            {member.member_no && <Badge variant="outline">{member.member_no}</Badge>}
+            <MemberStatusBadge status={member.status} />
+          </>
+        }
+        description={org.name}
+      />
 
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight break-words">{member.full_name}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          {member.member_no && <Badge variant="outline">{member.member_no}</Badge>}
-          <MemberStatusBadge status={member.status} />
-          <span>{org.name}</span>
-        </div>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Membership</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-            {details.map(({ label, value }) => (
-              <div key={label} className="space-y-1">
-                <dt className="text-xs font-medium text-muted-foreground uppercase">{label}</dt>
-                <dd className="text-sm">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
-    </div>
+      <PageSection id="membership" title="Membership" className="rounded-xl border bg-card p-4 sm:p-6">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          {details.map(({ label, value }) => (
+            <div key={label} className="space-y-1">
+              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+              <dd className="text-sm">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </PageSection>
+    </Page>
   );
 }

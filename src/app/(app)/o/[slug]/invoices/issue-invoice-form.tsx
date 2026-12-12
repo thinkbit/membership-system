@@ -1,19 +1,19 @@
 "use client";
 
-import { CircleCheck, FilePlus2 } from "lucide-react";
+import { FilePlus2 } from "lucide-react";
 import { useActionState, useRef } from "react";
 
-import { describedBy, FieldError, FormError } from "@/app/(app)/o/[slug]/_components/form-bits";
+import { describedBy, FieldError, FieldHint, FormError } from "@/components/form-field";
 import { issueInvoice, type IssueInvoiceState } from "@/app/(app)/o/[slug]/invoices/actions";
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { IssueInvoiceValues } from "@/lib/domain/invoices";
 import { formatPhp } from "@/lib/domain/money";
 import type { BillableMember } from "@/lib/invoices";
+import { NativeSelect } from "@/components/ui/native-select";
 
-const selectClass =
-  "h-11 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:h-9 md:text-sm dark:bg-input/30";
 
 type Props = {
   slug: string;
@@ -49,21 +49,20 @@ export function IssueInvoiceForm({ slug, members, defaults }: Props) {
       <FormError message={state.ok ? undefined : state.message} />
       <div aria-live="polite">
         {state.ok && state.message && (
-          <p role="status" className="flex items-start gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
-            <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+          <Notice tone="success">
             {state.message}
-          </p>
+          </Notice>
         )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="member_id">Member</Label>
-          <select
+          <NativeSelect
             id="member_id"
             name="member_id"
             defaultValue={values.member_id}
-            className={selectClass}
+            className="h-11 sm:h-9"
             aria-invalid={errors.member_id ? true : undefined}
             aria-describedby={describedBy("member_id", !!errors.member_id)}
             onChange={(e) => {
@@ -79,7 +78,7 @@ export function IssueInvoiceForm({ slug, members, defaults }: Props) {
                 {m.memberNo ? ` (${m.memberNo})` : ""}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           <FieldError id="member_id" message={errors.member_id} />
         </div>
 
@@ -97,9 +96,9 @@ export function IssueInvoiceForm({ slug, members, defaults }: Props) {
             aria-invalid={errors.amount ? true : undefined}
             aria-describedby={describedBy("amount", !!errors.amount, "amount-hint")}
           />
-          <p id="amount-hint" className="text-xs text-muted-foreground">
+          <FieldHint id="amount-hint">
             In pesos, up to 2 decimals. Filled in from the member&apos;s level dues when empty.
-          </p>
+          </FieldHint>
           <FieldError id="amount" message={errors.amount} />
         </div>
 

@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ArrowDown, ArrowUp, ExternalLink, ListPlus, Pencil, Plus, ShieldAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, ListPlus, Pencil, Plus } from "lucide-react";
 
 import { moveCustomField } from "@/app/(app)/o/[slug]/fields/actions";
 import { EmptyState } from "@/components/empty-state";
-import { FormAlert } from "@/components/form-alert";
+import { Page, PageHeader } from "@/components/page";
+import { Notice } from "@/components/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getOrgCustomFields, type CustomField } from "@/lib/custom-fields";
 import {
   canManageCustomFields,
@@ -51,60 +53,48 @@ export default async function CustomFieldsPage({ params, searchParams }: PagePro
   const fileCount = fields.filter((field) => field.field_type === "file").length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Join form fields</h1>
-          <p className="text-sm text-muted-foreground">
-            Extra questions {org.name} asks on its join page, after name and email, in this order.
-          </p>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button asChild variant="outline" className="h-11 sm:h-9">
-            <Link href={`/o/${org.slug}/join`}>
-              <ExternalLink aria-hidden="true" />
-              Public join page
-            </Link>
-          </Button>
-          {!full && (
-            <Button asChild className="h-11 sm:h-9">
-              <Link href={createHref}>
-                <Plus aria-hidden="true" />
-                Add field
+    <Page>
+      <PageHeader
+        title="Join form fields"
+        description={`Extra questions ${org.name} asks on its join page, after name and email, in this order.`}
+        actions={
+          <>
+            {!full && (
+              <Button asChild className="h-11 sm:h-9">
+                <Link href={createHref}>
+                  <Plus aria-hidden="true" />
+                  Create field
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant="outline" className="h-11 sm:h-9">
+              <Link href={`/o/${org.slug}/join`}>
+                <ExternalLink aria-hidden="true" />
+                Public join page
               </Link>
             </Button>
-          )}
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {saved && (
-        <p role="status" className="rounded-md border bg-accent px-3 py-2 text-sm text-accent-foreground">
-          {saved}
-        </p>
-      )}
-      {actionError && <FormAlert>{actionError}</FormAlert>}
+      {saved && <Notice tone="success">{saved}</Notice>}
+      {actionError && <Notice tone="error">{actionError}</Notice>}
 
-      <div className="flex items-start gap-2 rounded-md border px-3 py-2 text-sm">
-        <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <p>
-          <span className="font-medium">Government IDs are not collected.</span>{" "}
-          <span className="text-muted-foreground">
-            Labels such as TIN, SSS number, Passport no. or PhilHealth ID are blocked. Files applicants upload are
-            private: only owners and admins of {org.name} can open them.
-          </span>
-        </p>
-      </div>
+      <Notice tone="info" role="none" title="Government IDs are not collected.">
+        Labels such as TIN, SSS number, Passport no. or PhilHealth ID are blocked. Files applicants upload are private:
+        only owners and admins of {org.name} can open them.
+      </Notice>
 
       {fields.length === 0 ? (
         <EmptyState
           icon={ListPlus}
           title="No extra questions yet"
-          description="The join page asks only for name, email, level and consent. Add text, choice, date or file fields to ask more."
+          description="The join page asks only for name, email, level and consent. Create text, choice, date or file fields to ask more."
           action={
             <Button asChild className="h-11 sm:h-9">
               <Link href={createHref}>
                 <Plus aria-hidden="true" />
-                Add field
+                Create field
               </Link>
             </Button>
           }
@@ -118,44 +108,33 @@ export default async function CustomFieldsPage({ params, searchParams }: PagePro
           </p>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
 function FieldTable({ fields, slug, orgName }: { fields: CustomField[]; slug: string; orgName: string }) {
   const orderable = fields.length > 1;
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
-      <table className="w-full text-sm">
-        <caption className="sr-only">Join form fields of {orgName}, in the order the join page asks them</caption>
-        <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground uppercase">
-          <tr>
-            {orderable && (
-              <th scope="col" className="w-0 px-2 py-3 font-medium">
-                Order
-              </th>
-            )}
-            <th scope="col" className="px-4 py-3 font-medium">
-              Label
-            </th>
-            <th scope="col" className="hidden px-4 py-3 font-medium sm:table-cell">
-              Type
-            </th>
-            <th scope="col" className="hidden px-4 py-3 font-medium md:table-cell">
-              Answer
-            </th>
-            <th scope="col" className="px-4 py-3">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
+    <Table label={`Join form fields of ${orgName}`}>
+      <TableCaption>Join form fields of {orgName}, in the order the join page asks them</TableCaption>
+      <TableHeader>
+        <TableRow>
+          {orderable && <TableHead className="w-0 px-2">Order</TableHead>}
+          <TableHead>Label</TableHead>
+          <TableHead className="hidden sm:table-cell">Type</TableHead>
+          <TableHead className="hidden md:table-cell">Answer</TableHead>
+          <TableHead>
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
           {fields.map((field, index) => {
             const blocked = isGovernmentIdLabel(field.label);
             return (
-              <tr key={field.id}>
+              <TableRow key={field.id}>
                 {orderable && (
-                  <td className="px-2 py-2">
+                  <TableCell className="px-2 py-2">
                     <div className="flex items-center">
                       <form action={moveCustomField.bind(null, slug, field.id, "up")}>
                         <Button
@@ -182,9 +161,9 @@ function FieldTable({ fields, slug, orgName }: { fields: CustomField[]; slug: st
                         </Button>
                       </form>
                     </div>
-                  </td>
+                  </TableCell>
                 )}
-                <th scope="row" className="px-4 py-3 text-left font-medium">
+                <TableHead scope="row">
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="break-words">{field.label}</span>
                     {field.required ? <Badge variant="secondary">Required</Badge> : <Badge variant="outline">Optional</Badge>}
@@ -203,9 +182,9 @@ function FieldTable({ fields, slug, orgName }: { fields: CustomField[]; slug: st
                       This label asks for a government ID, which is not collected. Delete the field or rename it.
                     </span>
                   )}
-                </th>
-                <td className="hidden px-4 py-3 sm:table-cell">{CUSTOM_FIELD_TYPE_LABELS[field.field_type]}</td>
-                <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">
+                </TableHead>
+                <TableCell className="hidden sm:table-cell">{CUSTOM_FIELD_TYPE_LABELS[field.field_type]}</TableCell>
+                <TableCell className="hidden text-muted-foreground md:table-cell">
                   {field.field_type === "choice"
                     ? optionsSummary(field.options)
                     : field.field_type === "file"
@@ -213,20 +192,19 @@ function FieldTable({ fields, slug, orgName }: { fields: CustomField[]; slug: st
                       : field.field_type === "date"
                         ? "A date"
                         : "Up to 500 characters"}
-                </td>
-                <td className="px-4 py-3 text-right">
+                </TableCell>
+                <TableCell className="text-right">
                   <Button asChild variant="ghost" size="icon" className="size-11 sm:size-9">
                     <Link href={`/o/${slug}/fields/${field.id}/edit`}>
                       <Pencil aria-hidden="true" />
                       <span className="sr-only">Edit {field.label}</span>
                     </Link>
                   </Button>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+      </TableBody>
+    </Table>
   );
 }

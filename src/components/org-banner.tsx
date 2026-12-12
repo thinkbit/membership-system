@@ -31,12 +31,12 @@ export function OrgBanner({ name, logoUrl, color, as: Heading = "p", className, 
           alt={`${name} logo`}
           width={48}
           height={48}
-          className="size-12 shrink-0 rounded-lg bg-white object-contain p-0.5"
+          className="size-12 shrink-0 rounded-lg bg-paper object-contain p-0.5"
         />
       ) : (
         <span
           aria-hidden="true"
-          className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-white/20 text-xl font-bold"
+          className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-current/20 text-xl font-bold"
         >
           {name.trim().charAt(0).toUpperCase()}
         </span>

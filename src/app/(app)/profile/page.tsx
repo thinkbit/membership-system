@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Page, PageHeader } from "@/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
 import { initials } from "@/lib/domain/member-portal";
@@ -20,18 +20,12 @@ export default async function ProfilePage() {
   const name = profile.displayName ?? user.name;
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href="/">
-          <ArrowLeft aria-hidden="true" />
-          Back to dashboard
-        </Link>
-      </Button>
-
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
-        <p className="text-sm text-muted-foreground break-all">Signed in as {profile.email}</p>
-      </div>
+    <Page width="form">
+      <PageHeader
+        breadcrumbs={[{ label: "Dashboard", href: "/" }, { label: "Profile" }]}
+        title="Profile"
+        description={<span className="break-all">Signed in as {profile.email}</span>}
+      />
 
       <Card>
         <CardHeader>
@@ -89,6 +83,6 @@ export default async function ProfilePage() {
           </CardContent>
         </Card>
       )}
-    </div>
+    </Page>
   );
 }

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { Clock, IdCard, Receipt } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
 import { CARD_HEIGHT, CARD_PNG_SCALE, CARD_WIDTH, cardAltText, cardFileName, svgDataUrl } from "@/lib/domain/membership-card";
@@ -72,11 +73,11 @@ export default async function CardPage() {
   const cards = await getMyCards(await siteUrl());
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Membership card</h1>
-        <p className="text-sm text-muted-foreground">Your digital card. Anyone can scan its QR code to check your membership.</p>
-      </div>
+    <Page width="content">
+      <PageHeader
+        title="Membership card"
+        description="Your digital card. Anyone can scan its QR code to check your membership."
+      />
 
       {cards.length === 0 ? (
         <EmptyState
@@ -116,6 +117,6 @@ export default async function CardPage() {
           </section>
         ))
       )}
-    </div>
+    </Page>
   );
 }

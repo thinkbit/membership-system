@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Layers } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
 import { getJoinFormFields } from "@/lib/applications";
 import { formatLevelDues } from "@/lib/domain/membership-level";
 import { getPublicJoinData } from "@/lib/levels";
@@ -42,11 +43,8 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/o/[
   }));
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Join {org.name}</h1>
-        <p className="text-sm text-muted-foreground">Apply for membership. It takes about two minutes.</p>
-      </div>
+    <Page width="form">
+      <PageHeader title={`Join ${org.name}`} description="Apply for membership. It takes about two minutes." />
 
       {joinLevels.length === 0 ? (
         <EmptyState
@@ -57,6 +55,6 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/o/[
       ) : (
         <JoinForm slug={org.slug} orgName={org.name} levels={joinLevels} fields={fields} initialLevelId={initialLevelId} />
       )}
-    </div>
+    </Page>
   );
 }

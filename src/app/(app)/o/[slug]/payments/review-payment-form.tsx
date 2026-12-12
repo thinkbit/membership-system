@@ -4,7 +4,7 @@ import { Check, X } from "lucide-react";
 import { useActionState, useRef, useState } from "react";
 
 import { reviewPayment, type ReviewPaymentState } from "@/app/(app)/o/[slug]/payments/actions";
-import { FormAlert } from "@/components/form-alert";
+import { Notice } from "@/components/notice";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -17,7 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { REASON_MAX, REASON_MIN } from "@/lib/domain/payments";
-import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
+import { FieldError, FieldHint } from "@/components/form-field";
 
 type Decision = "confirm" | "reject";
 
@@ -35,12 +36,6 @@ type ReviewPaymentFormProps = {
    */
   balanceAfterLabel?: string;
 };
-
-export const textareaClass = cn(
-  "min-h-11 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground md:text-sm dark:bg-input/30",
-  "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-);
 
 /**
  * Confirm / reject buttons for one pending payment (MEM-06-2). Each opens a dialog that says what
@@ -88,10 +83,10 @@ export function ReviewPaymentForm({
 
   return (
     <form id={formId} action={formAction} className="space-y-3" noValidate>
-      {state.message && <FormAlert>{state.message}</FormAlert>}
+      {state.message && <Notice tone="error">{state.message}</Notice>}
       <div className="space-y-2">
         <Label htmlFor={reasonId}>Reason for rejecting {invoiceNo} (only needed to reject)</Label>
-        <textarea
+        <Textarea
           key={state.reason ?? ""}
           ref={reasonRef}
           id={reasonId}
@@ -102,21 +97,13 @@ export function ReviewPaymentForm({
           onInput={() => setReasonError(null)}
           aria-invalid={shownReasonError ? true : undefined}
           aria-describedby={[shownReasonError ? errorId : null, hintId].filter(Boolean).join(" ")}
-          className={textareaClass}
+          className="min-h-11"
         />
-        <p id={hintId} className="text-xs text-muted-foreground">
+        <FieldHint id={hintId}>
           The member gets an email with this reason, e.g. &quot;The amount does not match the invoice.&quot;
-        </p>
-        {shownReasonError && (
-          <p id={errorId} role="alert" className="text-sm text-destructive">
-            {shownReasonError}
-          </p>
-        )}
-        {state.errors?.decision && (
-          <p role="alert" className="text-sm text-destructive">
-            {state.errors.decision}
-          </p>
-        )}
+        </FieldHint>
+        <FieldError id={reasonId} message={shownReasonError} />
+        <FieldError id={`decision-${paymentId}`} message={state.errors?.decision} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button ref={confirmRef} type="button" className="h-11 sm:h-9" disabled={pending} onClick={() => ask("confirm")}>

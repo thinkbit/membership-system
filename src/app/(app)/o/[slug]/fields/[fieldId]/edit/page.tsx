@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { DeleteFieldForm } from "@/app/(app)/o/[slug]/fields/delete-field-form";
 import { FieldForm } from "@/app/(app)/o/[slug]/fields/field-form";
+import { Page, PageHeader, PageSection } from "@/components/page";
 import { Separator } from "@/components/ui/separator";
 import { getOrgCustomField } from "@/lib/custom-fields";
 import { canManageCustomFields, CUSTOM_FIELD_TYPES } from "@/lib/domain/custom-field";
@@ -24,11 +25,12 @@ export default async function EditCustomFieldPage({ params }: PageProps<"/o/[slu
   const isFile = field.field_type === "file";
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight break-words">Edit {field.label}</h1>
-        <p className="text-sm text-muted-foreground">A join form field of {org.name}.</p>
-      </div>
+    <Page width="form">
+      <PageHeader
+        breadcrumbs={[{ label: "Join form fields", href: `/o/${org.slug}/fields` }, { label: field.label }]}
+        title={`Edit ${field.label}`}
+        description={`A join form field of ${org.name}.`}
+      />
       <FieldForm
         slug={org.slug}
         fieldId={field.id}
@@ -46,15 +48,13 @@ export default async function EditCustomFieldPage({ params }: PageProps<"/o/[slu
         }}
       />
       <Separator />
-      <section aria-labelledby="delete-heading" className="space-y-2">
-        <h2 id="delete-heading" className="text-sm font-medium">
-          Delete field
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          The join page stops asking it. Answers already given stay saved with past applications and members.
-        </p>
+      <PageSection
+        id="delete"
+        title="Delete field"
+        description="The join page stops asking it. Answers already given stay saved with past applications and members."
+      >
         <DeleteFieldForm slug={org.slug} fieldId={field.id} fieldLabel={field.label} />
-      </section>
-    </div>
+      </PageSection>
+    </Page>
   );
 }

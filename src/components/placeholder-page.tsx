@@ -1,6 +1,7 @@
 import { Construction } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
+import { Page, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { findNavItem, PUBLIC_PAGES } from "@/config/navigation";
 
@@ -15,8 +16,8 @@ export function PlaceholderPage({ path }: PlaceholderPageProps) {
   if (!item) throw new Error(`No navigation entry for ${path}`);
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">{item.title}</h1>
+    <Page>
+      <PageHeader title={item.title} />
       <EmptyState
         icon={Construction}
         title={`Coming in ${item.taskKey}`}
@@ -33,6 +34,6 @@ export function PlaceholderPage({ path }: PlaceholderPageProps) {
           </p>
         )}
       </EmptyState>
-    </div>
+    </Page>
   );
 }

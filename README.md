@@ -193,6 +193,18 @@ Full details (screens, rules, functions, tests): `docs/modules/MEM-08.md`.
   - Only opted-in members in good standing (active or grace) of that org ever appear. A level or batch filter only matches members who show that value, so filters never reveal hidden details. Lists come from `membership.member_directory()` / `public_directory()`; nothing else can read other members' rows.
 - **Accessibility checks** (MEM-08-4, MEM-08-5): axe (WCAG 2.2 A/AA and best practices) reported no issues on the dashboard, profile, card, membership, invoices, verify, directory, directory settings, organization settings and public directory pages at 375 px and 1440 px. axe-core is MPL-2.0, so it is not a project dependency; see the module notes for how it was run.
 
+## UI consistency (MEM-UI)
+
+Every screen follows the patterns in [`UI.md`](UI.md): the shared page layout (`PageHeader` with title, description, primary action and breadcrumbs), one table, form, message, empty, loading and error pattern each, theme tokens only (checked by `npm run lint`) and a light/dark/device theme switch in the header. `e2e/ui-consistency.spec.ts` runs axe on every page at 375 px and 1440 px in both themes.
+
+| Page | Before | After | After, dark mode |
+| --- | --- | --- | --- |
+| Members (officer) | ![Members page before](docs/screenshots/mem-ui/members-before.png) | ![Members page after](docs/screenshots/mem-ui/members-after.png) | ![Members page after, dark mode](docs/screenshots/mem-ui/members-after-dark.png) |
+| Membership levels (officer) | ![Levels page before](docs/screenshots/mem-ui/levels-before.png) | ![Levels page after](docs/screenshots/mem-ui/levels-after.png) | ![Levels page after, dark mode](docs/screenshots/mem-ui/levels-after-dark.png) |
+| Dues & invoices (member) | ![Invoices page before](docs/screenshots/mem-ui/invoices-before.png) | ![Invoices page after](docs/screenshots/mem-ui/invoices-after.png) | ![Invoices page after, dark mode](docs/screenshots/mem-ui/invoices-after-dark.png) |
+
+Screenshots use the fake seed data at 1440 px. Before MEM-UI there was no dark mode.
+
 ## SQL tests (local Postgres only)
 
 Run the SQL/RLS tests on a throwaway local Postgres 16 (never on a Supabase project):

@@ -1,5 +1,5 @@
-import { FormSkeleton } from "@/components/loading/form-skeleton";
+import { PageSkeleton } from "@/components/loading/page-skeleton";
 
 export default function NewLevelLoading() {
-  return <FormSkeleton label="Loading the level form…" fields={6} />;
+  return <PageSkeleton label="Loading the level form…" variant="form" rows={6} />;
 }

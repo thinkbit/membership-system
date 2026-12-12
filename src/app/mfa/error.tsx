@@ -1,6 +1,6 @@
 "use client";
 
-import { RouteError } from "@/components/loading/route-error";
+import { RouteError } from "@/components/route-error";
 
 /** Covers the 2FA setup and code pages when loading the status fails. */
 export default function MfaError({ error, retry }: { error: unknown; retry: () => void }) {

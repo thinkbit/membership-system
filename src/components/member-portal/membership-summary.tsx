@@ -3,6 +3,7 @@ import { BookUser, CalendarClock, ChevronRight, IdCard, Receipt, UserRound } fro
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { linkClass } from "@/components/text-link";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMemberDate } from "@/lib/domain/member-list";
 import type { ExpiryTone } from "@/lib/domain/member-portal";
@@ -55,10 +56,7 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
         <CardTitle>
           <Heading id={titleId} className="text-base">
             {linkTitle ? (
-              <Link
-                href={membershipHref}
-                className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
+              <Link href={membershipHref} className={linkClass("primary", "text-foreground")}>
                 {m.orgName}
               </Link>
             ) : (
@@ -72,17 +70,17 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
       <CardContent>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1">
-            <dt className="text-xs font-medium text-muted-foreground uppercase">Status</dt>
+            <dt className="text-xs font-medium text-muted-foreground">Status</dt>
             <dd>
               <Badge variant={STATUS_VARIANTS[summary.status]}>{summary.statusLabel}</Badge>
             </dd>
           </div>
           <div className="space-y-1">
-            <dt className="text-xs font-medium text-muted-foreground uppercase">Level</dt>
+            <dt className="text-xs font-medium text-muted-foreground">Level</dt>
             <dd className="text-sm">{summary.levelName}</dd>
           </div>
           <div className="space-y-1">
-            <dt className="text-xs font-medium text-muted-foreground uppercase">Valid until</dt>
+            <dt className="text-xs font-medium text-muted-foreground">Valid until</dt>
             <dd className="text-sm">
               {summary.expiresOn ? formatMemberDate(summary.expiresOn) : "No end date"}
               {summary.expiresOn && (
@@ -94,7 +92,7 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
             </dd>
           </div>
           <div className="space-y-1">
-            <dt className="text-xs font-medium text-muted-foreground uppercase">Open dues</dt>
+            <dt className="text-xs font-medium text-muted-foreground">Open dues</dt>
             <dd>
               <span className={cn("text-lg font-semibold tabular-nums", hasDues && "text-foreground")}>
                 {summary.openDues.formatted}

@@ -4,10 +4,12 @@ import { CircleCheck } from "lucide-react";
 import { useActionState, useEffect, useRef } from "react";
 
 import { submitApplication, type JoinFormState, type JoinFormValues } from "@/app/(public)/o/[slug]/join/actions";
-import { FormAlert } from "@/components/form-alert";
+import { FieldError, FieldHint } from "@/components/form-field";
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import {
   CUSTOM_FIELD_FILE_ACCEPT,
   CUSTOM_FIELD_FILE_HINT,
@@ -41,25 +43,11 @@ type JoinFormProps = {
   initialLevelId: string;
 };
 
-/** Join form controls are at least 44 px tall (touch target size on phones). */
-const controlClass = cn(
-  "h-11 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none md:text-sm dark:bg-input/30",
-  "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-  "aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-);
-
-/**
- * A field's error, right under it. Linked to the field with aria-describedby, so a screen reader
- * reads it when the field gets focus; the summary above the form is the live announcement.
+/*
+ * Join form controls are at least 44 px tall (touch target size on phones). Field errors sit
+ * right under each field, linked with aria-describedby; the summary above the form is the live
+ * announcement, so they use announce={false}.
  */
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return (
-    <p id={id} className="text-sm text-destructive">
-      {message}
-    </p>
-  );
-}
 
 /**
  * Shown after a successful submission. It must read the same whether or not the email already
@@ -111,10 +99,10 @@ export function Confirmation({
           : " with the decision."}
       </p>
       {filesNotAttached.length > 0 && (
-        <FormAlert className="mt-4 text-left">
+        <Notice tone="error" className="mt-4 text-left">
           Your application was sent, but we could not attach {filesNotAttached.join(" and ")}. {orgName} may ask you
           to send {filesNotAttached.length === 1 ? "it" : "them"} another way.
-        </FormAlert>
+        </Notice>
       )}
     </section>
   );
@@ -174,7 +162,7 @@ function CustomFieldInput({
     return (
       <div className="space-y-2">
         <Label htmlFor={id}>{label}</Label>
-        <input
+        <Input
           id={id}
           name={answerFieldName(field.id)}
           type="file"
@@ -183,15 +171,14 @@ function CustomFieldInput({
           aria-invalid={error ? true : undefined}
           aria-describedby={[error ? errorId : null, hintId].filter(Boolean).join(" ")}
           className={cn(
-            controlClass,
             "h-auto min-h-11 cursor-pointer py-2 file:mr-3 file:h-7 file:cursor-pointer file:rounded-md file:border-0 file:bg-secondary file:px-3 file:text-sm file:font-medium file:text-secondary-foreground",
           )}
         />
-        <p id={hintId} className="text-xs text-muted-foreground">
+        <FieldHint id={hintId}>
           {CUSTOM_FIELD_FILE_HINT} Only the organization&apos;s owners and admins can open it.
           {chooseAgain && !error && " Choose the file again before you submit: files are not kept when the form has errors."}
-        </p>
-        <FieldError id={errorId} message={error} />
+        </FieldHint>
+        <FieldError id={id} message={error} announce={false} />
       </div>
     );
   }
@@ -202,16 +189,16 @@ function CustomFieldInput({
       {field.fieldType === "text" && <Input {...common} maxLength={ANSWER_TEXT_MAX_LENGTH} className="h-11" />}
       {field.fieldType === "date" && <Input {...common} type="date" className="h-11 sm:max-w-56" />}
       {field.fieldType === "choice" && (
-        <select {...common} className={cn(controlClass, "py-1 sm:max-w-72")}>
+        <NativeSelect {...common} className="h-11 sm:max-w-72">
           <option value="">Choose…</option>
           {field.options.map((option) => (
             <option key={option} value={option}>
               {option}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       )}
-      <FieldError id={errorId} message={error} />
+      <FieldError id={id} message={error} announce={false} />
     </div>
   );
 }
@@ -264,7 +251,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
     // key: re-mount with the submitted values after a rejected submission, so nothing typed is lost.
     <form key={JSON.stringify(values)} action={formAction} className="space-y-8" noValidate>
       {(state.message || errorTargets.length > 0) && (
-        <FormAlert>{state.message ?? joinFormErrorSummary(errorTargets.length)}</FormAlert>
+        <Notice tone="error">{state.message ?? joinFormErrorSummary(errorTargets.length)}</Notice>
       )}
 
       <fieldset className="space-y-3">
@@ -296,7 +283,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             </label>
           ))}
         </div>
-        <FieldError id="levelId-error" message={errors.levelId} />
+        <FieldError id="levelId" message={errors.levelId} announce={false} />
       </fieldset>
 
       <fieldset className="space-y-4">
@@ -314,7 +301,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             aria-invalid={errors.name ? true : undefined}
             aria-describedby={errors.name ? "name-error" : undefined}
           />
-          <FieldError id="name-error" message={errors.name} />
+          <FieldError id="name" message={errors.name} announce={false} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="email">Email address</Label>
@@ -331,10 +318,8 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             aria-invalid={errors.email ? true : undefined}
             aria-describedby={errors.email ? "email-error email-hint" : "email-hint"}
           />
-          <p id="email-hint" className="text-xs text-muted-foreground">
-            We send updates about your application here.
-          </p>
-          <FieldError id="email-error" message={errors.email} />
+          <FieldHint id="email-hint">We send updates about your application here.</FieldHint>
+          <FieldError id="email" message={errors.email} announce={false} />
         </div>
         {fields.map((field) => (
           <CustomFieldInput
@@ -367,7 +352,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
             level and answers to review my application and manage my membership.
           </span>
         </label>
-        <FieldError id="consent-error" message={errors.consent} />
+        <FieldError id="consent" message={errors.consent} announce={false} />
       </fieldset>
 
       <Button type="submit" size="lg" className="h-11 w-full sm:w-auto" disabled={pending}>

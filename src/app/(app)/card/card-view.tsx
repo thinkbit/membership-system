@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, ExternalLink, Loader2 } from "lucide-react";
 
+import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -99,9 +100,9 @@ export function CardView({ src, width, height, scale, fileName, alt, verifyUrl }
         </p>
       </figcaption>
       {state === "error" && (
-        <p role="alert" className="text-sm text-destructive">
+        <Notice tone="error" className="max-w-xl">
           We could not create the PNG in this browser. Try again, or take a screenshot of the card.
-        </p>
+        </Notice>
       )}
     </figure>
   );

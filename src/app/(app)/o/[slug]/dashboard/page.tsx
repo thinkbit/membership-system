@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarClock, Layers, Users, Wallet } from "lucide-react";
 
+import { Notice } from "@/components/notice";
+import { Page, PageHeader, PageSection } from "@/components/page";
+import { TextLink } from "@/components/text-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   canViewDashboard,
@@ -53,14 +55,16 @@ export default async function OrgDashboardPage({ params }: PageProps<"/o/[slug]/
   const { year } = manilaDateParts(now);
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          {org.name} · /o/{org.slug} · {accessLabel(org.access)}
-          {kpis && <> · as of {formatShortDate(kpis.renewalWindow.from)} (Manila time)</>}
-        </p>
-      </div>
+    <Page>
+      <PageHeader
+        title="Dashboard"
+        description={
+          <>
+            {org.name} · /o/{org.slug} · {accessLabel(org.access)}
+            {kpis && <> · as of {formatShortDate(kpis.renewalWindow.from)} (Manila time)</>}
+          </>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-2">
         {stats.map(({ label, value, icon: Icon, href }) => (
@@ -74,12 +78,7 @@ export default async function OrgDashboardPage({ params }: PageProps<"/o/[slug]/
             </CardHeader>
             <CardContent className="text-sm text-muted-foreground">
               {href ? (
-                <Link
-                  href={href}
-                  className="rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                >
-                  View {label.toLowerCase()}
-                </Link>
+                <TextLink href={href}>View {label.toLowerCase()}</TextLink>
               ) : (
                 <>In {org.name} only.</>
               )}
@@ -90,11 +89,7 @@ export default async function OrgDashboardPage({ params }: PageProps<"/o/[slug]/
 
       {kpis && (
         <>
-          {kpis.error && (
-            <p role="alert" className="rounded-md border border-destructive/50 px-3 py-2 text-sm text-destructive">
-              {kpis.error}
-            </p>
-          )}
+          {kpis.error && <Notice tone="error">{kpis.error}</Notice>}
 
           <section aria-labelledby="kpi-heading" className="space-y-3">
             <h2 id="kpi-heading" className="sr-only">
@@ -122,14 +117,16 @@ export default async function OrgDashboardPage({ params }: PageProps<"/o/[slug]/
             </div>
           </section>
 
-          <section aria-labelledby="status-heading" className="space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 id="status-heading" className="flex items-center gap-2 text-lg font-semibold">
+          <PageSection
+            id="status"
+            title={
+              <span className="flex items-center gap-2">
                 <Users aria-hidden="true" className="size-5" />
                 Members by status
-              </h2>
-              <p className="text-sm text-muted-foreground">{count(kpis.totalMembers)} in total</p>
-            </div>
+              </span>
+            }
+            description={`${count(kpis.totalMembers)} in total`}
+          >
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {kpis.byStatus.map(({ status, count: n }) => (
                 <div key={status} className="rounded-xl border bg-card p-4">
@@ -138,10 +135,10 @@ export default async function OrgDashboardPage({ params }: PageProps<"/o/[slug]/
                 </div>
               ))}
             </dl>
-          </section>
+          </PageSection>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 

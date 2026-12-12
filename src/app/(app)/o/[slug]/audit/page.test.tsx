@@ -125,13 +125,13 @@ describe("audit log viewer", () => {
     expect(html).toContain('dateTime="2026-12-10T00:04:00.000Z"');
     expect(html).toContain("Dec 10, 2026");
     for (const header of ["When", "Who", "Action", "Record", "Before", "After"]) {
-      expect(html).toContain(`<th scope="col" class="px-3 py-2 font-medium">${header}</th>`);
+      expect(html).toMatch(new RegExp(`<th[^>]*scope="col"[^>]*>${header}</th>`));
     }
   });
 
   it("scrolls the table inside its own focusable, labelled container", async () => {
     const html = await render();
-    expect(html).toMatch(/<div role="region" aria-label="Audit entries \(scrolls sideways\)" tabindex="0" class="[^"]*overflow-x-auto/);
+    expect(html).toMatch(/<div role="region" aria-label="Audit entries \(scrolls sideways\)" tabindex="0"[^>]*class="[^"]*overflow-x-auto/);
     expect(html).toContain("<caption");
   });
 
@@ -147,8 +147,9 @@ describe("audit log viewer", () => {
       before_created_at: new Date(Date.UTC(2026, 11, 10, 0, 6)).toISOString(),
       before_id: "f0000000-0000-4000-8000-000000000006",
     });
-    expect(second).toContain("Newest entries");
-    expect(second).not.toContain("Older entries");
+    expect(second).toMatch(/<a[^>]*href="\/o\/sample-alumni\/audit"[^>]*>.*Newest entries/);
+    // The last page has no link to older entries (the button stays, disabled).
+    expect(second).not.toMatch(/href="\/o\/sample-alumni\/audit\?before=/);
   });
 
   it("ignores a malformed cursor and shows the newest page", async () => {
