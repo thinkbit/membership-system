@@ -32,6 +32,8 @@ export type JoinLevel = {
   name: string;
   description: string | null;
   duesLabel: string;
+  /** MEM-03-5: the pro-rated first invoice in plain words, or null when it is the full dues. */
+  firstInvoiceNote?: string | null;
   needsReview: boolean;
 };
 
@@ -275,6 +277,7 @@ export function JoinForm({ slug, orgName, levels, fields, initialLevelId }: Join
               <span className="min-w-0 space-y-1">
                 <span className="block font-medium">{level.name}</span>
                 <span className="block font-semibold text-foreground">{level.duesLabel}</span>
+                {level.firstInvoiceNote && <span className="block text-foreground">{level.firstInvoiceNote}</span>}
                 {level.description && <span className="block text-muted-foreground">{level.description}</span>}
                 <span className="block text-xs text-muted-foreground">
                   {level.needsReview ? "An officer reviews each application." : "Instant approval."}

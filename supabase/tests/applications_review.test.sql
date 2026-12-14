@@ -163,12 +163,13 @@ select tests.expect_count($$select count(*) from membership.member_status_histor
   1, 'the history records applied -> pending_payment by the owner');
 select tests.expect_count($$select count(*) from membership.invoices i
   join membership.members m on m.org_id = i.org_id and m.id = i.member_id
-  where m.email = 'applicant.one@example.com' and i.status = 'open' and i.amount_centavos = 30000
+  where m.email = 'applicant.one@example.com' and i.status = 'open'
+    and i.amount_centavos = membership.first_year_dues_centavos(30000, 'year', 'calendar', (now() at time zone 'Asia/Manila')::date)
     and i.period_start = (now() at time zone 'Asia/Manila')::date
     and i.period_end = make_date(extract(year from (now() at time zone 'Asia/Manila'))::int, 12, 31)
     and i.due_on = (now() at time zone 'Asia/Manila')::date + 14
     and i.invoice_no = 'INV-' || lpad(((select inv_a_before from counters) + 1)::text, 5, '0')$$,
-  1, 'one open first invoice for the level dues (calendar year: ends 31 December)');
+  1, 'one open first invoice for the level dues (calendar year: pro-rated, MEM-03-5; ends 31 December)');
 select tests.expect_count($$select count(*) from membership.applications a
   join membership.members m on m.id = a.member_id
   where a.id = 'e0000000-0000-4000-8000-0000000000a1' and a.status = 'approved' and a.notes = 'Welcome!'
@@ -179,7 +180,7 @@ select tests.expect_count($$select count(*) from membership.outbox o where o.id 
 select tests.expect_count($$select count(*) from membership.outbox o where o.to_email = 'applicant.one@example.com'
   and o.template = 'application.approved' and o.status = 'queued'
   and o.payload ->> 'member_no' = 'SAA-' || lpad(((select a_before from counters) + 1)::text, 5, '0')
-  and (o.payload ->> 'amount_centavos')::int = 30000$$, 1, 'it is a queued approval email with the member and invoice numbers');
+  and (o.payload ->> 'amount_centavos')::int = membership.first_year_dues_centavos(30000, 'year', 'calendar', (now() at time zone 'Asia/Manila')::date)$$, 1, 'it is a queued approval email with the member and invoice numbers');
 select tests.expect_count($$select count(*) from membership.audit_log l
   where l.target_id = 'e0000000-0000-4000-8000-0000000000a1' and l.action = 'application.approve'
     and l.actor_id = 'b0000000-0000-4000-8000-000000000001'$$, 1, 'one audit row with the owner as actor');
@@ -240,7 +241,8 @@ select tests.expect_count($$select count(*) from membership.applications a join 
     and m.status = 'pending_payment' and m.member_no = 'SAA-' || lpad(((select a_before from counters) + 3)::text, 5, '0')$$,
   1, 'it is approved at once with the next member number');
 select tests.expect_count($$select count(*) from membership.invoices i join membership.members m on m.id = i.member_id
-  where m.email = 'auto.applicant@example.com' and i.status = 'open' and i.amount_centavos = 50000$$,
+  where m.email = 'auto.applicant@example.com' and i.status = 'open'
+    and i.amount_centavos = membership.first_year_dues_centavos(50000, 'year', 'calendar', (now() at time zone 'Asia/Manila')::date)$$,
   1, 'and has an open first invoice');
 select tests.expect_count($$select count(*) from membership.outbox where to_email = 'auto.applicant@example.com' and template = 'application.approved'$$,
   1, 'and one queued approval email');

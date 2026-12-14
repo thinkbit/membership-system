@@ -1001,6 +1001,8 @@ export type Database = {
           logo_path: string | null;
           primary_color: string | null;
           directory_enabled: boolean;
+          /** MEM-03-5: shown on the join page for the pro-rated first invoice. */
+          membership_year: "calendar" | "anniversary";
         };
         Relationships: [];
       };
@@ -1111,6 +1113,11 @@ export type Database = {
       renewal_period_end: {
         Args: { period_start: string; level_period: string; membership_year: string };
         Returns: string | null;
+      };
+      // MEM-03-5: first invoice amount (pro-rated for calendar-year yearly levels). Mirrors firstYearDues().
+      first_year_dues_centavos: {
+        Args: { dues: number; level_period: string; membership_year: string; join_date: string };
+        Returns: number;
       };
       // MEM-08-2: public verify page. At most one row; anon may call it.
       verify_member: {

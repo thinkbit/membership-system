@@ -112,8 +112,8 @@ const valid = {
 
 beforeEach(() => {
   data.orgs = new Map([
-    ["sample-alumni", { id: ORG_A, slug: "sample-alumni", name: "Sample Alumni Association" }],
-    ["sample-cycling", { id: ORG_B, slug: "sample-cycling", name: "Sample Cycling Club" }],
+    ["sample-alumni", { id: ORG_A, slug: "sample-alumni", name: "Sample Alumni Association", membership_year: "calendar" }],
+    ["sample-cycling", { id: ORG_B, slug: "sample-cycling", name: "Sample Cycling Club", membership_year: "anniversary" }],
   ]);
   data.levels = [
     level(LEVEL_ACTIVE, ORG_A, "Regular"),

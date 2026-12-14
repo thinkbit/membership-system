@@ -26,6 +26,8 @@ type ReviewFormProps = {
   applicantName: string;
   /** Level and dues as shown on the card, e.g. "Associate · ₱300.00 / year". */
   levelLabel?: string;
+  /** MEM-03-5: the first invoice amount, e.g. "₱600.00 (pro-rated: 6 of 12 months, to 31 December 2026)". */
+  firstInvoiceLabel?: string;
 };
 
 type Decision = "approve" | "reject";
@@ -36,7 +38,7 @@ type Decision = "approve" | "reject";
  * Reject needs a note first: with an empty note the field shows the error and gets focus instead.
  * The server action checks everything again.
  */
-export function ReviewForm({ slug, applicationId, applicantName, levelLabel }: ReviewFormProps) {
+export function ReviewForm({ slug, applicationId, applicantName, levelLabel, firstInvoiceLabel }: ReviewFormProps) {
   const [state, formAction, pending] = useActionState<ReviewFormState, FormData>(
     reviewApplication.bind(null, slug, applicationId),
     {},
@@ -142,7 +144,7 @@ export function ReviewForm({ slug, applicationId, applicantName, levelLabel }: R
                 ? "The application is closed and the applicant gets an email with your note."
                 : `This adds ${applicantName} as a member with the next member number, opens their first invoice${
                     levelLabel ? ` (${levelLabel})` : ""
-                  } and queues the welcome email.`}
+                  }${firstInvoiceLabel ? ` for ${firstInvoiceLabel}` : ""} and queues the welcome email.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {open === "reject" && dialog && (

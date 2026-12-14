@@ -91,7 +91,7 @@ export async function getLevelSeatCounts(orgId: string, levelIds: readonly strin
   return new Map(results);
 }
 
-export type PublicOrg = Pick<Views<"public_organizations">, "id" | "slug" | "name">;
+export type PublicOrg = Pick<Views<"public_organizations">, "id" | "slug" | "name" | "membership_year">;
 
 /**
  * Public join page data: the org's public fields and its ACTIVE (not archived) levels only, in
@@ -105,12 +105,13 @@ export const getPublicJoinData = cache(
     const supabase = await createClient();
     const { data: org, error } = await supabase
       .from("public_organizations")
-      .select("id, slug, name")
+      .select("id, slug, name, membership_year")
       .eq("slug", slug)
       .maybeSingle();
     if (error) throw new LevelsLoadError(error.code);
     if (!org?.id || !org.slug || !org.name) return null;
     const levels = await getOrgLevels(org.id, { activeOnly: true });
-    return { org: { id: org.id, slug: org.slug, name: org.name }, levels };
+    const membershipYear = org.membership_year === "anniversary" ? "anniversary" : "calendar";
+    return { org: { id: org.id, slug: org.slug, name: org.name, membership_year: membershipYear }, levels };
   },
 );

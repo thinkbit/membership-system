@@ -175,9 +175,9 @@ select tests.expect_count($$select count(*) from membership.invoices i join memb
     and i.period_end = ((now() at time zone 'Asia/Manila')::date + interval '1 year' - interval '1 day')::date$$,
   1, 'yearly, anniversary org: ₱1,500.00 for one year from today');
 select tests.expect_count($$select count(*) from membership.invoices i join membership.members m on m.id = i.member_id
-  where m.email = 'regular.joiner@example.com' and i.amount_centavos = 50000
+  where m.email = 'regular.joiner@example.com' and i.amount_centavos = membership.first_year_dues_centavos(50000, 'year', 'calendar', (now() at time zone 'Asia/Manila')::date)
     and i.period_end = make_date(extract(year from (now() at time zone 'Asia/Manila'))::int, 12, 31)$$,
-  1, 'yearly, calendar org: ₱500.00 to 31 December');
+  1, 'yearly, calendar org: ₱500.00 pro-rated (MEM-03-5) to 31 December');
 select tests.expect_count($$select count(*) from membership.audit_log l join membership.applications a on a.id = l.target_id
   where a.applicant_email in ('Monthly.Joiner@Example.com', 'annual.joiner@example.com', 'regular.joiner@example.com')
     and l.action = 'application.auto_approve' and l.actor_id is null$$,

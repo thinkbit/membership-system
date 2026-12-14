@@ -5,6 +5,8 @@ import { Layers } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Page, PageHeader } from "@/components/page";
 import { getJoinFormFields } from "@/lib/applications";
+import { manilaToday } from "@/lib/domain/dashboard";
+import { firstInvoiceNote, firstYearDues } from "@/lib/domain/first-year-dues";
 import { formatLevelDues } from "@/lib/domain/membership-level";
 import { getPublicJoinData } from "@/lib/levels";
 import { JoinForm, type JoinLevel } from "./join-form";
@@ -34,13 +36,25 @@ export default async function JoinPage({ params, searchParams }: PageProps<"/o/[
         ? levels[0].id
         : "";
 
-  const joinLevels: JoinLevel[] = levels.map((level) => ({
-    id: level.id,
-    name: level.name,
-    description: level.description,
-    duesLabel: formatLevelDues(level.dues_centavos, level.period),
-    needsReview: level.approval === "review",
-  }));
+  // MEM-03-5: in calendar-year orgs a yearly level's first invoice is pro-rated to 31 December.
+  const today = manilaToday(new Date());
+  const joinLevels: JoinLevel[] = levels.map((level) => {
+    const needsReview = level.approval === "review";
+    const firstDues = firstYearDues({
+      duesCentavos: level.dues_centavos,
+      period: level.period,
+      membershipYear: org.membership_year,
+      joinDate: today,
+    });
+    return {
+      id: level.id,
+      name: level.name,
+      description: level.description,
+      duesLabel: formatLevelDues(level.dues_centavos, level.period),
+      firstInvoiceNote: firstInvoiceNote(firstDues, { needsReview }),
+      needsReview,
+    };
+  });
 
   return (
     <Page width="form">

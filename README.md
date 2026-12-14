@@ -149,6 +149,19 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 Each module documents its screens, rules, tables, functions and SQL tests in its own file, `docs/modules/<KEY>.md` (for example `docs/modules/MEM-03.md`). When you work on a module, add to or edit only that module's file; don't add module sections to this README.
 
+### Membership levels (MEM-03)
+
+Full details (screens, rules, functions, SQL tests): `docs/modules/MEM-03.md`.
+
+- **Levels** `/o/<slug>/levels` (owners and admins): name, dues in ₱, billing period (yearly, monthly or lifetime), approval (automatic or officer review), optional member limit, order on the join page, and archive instead of delete.
+- **Pro-rated first-year dues (MEM-03-5).** When an application is approved, the member's first invoice depends on the org's membership year (Settings → Membership year):
+  - **Calendar year, yearly level:** the membership runs to 31 December, so the first invoice covers only the months left in the year, **counting the join month as a whole month**: dues × (13 − join month) ÷ 12. Joining in July on a ₱1,200.00 level costs ₱600.00 (6 of 12 months); joining in January costs the full ₱1,200.00; joining on 31 December costs ₱100.00 (1 month); joining on 29 February costs ₱1,100.00 (11 months). Renewals from 1 January bill the full dues.
+  - **Anniversary year, yearly level:** the first invoice covers one full year from the join date (join date + 1 year − 1 day) at the full yearly dues. Never pro-rated.
+  - **Monthly and lifetime levels:** never pro-rated, in either setting.
+  - **Rounding:** always to the nearest whole centavo, halves rounded up, in integer maths (`(dues × months + 6) ÷ 12`), so the same inputs always give the same amount. Example: ₱1,500.50 × 11/12 = ₱1,375.4583… → ₱1,375.46.
+  - The join date is the approval day (Manila). The join page shows the pro-rated first invoice under each affected level ("…if approved this month" for levels an officer reviews), and the review queue shows "First invoice if approved today" on each waiting application and in the Approve dialog.
+  - The rule lives in `firstYearDues()` (`src/lib/domain/first-year-dues.ts`, unit tests for 1 January, 1 July, 31 December and 29 February in both settings) and in the database function `membership.first_year_dues_centavos()`, which the approval uses; keep both in sync.
+
 ### Join & applications (MEM-04)
 
 Full details (tables, functions, SQL tests): `docs/modules/MEM-04.md`.
