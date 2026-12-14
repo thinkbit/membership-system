@@ -150,3 +150,16 @@ export async function rpcAsUser<T>(context: BrowserContext, fn: string, args: Re
   const text = await response.text();
   return (text ? JSON.parse(text) : null) as T;
 }
+
+/**
+ * Switches an org to the anniversary membership year in Settings (owner, MFA done). MEM-03-5:
+ * calendar-year orgs (the default) pro-rate a yearly level's first invoice, so flows that expect
+ * the full dues on the first invoice use an anniversary-year org.
+ */
+export async function setAnniversaryYear(page: Page, slug: string) {
+  await page.goto(`/o/${slug}/settings`);
+  const form = page.locator("form", { has: page.getByRole("radio", { name: /^Anniversary/ }) });
+  await form.getByRole("radio", { name: /^Anniversary/ }).check();
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page).toHaveURL(/saved=year/);
+}

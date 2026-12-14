@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { completeOfficerMfa, fillLevelForm, selectAsUser, signIn } from "./helpers";
+import { completeOfficerMfa, fillLevelForm, selectAsUser, signIn, setAnniversaryYear } from "./helpers";
 
 /*
  * MEM-04 main flow, on a 375 px wide phone screen: a signed-out visitor submits the public join
@@ -30,6 +30,8 @@ test("visitor joins at 375 px, owner approves, member + invoice + outbox email e
   await fillLevelForm(page, { name: "Supporter", dues: "750", period: "Yearly", approval: "Officer review" });
   await page.getByRole("button", { name: "Create level" }).click();
   await expect(page.getByText("Level created.")).toBeVisible();
+  // The first invoice is the full yearly dues only in an anniversary-year org (MEM-03-5 pro-rates calendar years).
+  await setAnniversaryYear(page, slug);
 
   // Visitor (signed out, same 375 px screen): the public join form.
   const visitor = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });

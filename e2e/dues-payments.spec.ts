@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { completeOfficerMfa, fillLevelForm, selectAsUser, signIn } from "./helpers";
+import { completeOfficerMfa, fillLevelForm, selectAsUser, signIn, setAnniversaryYear } from "./helpers";
 
 /*
  * MEM-06 main flow (MEM-06-3): a member uploads a GCash proof for their first invoice, a treasurer
@@ -55,6 +55,8 @@ test("member uploads a GCash proof, the treasurer confirms it, and the member do
   await fillLevelForm(page, { name: "Regular", dues: "500", period: "Yearly", approval: "Officer review" });
   await page.getByRole("button", { name: "Create level" }).click();
   await expect(page.getByText("Level created.")).toBeVisible();
+  // The first invoice is the full yearly dues only in an anniversary-year org (MEM-03-5 pro-rates calendar years).
+  await setAnniversaryYear(page, slug);
 
   // Owner invites the treasurer.
   await gotoAsOfficer(page, `/o/${slug}/settings`);
