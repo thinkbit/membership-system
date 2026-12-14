@@ -15,3 +15,27 @@
 - `membership_levels.test.sql`: who may read and write membership levels (owner/admin write; treasurer and member read only; anon sees active levels only).
 - `membership_levels_complete.test.sql`: the member limit, archiving, level order and the DB field rules.
 - `membership_levels_security.test.sql`: MEM-03-3 access checks: anon sees active levels only; an Org A admin, a treasurer, a member and a platform admin cannot write levels; a level can never move to another org.
+
+## Stretch (MEM-03-5): pro-rated first-year dues
+
+The first invoice a member gets when their application is approved (manually or by an auto-approve level):
+
+| Org membership year | Level period | First invoice amount | Period |
+|---|---|---|---|
+| Calendar | Yearly | dues × (13 − join month) ÷ 12, rounded to the nearest centavo (halves up) | join date → 31 December |
+| Anniversary | Yearly | full dues | join date → join date + 1 year − 1 day |
+| Either | Monthly | full dues | join date → + 1 month − 1 day |
+| Either | Lifetime | full dues | join date → no end |
+
+- The join month counts as a whole month: July → 6 of 12 months (₱1,200.00 → ₱600.00); 1 January → 12 (full dues); 31 December → 1; 29 February → 11. A level whose pro-rated amount equals its dues (e.g. ₱0.00) is not shown as pro-rated.
+- Anniversary year, join on 29 February: + 1 year clamps to 28 February (as in Postgres and the renewals job), so the first period ends on 27 February and the renewal starts on 28 February.
+- Rounding is integer maths, `floor((dues × months + 6) / 12)`, identical in TypeScript and SQL (dues × 12 is computed as `bigint`, so the ₱10,000,000.00 maximum does not overflow).
+- **Code:** `src/lib/domain/first-year-dues.ts` (`firstYearDues()`, `prorateCentavos()`, `firstInvoiceNote()`, `firstInvoiceAmountLabel()`), tests in `first-year-dues.test.ts` and `src/app/(public)/o/[slug]/join/join-form.first-year-dues.test.tsx`.
+- **Database:** migration `20261214051528_prorated_first_year_dues.sql` adds `membership.first_year_dues_centavos(dues, level_period, membership_year, join_date)` (immutable; `authenticated` may call it, `anon` may not), replaces `membership.decide_application()` so the first invoice and the `application.approved` email use it, and appends `membership_year` to the public view `public_organizations` (an org setting, not personal data). No new tables.
+- **Screens:** the join page `/o/<slug>/join` shows "First invoice: ₱600.00 for 6 of 12 months, to 31 December 2026 (full yearly dues ₱1,200.00)" inside the level's radio label (plus ", if approved this month" for review levels). The review queue `/o/<slug>/applications` shows "First invoice if approved today" on each waiting application and repeats the amount in the Approve dialog.
+- **Accessibility:** the join-page line is part of the radio's label, so screen readers read it with the level; it uses theme tokens only. `e2e/prorated-first-year-dues.spec.ts` runs axe (no serious or critical issues) on the join page, the review queue and the Approve dialog at 375 px and 1440 px.
+- **Other specs:** e2e flows that expect the full yearly dues on the first invoice (`join-and-review`, `dues-payments`, `dues-payments-stretch`) switch their fresh org to the anniversary year with `setAnniversaryYear()` (`e2e/helpers.ts`). SQL tests `applications_approval` and `applications_review` now expect the pro-rated amount for calendar-year orgs.
+
+### SQL tests
+
+- `prorated_first_year_dues.test.sql`: the maths for 1 January, 1 July, 31 December and 29 February in both settings, monthly and lifetime levels, rounding (matches `round()` for every month over a spread of amounts), no overflow, bad input refused; approving in a calendar-year org bills the pro-rated amount (invoice and email) and in an anniversary-year org the full dues; anon reads `membership_year` from the public view but cannot call the function.
