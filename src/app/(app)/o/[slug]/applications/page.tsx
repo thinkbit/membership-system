@@ -26,7 +26,10 @@ import {
   parseQueueStatus,
   type ApplicationStatus,
 } from "@/lib/domain/application-review";
+import { manilaToday } from "@/lib/domain/dashboard";
+import { firstInvoiceAmountLabel, firstYearDues } from "@/lib/domain/first-year-dues";
 import { formatLevelDues } from "@/lib/domain/membership-level";
+import type { MembershipYear } from "@/lib/domain/organization-settings";
 import { formatManilaDate } from "@/lib/domain/member-list";
 import { getOrgLevels } from "@/lib/levels";
 import { getOrganizationBySlug } from "@/lib/orgs";
@@ -106,6 +109,9 @@ export default async function ApplicationsPage({ params, searchParams }: PagePro
   const status = parseQueueStatus(query.status);
   const [result, decided] = await Promise.all([loadQueue(org.id, status), loadDecision(org.id, query.decided)]);
   const basePath = `/o/${org.slug}/applications`;
+  // MEM-03-5: what the first invoice will be if an application is approved today (Manila).
+  const membershipYear: MembershipYear = org.settings.membership_year === "anniversary" ? "anniversary" : "calendar";
+  const today = manilaToday(new Date());
 
   return (
     <Page>
@@ -151,6 +157,8 @@ export default async function ApplicationsPage({ params, searchParams }: PagePro
                   slug={org.slug}
                   canReview={canReview}
                   level={result.levels.find((l) => l.id === app.level_id)}
+                  membershipYear={membershipYear}
+                  today={today}
                   answers={describeAnswers(app.answers, result.fields)}
                 />
               ))}
@@ -173,15 +181,25 @@ function ApplicationCard({
   slug,
   canReview,
   level,
+  membershipYear,
+  today,
   answers,
 }: {
   app: ApplicationRow;
   slug: string;
   canReview: boolean;
   level: { name: string; dues_centavos: number; period: "year" | "month" | "lifetime" } | undefined;
+  membershipYear: MembershipYear;
+  today: string;
   answers: DescribedAnswer[];
 }) {
   const headingId = `application-${app.id}`;
+  const firstInvoice =
+    app.status === "submitted" && level
+      ? firstInvoiceAmountLabel(
+          firstYearDues({ duesCentavos: level.dues_centavos, period: level.period, membershipYear, joinDate: today }),
+        )
+      : null;
   return (
     <li aria-labelledby={headingId} className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -203,6 +221,12 @@ function ApplicationCard({
             {level ? `${level.name} · ${formatLevelDues(level.dues_centavos, level.period)}` : "—"}
           </dd>
         </div>
+        {firstInvoice && (
+          <div>
+            <dt className="text-muted-foreground">First invoice if approved today</dt>
+            <dd>{firstInvoice}</dd>
+          </div>
+        )}
         <div>
           <dt className="text-muted-foreground">Applied on</dt>
           <dd>{formatManilaDate(app.created_at)}</dd>
@@ -263,6 +287,7 @@ function ApplicationCard({
           applicationId={app.id}
           applicantName={app.applicant_name}
           levelLabel={level ? `${level.name} · ${formatLevelDues(level.dues_centavos, level.period)}` : undefined}
+          firstInvoiceLabel={firstInvoice ?? undefined}
         />
       )}
     </li>
