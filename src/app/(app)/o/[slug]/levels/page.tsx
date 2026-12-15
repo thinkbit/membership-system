@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowDown, ArrowUp, ExternalLink, Layers, Pencil, Plus, RotateCw } from "lucide-react";
+import { ExternalLink, Layers, Pencil, Plus, RotateCw } from "lucide-react";
 
-import { moveLevel } from "@/app/(app)/o/[slug]/levels/actions";
+import { MoveLevelButtons } from "@/app/(app)/o/[slug]/levels/move-level-buttons";
+import { Amount } from "@/components/dues/amount";
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
 import { Page, PageHeader, PageSection } from "@/components/page";
@@ -12,13 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   canManageLevels,
-  formatLevelDues,
   formatMaxMembers,
   isLevelFull,
   LEVEL_APPROVAL_LABELS,
   LEVEL_PERIOD_LABELS,
 } from "@/lib/domain/membership-level";
-import { formatPhp } from "@/lib/domain/money";
 import { getLevelSeatCounts, getOrgLevels, LevelsLoadError, type Level } from "@/lib/levels";
 import { getOrganizationBySlug } from "@/lib/orgs";
 
@@ -35,6 +34,16 @@ const SAVED_MESSAGES: Record<string, string> = {
 const ERROR_MESSAGES: Record<string, string> = {
   order: "We could not change the order. Please try again.",
 };
+
+/** "Order saved: Gold is now 1 of 3. …", so a screen reader user hears where the level went. */
+function movedMessage(levels: Level[], levelId: string): string {
+  const active = levels.filter((level) => level.active);
+  const index = active.findIndex((level) => level.id === levelId);
+  if (index === -1) return SAVED_MESSAGES.moved;
+  return `Order saved: ${active[index].name} is now ${index + 1} of ${active.length}. The join page lists levels in this order.`;
+}
+
+type Moved = { levelId: string; direction: "up" | "down" } | null;
 
 async function loadLevels(orgId: string, { officerView }: { officerView: boolean }) {
   try {
@@ -61,7 +70,16 @@ export default async function LevelsPage({ params, searchParams }: PageProps<"/o
   const canManage = canManageLevels(org.access);
   const isOfficerView = org.access !== "member";
   const result = await loadLevels(org.id, { officerView: isOfficerView });
-  const saved = typeof query.saved === "string" ? SAVED_MESSAGES[query.saved] : undefined;
+  const moved =
+    query.saved === "moved" && typeof query.level === "string"
+      ? { levelId: query.level, direction: query.dir === "down" ? ("down" as const) : ("up" as const) }
+      : null;
+  const saved =
+    moved && result.ok
+      ? movedMessage(result.levels, moved.levelId)
+      : typeof query.saved === "string"
+        ? SAVED_MESSAGES[query.saved]
+        : undefined;
   const actionError = typeof query.error === "string" ? ERROR_MESSAGES[query.error] : undefined;
   const createHref = `/o/${org.slug}/levels/new`;
 
@@ -140,6 +158,7 @@ export default async function LevelsPage({ params, searchParams }: PageProps<"/o
           orgName={org.name}
           canManage={canManage}
           isOfficerView={isOfficerView}
+          moved={moved}
         />
       )}
     </Page>
@@ -153,9 +172,10 @@ type SectionsProps = {
   orgName: string;
   canManage: boolean;
   isOfficerView: boolean;
+  moved: Moved;
 };
 
-function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView }: SectionsProps) {
+function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView, moved }: SectionsProps) {
   const active = levels.filter((level) => level.active);
   const archived = levels.filter((level) => !level.active);
 
@@ -178,7 +198,7 @@ function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView 
           }
         />
       ) : (
-        <LevelTable
+        <LevelList
           caption={`Active membership levels of ${orgName}, in join page order`}
           levels={active}
           seats={seats}
@@ -186,6 +206,7 @@ function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView 
           canManage={canManage}
           isOfficerView={isOfficerView}
           orderable={canManage && active.length > 1}
+          moved={moved}
         />
       )}
 
@@ -195,7 +216,7 @@ function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView 
           title="Archived levels"
           description="Hidden from the join page and level pickers. Members on them keep them. Open a level to restore it."
         >
-          <LevelTable
+          <LevelList
             caption={`Archived membership levels of ${orgName}`}
             levels={archived}
             seats={seats}
@@ -203,6 +224,7 @@ function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView 
             canManage={canManage}
             isOfficerView={isOfficerView}
             orderable={false}
+            moved={null}
           />
         </PageSection>
       )}
@@ -210,7 +232,7 @@ function LevelSections({ levels, seats, slug, orgName, canManage, isOfficerView 
   );
 }
 
-type LevelTableProps = {
+type LevelListProps = {
   caption: string;
   levels: Level[];
   seats: Map<string, number>;
@@ -218,107 +240,147 @@ type LevelTableProps = {
   canManage: boolean;
   isOfficerView: boolean;
   orderable: boolean;
+  moved: Moved;
 };
 
-function LevelTable({ caption, levels, seats, slug, canManage, isOfficerView, orderable }: LevelTableProps) {
+/** "3 of 10" (officers, with a limit), "3 (no limit)", or the limit itself for members. */
+function membersText(level: Level, taken: number | undefined, isOfficerView: boolean): string {
+  if (!isOfficerView || taken === undefined) return formatMaxMembers(level.max_members);
+  return level.max_members === null ? `${taken} (no limit)` : `${taken} of ${level.max_members}`;
+}
+
+function LevelBadges({ level, full }: { level: Level; full: boolean }) {
   return (
-    <Table label={caption}>
-      <TableCaption>{caption}</TableCaption>
-      <TableHeader>
-        <TableRow>
-          {orderable && <TableHead className="w-0 px-2">Order</TableHead>}
-          <TableHead>Level</TableHead>
-          <TableHead className="text-right">Dues</TableHead>
-          <TableHead className="hidden md:table-cell">Period</TableHead>
-          <TableHead className="hidden md:table-cell">Approval</TableHead>
-          <TableHead className="hidden sm:table-cell">Members</TableHead>
-          {canManage && (
-            <TableHead>
-              <span className="sr-only">Actions</span>
-            </TableHead>
-          )}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-          {levels.map((level, index) => {
-            const taken = seats.get(level.id);
-            const full = taken !== undefined && isLevelFull(level.max_members, taken);
-            return (
-              <TableRow key={level.id} className={level.active ? undefined : "text-muted-foreground"}>
-                {orderable && (
-                  <TableCell className="px-2 py-2">
-                    <div className="flex items-center">
-                      <form action={moveLevel.bind(null, slug, level.id, "up")}>
-                        <Button
-                          type="submit"
-                          variant="ghost"
-                          size="icon"
-                          disabled={index === 0}
-                          aria-label={`Move ${level.name} up`}
-                        >
-                          <ArrowUp aria-hidden="true" />
-                        </Button>
-                      </form>
-                      <form action={moveLevel.bind(null, slug, level.id, "down")}>
-                        <Button
-                          type="submit"
-                          variant="ghost"
-                          size="icon"
-                          disabled={index === levels.length - 1}
-                          aria-label={`Move ${level.name} down`}
-                        >
-                          <ArrowDown aria-hidden="true" />
-                        </Button>
-                      </form>
-                    </div>
-                  </TableCell>
+    <>
+      {!level.active && <Badge variant="outline">Archived</Badge>}
+      {level.active && full && <Badge variant="secondary">Full</Badge>}
+    </>
+  );
+}
+
+/**
+ * Levels as cards on phones (readable at 375 px without sideways scrolling) and as a table from
+ * `md` up (UI.md "Lists"). Order is changed with labelled move up / move down buttons.
+ */
+function LevelList({ caption, levels, seats, slug, canManage, isOfficerView, orderable, moved }: LevelListProps) {
+  const rows = levels.map((level, index) => {
+    const taken = seats.get(level.id);
+    return {
+      level,
+      index,
+      members: membersText(level, taken, isOfficerView),
+      full: taken !== undefined && isLevelFull(level.max_members, taken),
+      focusDirection: moved?.levelId === level.id ? moved.direction : undefined,
+    };
+  });
+
+  return (
+    <>
+      <ul aria-label={caption} className="divide-y rounded-xl border bg-card text-card-foreground md:hidden">
+        {rows.map(({ level, index, members, full, focusDirection }) => (
+          <li key={level.id} className={level.active ? "space-y-2 px-4 py-3" : "space-y-2 px-4 py-3 text-muted-foreground"}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <p className="flex flex-wrap items-center gap-2 font-medium break-words">
+                  {level.name}
+                  <LevelBadges level={level} full={full} />
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {LEVEL_PERIOD_LABELS[level.period]} · {LEVEL_APPROVAL_LABELS[level.approval]}
+                </p>
+                <p className="text-xs text-muted-foreground">Members: {members}</p>
+                {level.description && <p className="text-xs break-words text-muted-foreground">{level.description}</p>}
+              </div>
+              <Amount centavos={level.dues_centavos} className="font-semibold" />
+            </div>
+            {(orderable || canManage) && (
+              <div className="flex items-center justify-between gap-2">
+                {orderable ? (
+                  <MoveLevelButtons
+                    slug={slug}
+                    levelId={level.id}
+                    levelName={level.name}
+                    isFirst={index === 0}
+                    isLast={index === levels.length - 1}
+                    focusDirection={focusDirection}
+                  />
+                ) : (
+                  <span />
                 )}
-                <TableHead scope="row" className={level.active ? undefined : "text-muted-foreground"}>
-                  <span className="flex flex-wrap items-center gap-2">
-                    {level.name}
-                    {!level.active && <Badge variant="outline">Archived</Badge>}
-                    {level.active && full && <Badge variant="secondary">Full</Badge>}
-                  </span>
-                  <span className="block text-xs font-normal text-muted-foreground md:hidden">
-                    {LEVEL_PERIOD_LABELS[level.period]} · {LEVEL_APPROVAL_LABELS[level.approval]}
-                  </span>
-                  <span className="block text-xs font-normal text-muted-foreground sm:hidden">
-                    {formatMaxMembers(level.max_members)}
-                  </span>
-                  {level.description && (
-                    <span className="hidden text-xs font-normal text-muted-foreground md:block">
-                      {level.description}
-                    </span>
-                  )}
-                </TableHead>
-                <TableCell
-                  className="text-right whitespace-nowrap tabular-nums"
-                  title={formatLevelDues(level.dues_centavos, level.period)}
-                >
-                  {formatPhp(level.dues_centavos)}
-                </TableCell>
-                <TableCell className="hidden md:table-cell">{LEVEL_PERIOD_LABELS[level.period]}</TableCell>
-                <TableCell className="hidden md:table-cell">{LEVEL_APPROVAL_LABELS[level.approval]}</TableCell>
-                <TableCell className="hidden whitespace-nowrap tabular-nums sm:table-cell">
-                  {isOfficerView && taken !== undefined
-                    ? level.max_members === null
-                      ? `${taken} (no limit)`
-                      : `${taken} of ${level.max_members}`
-                    : formatMaxMembers(level.max_members)}
-                </TableCell>
                 {canManage && (
-                  <TableCell className="text-right">
-                    <Button asChild variant="ghost" size="icon" aria-label={`Edit ${level.name}`}>
-                      <Link href={`/o/${slug}/levels/${level.id}/edit`}>
-                        <Pencil aria-hidden="true" />
-                      </Link>
-                    </Button>
-                  </TableCell>
+                  <Button asChild variant="outline" className="min-h-11">
+                    <Link href={`/o/${slug}/levels/${level.id}/edit`}>
+                      <Pencil aria-hidden="true" />
+                      Edit<span className="sr-only"> {level.name}</span>
+                    </Link>
+                  </Button>
                 )}
-              </TableRow>
-            );
-          })}
-      </TableBody>
-    </Table>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <Table label={caption} containerClassName="hidden md:block">
+        <TableCaption>{caption}</TableCaption>
+        <TableHeader>
+          <TableRow>
+            {orderable && <TableHead className="w-0 px-2">Order</TableHead>}
+            <TableHead>Level</TableHead>
+            <TableHead className="text-right">Dues</TableHead>
+            <TableHead>Period</TableHead>
+            <TableHead>Approval</TableHead>
+            <TableHead>Members</TableHead>
+            {canManage && (
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ level, index, members, full, focusDirection }) => (
+            <TableRow key={level.id} className={level.active ? undefined : "text-muted-foreground"}>
+              {orderable && (
+                <TableCell className="px-2 py-2">
+                  <MoveLevelButtons
+                    slug={slug}
+                    levelId={level.id}
+                    levelName={level.name}
+                    isFirst={index === 0}
+                    isLast={index === levels.length - 1}
+                    focusDirection={focusDirection}
+                  />
+                </TableCell>
+              )}
+              <TableHead scope="row" className={level.active ? undefined : "text-muted-foreground"}>
+                <span className="flex flex-wrap items-center gap-2">
+                  {level.name}
+                  <LevelBadges level={level} full={full} />
+                </span>
+                {level.description && (
+                  <span className="block text-xs font-normal text-muted-foreground">{level.description}</span>
+                )}
+              </TableHead>
+              <TableCell className="text-right">
+                <Amount centavos={level.dues_centavos} />
+              </TableCell>
+              <TableCell>{LEVEL_PERIOD_LABELS[level.period]}</TableCell>
+              <TableCell>{LEVEL_APPROVAL_LABELS[level.approval]}</TableCell>
+              <TableCell className="whitespace-nowrap tabular-nums">{members}</TableCell>
+              {canManage && (
+                <TableCell className="text-right">
+                  <Button asChild variant="ghost" size="icon" aria-label={`Edit ${level.name}`}>
+                    <Link href={`/o/${slug}/levels/${level.id}/edit`}>
+                      <Pencil aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </>
   );
 }
