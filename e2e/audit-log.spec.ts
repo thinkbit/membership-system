@@ -42,7 +42,7 @@ for (const viewport of VIEWPORTS) {
       await signIn(page, `e2e.audit.${run}@${domain}`);
       await page.goto("/o/new");
       await page.getByLabel("Organization name").fill(`E2E Audit Club ${run}`);
-      await page.getByLabel("URL name").fill(slug);
+      await page.getByLabel("Web address").fill(slug);
       await page.getByRole("button", { name: /create/i }).click();
       await completeOfficerMfa(page);
 

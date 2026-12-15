@@ -113,10 +113,10 @@ export function BrandingForm({ slug, mode, showName = false, initial, skipHref }
           A 6-digit hex value such as {BRAND_HEX_EXAMPLE}. Leave empty to use the default colour.
         </FieldHint>
         <FieldError id="primary_color" message={errors.primary_color} />
+        <p className="pt-2 text-xs font-medium text-muted-foreground">Header preview</p>
         <div
           className={previewColor ? "rounded-lg px-4 py-3 text-sm font-medium" : "rounded-lg bg-brand px-4 py-3 text-sm font-medium text-brand-foreground"}
           style={previewColor ? { backgroundColor: previewColor, color: readableTextColor(previewColor) } : undefined}
-          aria-label="Header preview"
         >
           {(showName ? name : initial.name) || "Your organization"}
         </div>

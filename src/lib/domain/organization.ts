@@ -35,15 +35,15 @@ const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export const slugSchema = z
   .string()
-  .min(SLUG_MIN_LENGTH, `The URL name must be at least ${SLUG_MIN_LENGTH} characters.`)
-  .max(SLUG_MAX_LENGTH, `The URL name must be at most ${SLUG_MAX_LENGTH} characters.`)
-  .refine((value) => !/\s/.test(value), "The URL name cannot contain spaces. Use hyphens instead.")
-  .refine((value) => value === value.toLowerCase(), "The URL name must be lowercase.")
+  .min(SLUG_MIN_LENGTH, `The web address must be at least ${SLUG_MIN_LENGTH} characters.`)
+  .max(SLUG_MAX_LENGTH, `The web address must be at most ${SLUG_MAX_LENGTH} characters.`)
+  .refine((value) => !/\s/.test(value), "The web address cannot contain spaces. Use hyphens instead.")
+  .refine((value) => value === value.toLowerCase(), "Use lowercase letters only in the web address.")
   .refine(
     (value) => SLUG_PATTERN.test(value),
-    "Use only lowercase letters, numbers and single hyphens (no hyphen at the start or end).",
+    "Use only lowercase letters, numbers and single hyphens, with no hyphen at the start or end.",
   )
-  .refine((value) => !RESERVED_SLUGS.includes(value), "That URL name is reserved. Choose another one.");
+  .refine((value) => !RESERVED_SLUGS.includes(value), "This web address is reserved. Choose another one.");
 
 export const orgNameSchema = z
   .string()

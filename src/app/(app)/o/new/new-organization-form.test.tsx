@@ -9,7 +9,7 @@ import { NewOrganizationForm } from "./new-organization-form";
 vi.mock("@/app/(app)/o/actions", () => ({ createOrganization: vi.fn() }));
 
 describe("NewOrganizationForm", () => {
-  it("limits the URL name input to the slug max length (MEM-B02)", () => {
+  it("limits the web address input to the slug max length (MEM-B02)", () => {
     const html = renderToStaticMarkup(<NewOrganizationForm />);
     const slugInput = html.match(/<input[^>]*id="slug"[^>]*>/)?.[0];
 

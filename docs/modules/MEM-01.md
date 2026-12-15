@@ -35,3 +35,10 @@
   - The URL name cannot be changed through the API (it already could not be changed in Settings): links, cards and verify URLs keep working.
   - `logo_path` must be a file in the org's own folder (`<org_id>/<file>`), and `saveBranding` only deletes a replaced logo from that folder, so another org's logo can never be deleted.
 - **Tests.** Unit: `src/lib/domain/organization*.test.ts` (slug rules, reserved slugs, settings validation), `src/app/(app)/o/actions.test.ts` and `src/app/(app)/o/[slug]/actions.test.ts` (crafted requests, file types, error text), `src/app/(app)/o/[slug]/officer-access.test.ts` (403 per role). End-to-end: `e2e/org-onboarding.spec.ts` signs in, creates an org through all four wizard steps and lands on `/o/[slug]/dashboard`.
+
+## Polish (MEM-01-4)
+
+- **Wording.** The slug is called the **web address** everywhere (label, hint, errors): "This web address is already taken. Choose another one.", "This web address is reserved. Choose another one.", "Use lowercase letters only in the web address." The hint says it cannot be changed later.
+- **Org switcher.** Not modal (`modal={false}`): a modal Radix menu set `aria-hidden` on the page while its links stayed focusable (axe `aria-hidden-focus`, serious). The current org is marked "(current organization)" as text for screen readers instead of an `aria-label` on the check icon; with no current org the button reads "Switch organization: Organizations".
+- **Branding form.** The header preview had an `aria-label` on a plain `div` (axe `aria-prohibited-attr`, serious); it now has a visible "Header preview" caption.
+- **Accessibility spec** `e2e/org-onboarding-a11y.spec.ts` (needs the local stack, like the other e2e specs): at 375 px and 1440 px it completes the wizard by keyboard only (Tab, arrow keys, Enter) and checks the focus ring on each control it reaches; runs axe on every wizard step and its error state, the taken-address error, the settings page and its errors, the open switcher and the public landing page; checks that no page scrolls sideways and no button is cut off; checks that every field has a visible label; and opens, changes and closes the switcher by keyboard.

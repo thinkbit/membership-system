@@ -20,7 +20,7 @@ test("owner creates a ₱1,200.00 yearly level, moves it to the top, and it show
   // A new org makes the signed-in user its owner.
   await page.goto("/o/new");
   await page.getByLabel("Organization name").fill(`E2E Levels Club ${run}`);
-  await page.getByLabel("URL name").fill(slug);
+  await page.getByLabel("Web address").fill(slug);
   await page.getByRole("button", { name: /create/i }).click();
   await completeOfficerMfa(page);
   await expect(page).toHaveURL(new RegExp(`/o/${slug}`));

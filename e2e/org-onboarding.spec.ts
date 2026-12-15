@@ -16,12 +16,12 @@ test("a signed-in user creates an org through the wizard and sees its dashboard"
 
   await signIn(page, `e2e.onboard.${run}@${domain}`);
 
-  // Step 1: details. The URL name is suggested from the name.
+  // Step 1: details. The web address is suggested from the name.
   await page.goto("/o/new");
   await expect(page.getByText("Step 1 of 4")).toBeVisible();
   await page.getByLabel("Organization name").fill(name);
-  await expect(page.getByLabel("URL name")).toHaveValue(`e2e-onboarding-club-${run}`);
-  await page.getByLabel("URL name").fill(slug);
+  await expect(page.getByLabel("Web address")).toHaveValue(`e2e-onboarding-club-${run}`);
+  await page.getByLabel("Web address").fill(slug);
   await page.getByRole("button", { name: "Create organization" }).click();
 
   // The creator is the owner, so two-step verification comes first, then the wizard continues.

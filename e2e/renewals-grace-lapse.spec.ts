@@ -95,7 +95,7 @@ test("with fake dates a member moves to grace, then lapsed, then active again af
   await signIn(page, `e2e.renew.owner.${run}@${domain}`);
   await page.goto("/o/new");
   await page.getByLabel("Organization name").fill(`E2E Renewals Club ${run}`);
-  await page.getByLabel("URL name").fill(slug);
+  await page.getByLabel("Web address").fill(slug);
   await page.getByRole("button", { name: /create/i }).click();
   await expect(page).toHaveURL(new RegExp(`/(mfa/setup|o/${slug})`));
   await gotoAsOfficer(page, `/o/${slug}/levels/new`);

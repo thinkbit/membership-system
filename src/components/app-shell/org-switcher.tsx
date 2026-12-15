@@ -28,12 +28,15 @@ export function OrgSwitcher({ orgs }: { orgs: SwitcherOrg[] }) {
   const active = orgs.find((o) => o.slug === currentSlug(pathname));
 
   return (
-    <DropdownMenu>
+    // Not modal: a modal menu hides the rest of the page with aria-hidden while its links stay
+    // focusable (axe aria-hidden-focus, serious). Escape and choosing an org still close it and
+    // return focus to the button.
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         {/* No aria-label: the accessible name must contain the visible org name (WCAG 2.5.3). */}
         <Button variant="outline" size="sm" className="max-w-48 gap-2">
           <Building2 aria-hidden="true" />
-          <span className="sr-only">Switch organization, current: </span>
+          <span className="sr-only">{active ? "Switch organization, current: " : "Switch organization: "}</span>
           <span className="truncate">{active?.name ?? "Organizations"}</span>
           <ChevronsUpDown aria-hidden="true" className="opacity-60" />
         </Button>
@@ -49,7 +52,12 @@ export function OrgSwitcher({ orgs }: { orgs: SwitcherOrg[] }) {
               <span className="truncate font-medium">{org.name}</span>
               <span className="text-xs text-muted-foreground">{org.roleLabel}</span>
             </span>
-            {org.slug === active?.slug && <Check aria-label="Current organization" className="size-4" />}
+            {org.slug === active?.slug && (
+              <>
+                <Check aria-hidden="true" className="size-4" />
+                <span className="sr-only">(current organization)</span>
+              </>
+            )}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />

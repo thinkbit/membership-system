@@ -58,7 +58,7 @@ test("level list, create and edit form and archive confirmation pass axe at 375 
   await signIn(page, `e2e.levels.a11y.${run}@${domain}`);
   await page.goto("/o/new");
   await page.getByLabel("Organization name").fill(`E2E Levels A11y Club ${run}`);
-  await page.getByLabel("URL name").fill(slug);
+  await page.getByLabel("Web address").fill(slug);
   await page.getByRole("button", { name: /create/i }).click();
   await completeOfficerMfa(page);
   await expect(page).toHaveURL(new RegExp(`/o/${slug}`));
