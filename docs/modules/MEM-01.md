@@ -24,3 +24,14 @@
 - `org_onboarding.test.sql`: org creation, slug rejection and isolation between orgs.
 - `org_creation_limit.test.sql`: the cap of 5 organizations per user (MEM-B01).
 - `org_invites.test.sql`: officer invites (one queued outbox row, who may invite, claiming with the invited email, org isolation) and the settings/branding update rules.
+- `org_onboarding_security.test.sql` (MEM-01-3): who can read and change an organization row. An Org A owner cannot read, update or delete Org B; an Org A member cannot change Org A settings or name; a treasurer cannot update the org, add officers or invite; a platform admin reads every org but updates or deletes none; a signed-out visitor cannot read `organizations` and `public_organizations` exposes only id, slug, name, logo, colour, directory flag and membership year. Also: `settings.plan` is locked for owners, bad grace days / year / name are rejected, and the three fixes below.
+
+## Security check (MEM-01-3)
+
+- **Server actions.** `createOrganization` (`src/app/(app)/o/actions.ts`) needs a signed-in user (signed out: `/login`, nothing created). `saveBranding`, `saveMembershipYear`, `inviteOfficer` and `saveDirectorySetting` load the org on the server and answer HTTP 403 (`forbidden()`) to anyone who is not an owner or admin of it, before reading or writing anything. Every input is parsed with zod (`src/lib/domain/organization.ts`, `organization-settings.ts`); extra form fields (`plan`, `slug`, `logo_path`, `org_id`) are ignored, and the org id always comes from the server. Database errors become plain messages; the SQL text, constraint names and other orgs' names are never shown.
+- **Logo upload.** The server checks the size (2 MB or smaller) and the real file type from its first bytes (PNG, JPG or WebP; SVG, GIF, PDF and renamed files are rejected with "Upload a JPG, PNG or WebP image."). The bucket repeats both limits.
+- **Fixes** (migration `20261215154152_org_onboarding_security.sql`):
+  - Reserved URL names (`new`, `admin`, `login`, ...) are rejected by the database too, not only by the form, so a crafted `create_organization()` call cannot take `/o/new`. The list must match `RESERVED_SLUGS` (a unit test compares them).
+  - The URL name cannot be changed through the API (it already could not be changed in Settings): links, cards and verify URLs keep working.
+  - `logo_path` must be a file in the org's own folder (`<org_id>/<file>`), and `saveBranding` only deletes a replaced logo from that folder, so another org's logo can never be deleted.
+- **Tests.** Unit: `src/lib/domain/organization*.test.ts` (slug rules, reserved slugs, settings validation), `src/app/(app)/o/actions.test.ts` and `src/app/(app)/o/[slug]/actions.test.ts` (crafted requests, file types, error text), `src/app/(app)/o/[slug]/officer-access.test.ts` (403 per role). End-to-end: `e2e/org-onboarding.spec.ts` signs in, creates an org through all four wizard steps and lands on `/o/[slug]/dashboard`.
