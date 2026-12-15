@@ -224,7 +224,7 @@ describe("authorization: only owners and admins of the org", () => {
     setAccess(access);
     expect(await outcome(actions.create)).toEqual({ redirect: "/o/org-a/levels?saved=created" });
     expect(await outcome(actions.edit)).toEqual({ redirect: "/o/org-a/levels?saved=updated" });
-    expect(await outcome(actions.reorder)).toEqual({ redirect: "/o/org-a/levels?saved=moved" });
+    expect(await outcome(actions.reorder)).toEqual({ redirect: `/o/org-a/levels?saved=moved&level=${LEVEL_2}&dir=up` });
     expect(await outcome(actions.archive)).toEqual({ redirect: "/o/org-a/levels?saved=archived" });
     expect(db.writes).toHaveLength(3);
     expect(db.rpcs).toEqual([
@@ -392,7 +392,7 @@ describe("audit: exactly one audit row per level action", () => {
 
   it("reorder writes one membership_level.reorder row with the order before and after", async () => {
     const result = await outcome(actions.reorder);
-    expect(result).toEqual({ redirect: "/o/org-a/levels?saved=moved" });
+    expect(result).toEqual({ redirect: `/o/org-a/levels?saved=moved&level=${LEVEL_2}&dir=up` });
     expect(db.audits).toEqual([
       {
         org_id: ORG_A,

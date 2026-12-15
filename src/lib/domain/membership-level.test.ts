@@ -133,8 +133,8 @@ describe("parseLevelInput", () => {
         name: "Enter the level name.",
         description: "The description must be at most 500 characters.",
         dues: "Dues cannot be negative.",
-        period: "Choose a billing period: yearly, monthly or lifetime.",
-        approval: "Choose automatic approval or officer review.",
+        period: "Choose how often members pay: every year, every month or once.",
+        approval: "Choose whether applicants join right away or an officer reviews each application.",
         maxMembers: "The maximum must be at least 1. Leave it empty for no limit.",
       },
     });
@@ -176,7 +176,7 @@ describe("display helpers", () => {
     expect(formatLevelDues(150050, "year")).toBe("₱1,500.50 / year");
     expect(formatLevelDues(15000, "month")).toBe("₱150.00 / month");
     expect(formatLevelDues(500000, "lifetime")).toBe("₱5,000.00 one-time");
-    expect(formatLevelDues(0, "year")).toBe("Free");
+    expect(formatLevelDues(0, "year")).toBe("₱0.00 (free)");
   });
 
   it("round-trips the edit input value", () => {

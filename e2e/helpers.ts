@@ -40,15 +40,34 @@ export async function signIn(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
+/**
+ * MEM-03-4 renamed the level form's options to plain words. Specs written before that still pass
+ * the old names; they map to the new labels here.
+ */
+const LEVEL_OPTION_LABELS: Record<string, string> = {
+  Yearly: "Every year",
+  Monthly: "Every month",
+  "Lifetime (one-time)": "Once (lifetime)",
+  Automatic: "Applicants join right away",
+  "Officer review": "An officer reviews each application",
+};
+
 /** Fills and submits the level form (new or edit page). */
 export async function fillLevelForm(
   page: Page,
-  level: { name: string; dues: string; period: "Yearly" | "Monthly" | "Lifetime (one-time)"; approval?: string },
+  level: {
+    name: string;
+    dues: string;
+    period: "Yearly" | "Monthly" | "Lifetime (one-time)" | "Every year" | "Every month" | "Once (lifetime)";
+    approval?: string;
+  },
 ) {
   await page.getByLabel("Level name").fill(level.name);
   await page.getByLabel("Dues (₱)").fill(level.dues);
-  await page.getByRole("radio", { name: level.period }).check();
-  if (level.approval) await page.getByRole("radio", { name: level.approval }).check();
+  await page.getByRole("radio", { name: LEVEL_OPTION_LABELS[level.period] ?? level.period }).check();
+  if (level.approval) {
+    await page.getByRole("radio", { name: LEVEL_OPTION_LABELS[level.approval] ?? level.approval }).check();
+  }
 }
 
 /** RFC 6238 code (SHA-1, 6 digits, 30 s) for a base32 authenticator setup key. Test use only. */
