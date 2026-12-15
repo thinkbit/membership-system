@@ -7,7 +7,7 @@ import { completeOfficerMfa, fillLevelForm, signIn } from "./helpers";
  * MEM-02-5 "Done when": the owner opens the audit log and sees the level they just created and
  * edited, newest first, with who, what, when and the dues before and after; axe reports no
  * critical or serious issues at 375 px and 1440 px; at 375 px the table scrolls inside its own
- * box and the page does not scroll sideways. A plain member gets the 403 page.
+ * box and the page does not scroll sideways. A plain member gets the 403 page and no audit data.
  * Fake data only: a fresh @example.com owner and org per run, and the seeded member.
  */
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -86,7 +86,16 @@ test("a member gets the 403 page on the audit log", async ({ page }) => {
   test.skip(!domains.includes("example.com"), "The seeded member uses @example.com; allow that domain locally.");
 
   await signIn(page, "alumni.member@example.com");
+  // Like the other officer pages under /o/<slug>, the page streams behind o/[slug]/loading.tsx, so
+  // Next sends the 403 page with HTTP 200 (see dues-payments.spec.ts). What matters is that the
+  // member sees the 403 page and no audit data reaches the browser, in the HTML or the RSC payload.
   const response = await page.goto("/o/sample-alumni/audit");
-  expect(response?.status()).toBe(403);
+  expect(response?.ok()).toBe(true);
   await expect(page.getByRole("heading", { level: 1, name: "403 · Access denied" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audit log" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /Audit entries/ })).toHaveCount(0);
+  const html = (await response?.text()) ?? "";
+  expect(html).toContain("403 · Access denied");
+  expect(html).not.toMatch(/\b(membership_level|member|invoice|payment|org_role)\.(create|update|delete)\b/);
+  expect(html).not.toContain("Audit entries");
 });

@@ -4,7 +4,7 @@ import { signIn } from "./helpers";
 
 /*
  * MEM-02 main flow: a member signs in with an email code, reaches the member dashboard, and gets
- * the 403 page (HTTP 403) on officer pages, both an org officer page and the platform admin area.
+ * the 403 page on officer pages, both an org officer page and the platform admin area (HTTP 403).
  *
  * Uses the fake seed data (`npm run db:reset`): alumni.member@example.com is a claimed member of
  * "Sample Alumni Association" (sample-alumni) without an officer role. Needs
@@ -26,8 +26,11 @@ test("member signs in with an email code, sees the dashboard and gets 403 on off
   await expect(memberships.getByRole("link", { name: "Sample Alumni Association" })).toBeVisible();
 
   // An org officer page: the member belongs to the org but is not an officer.
+  // Officer pages under /o/<slug> stream behind o/[slug]/loading.tsx, so Next sends their 403 page
+  // with HTTP 200 (see dues-payments.spec.ts); the platform admin area below is refused by the proxy
+  // before rendering, so it is a real HTTP 403.
   const settings = await page.goto(`/o/${ORG_SLUG}/settings`);
-  expect(settings?.status()).toBe(403);
+  expect(settings?.ok()).toBe(true);
   await expect(page.getByRole("heading", { level: 1, name: "403 · Access denied" })).toBeVisible();
   // Never asked for officer 2FA: members have no officer role.
   await expect(page).not.toHaveURL(/\/mfa\//);

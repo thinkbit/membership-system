@@ -216,32 +216,61 @@ select tests.expect_count($$select count(*) from tests.audit()
     and after ->> 'status' = 'pending' and after ->> 'reference_no' = 'AUDIT-REF-1'$$, 1,
   'recording a payment writes one audit row');
 
-update membership.payments set status = 'rejected', confirmed_by = 'b0000000-0000-4000-8000-000000000002',
-  confirmed_at = '2026-12-01 10:00:00+08'
-where id = 'f0000000-0000-4000-8000-000000000004';
+-- Officers change payments only through the MEM-06 functions: a direct UPDATE is refused by RLS
+-- (no row changes) and logs nothing.
+select tests.expect_count($$with u as (update membership.payments set status = 'rejected'
+  where id = 'f0000000-0000-4000-8000-000000000004' returning 1) select count(*) from u$$, 0,
+  'a direct payment update by the treasurer changes nothing (RLS since MEM-06-2)');
+select tests.expect_count($$select tests.audit_rows('f0000000-0000-4000-8000-000000000004')$$, 1,
+  'the refused direct update writes no audit row');
+
+-- Rejecting goes through reject_payment(), which writes its own payment.reject row: exactly one.
+select tests.expect_ok($$select membership.reject_payment('f0000000-0000-4000-8000-000000000004', 'Blurry proof (sample).')$$,
+  'the treasurer rejects the payment with reject_payment()');
 select tests.expect_count($$select tests.audit_rows('f0000000-0000-4000-8000-000000000004')$$, 2,
   'rejecting a payment writes exactly one more row');
 select tests.expect_count($$select count(*) from tests.audit()
-  where target_id = 'f0000000-0000-4000-8000-000000000004' and action = 'payment.update'
-    and before = '{"status": "pending", "confirmed_at": null, "confirmed_by": null}'
-    and after ->> 'status' = 'rejected' and after ->> 'confirmed_by' = 'b0000000-0000-4000-8000-000000000002'$$, 1,
-  'payment update row: before and after of status, confirmed_by and confirmed_at');
+  where target_id = 'f0000000-0000-4000-8000-000000000004' and action = 'payment.reject'
+    and actor_id = 'b0000000-0000-4000-8000-000000000002'
+    and before = '{"status": "pending"}' and after ->> 'status' = 'rejected'
+    and after ->> 'reason' = 'Blurry proof (sample).'$$, 1,
+  'payment reject row: the treasurer, status before and after, and the reason');
+reset role;
 
+-- A direct edit and delete by the system (SQL editor / service role) still go through the trigger.
+select tests.act_as('') \g /dev/null
+update membership.payments set reference_no = 'AUDIT-REF-1B' where id = 'f0000000-0000-4000-8000-000000000004';
+select tests.expect_text(tests.last_audit('f0000000-0000-4000-8000-000000000004'),
+  'payment.update|system|{"reference_no": "AUDIT-REF-1"}|{"reference_no": "AUDIT-REF-1B"}',
+  'a direct payment edit writes one update row with only the changed column');
 delete from membership.payments where id = 'f0000000-0000-4000-8000-000000000004';
 select tests.expect_count($$select count(*) from tests.audit()
   where target_id = 'f0000000-0000-4000-8000-000000000004' and action = 'payment.delete'
     and before ->> 'status' = 'rejected' and after is null$$, 1,
   'deleting a payment writes one row with the old values');
+select tests.expect_count($$select tests.audit_rows('f0000000-0000-4000-8000-000000000004')$$, 4,
+  'payment create + reject + edit + delete = exactly 4 rows');
 
-update membership.invoices set status = 'waived', waived_reason = 'Board-approved (sample).'
-where id = 'f0000000-0000-4000-8000-000000000003';
-select tests.expect_text(tests.last_audit('f0000000-0000-4000-8000-000000000003'),
-  'invoice.update|b0000000-0000-4000-8000-000000000002|{"status": "open", "waived_reason": null}|{"status": "waived", "waived_reason": "Board-approved (sample)."}',
-  'waiving an invoice: one update row with status and reason, before and after');
+-- Waiving goes through waive_invoice(), which writes its own invoice.waive row: exactly one.
+select tests.act_as('b0000000-0000-4000-8000-000000000002') \g /dev/null
+set role authenticated;
+select tests.expect_ok($$select membership.waive_invoice('f0000000-0000-4000-8000-000000000003', 'Board-approved (sample).')$$,
+  'the treasurer waives the invoice with waive_invoice()');
+select tests.expect_count($$select tests.audit_rows('f0000000-0000-4000-8000-000000000003')$$, 2,
+  'waiving an invoice writes exactly one more row');
+select tests.expect_count($$select count(*) from tests.audit()
+  where target_id = 'f0000000-0000-4000-8000-000000000003' and action = 'invoice.waive'
+    and actor_id = 'b0000000-0000-4000-8000-000000000002'
+    and before ->> 'status' = 'open' and after ->> 'status' = 'waived'
+    and after ->> 'reason' = 'Board-approved (sample).'$$, 1,
+  'invoice waive row: the treasurer, status before and after, and the reason');
+reset role;
 
+-- The system (SQL editor / service role) deletes the waived invoice: one delete row.
+select tests.act_as('') \g /dev/null
 delete from membership.invoices where id = 'f0000000-0000-4000-8000-000000000003';
 select tests.expect_count($$select tests.audit_rows('f0000000-0000-4000-8000-000000000003')$$, 3,
-  'invoice create + update + delete = exactly 3 rows');
+  'invoice create + waive + delete = exactly 3 rows');
 select tests.expect_count($$select count(*) from tests.audit()
   where target_id = 'f0000000-0000-4000-8000-000000000003' and action = 'invoice.delete'
     and before ->> 'invoice_no' = 'AUD-00001' and before ->> 'status' = 'waived' and after is null$$, 1,
@@ -393,8 +422,8 @@ select tests.expect_count($$select count(*) from membership.audit_log
   where target_id = 'f0000000-0000-4000-8000-000000000003' and actor_id is null$$, 3,
   'deleting a user keeps their audit rows with actor_id null');
 select tests.expect_count($$select count(*) from membership.audit_log
-  where target_id = 'f0000000-0000-4000-8000-000000000003' and action = 'invoice.update'
-    and before = '{"status": "open", "waived_reason": null}'$$, 1,
+  where target_id = 'f0000000-0000-4000-8000-000000000003' and action = 'invoice.waive'
+    and before ->> 'status' = 'open' and after ->> 'reason' = 'Board-approved (sample).'$$, 1,
   '... and does not change anything else on them');
 
 select tests.expect_ok($$delete from membership.organizations where id = 'a0000000-0000-4000-8000-000000000002'$$,

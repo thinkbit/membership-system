@@ -30,7 +30,9 @@ const KIND_VARIANT = { create: "default", update: "secondary", delete: "destruct
 /**
  * Audit log viewer (MEM-02-5): every officer action in the org, newest first, with who, what,
  * when and the before and after values. Owner only: admins, treasurers, members and platform
- * admins get HTTP 403 here (the database function allows the owner and platform admins).
+ * admins get the 403 page here, before any audit data is read (list_audit_log() and RLS refuse
+ * them too). The page streams behind o/[slug]/loading.tsx, so, like the other officer pages, the
+ * 403 page is sent with HTTP 200.
  */
 export default async function AuditLogPage({ params, searchParams }: PageProps<"/o/[slug]/audit">) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
@@ -145,7 +147,8 @@ function ChangeList({ changes, side }: { changes: AuditChange[]; side: "before" 
     <dl className="space-y-1">
       {changes.map((change) => (
         <div key={change.field} className="break-words">
-          <dt className="inline font-medium after:content-[':_']">{change.label}</dt>
+          {/* The colon is real text (not CSS content) so screen readers and copy-paste get "Dues: ₱500.00". */}
+          <dt className="inline font-medium">{change.label}:</dt>{" "}
           <dd className="inline text-muted-foreground">{change[side]}</dd>
         </div>
       ))}
