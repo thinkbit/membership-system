@@ -224,16 +224,18 @@ select tests.expect_count($$select count(*) from membership.outbox o join m on o
 \echo '== 5. Manila dates'
 insert into membership.members (id, org_id, email, full_name, member_no, level_id, status, joined_on, expires_on) values
   ('f0000000-0000-4000-8000-000000000031', 'a0000000-0000-4000-8000-000000000007', 'yearend.renewal@example.com',
-   'Yearend Testcase', 'RTC-00031', 'c0000000-0000-4000-8000-000000000071', 'active', date '2030-01-01', date '2030-12-31'),
-  ('f0000000-0000-4000-8000-000000000032', 'a0000000-0000-4000-8000-000000000007', 'today.renewal@example.com',
-   'Today Testcase', 'RTC-00032', 'c0000000-0000-4000-8000-000000000071', 'active', date '2020-01-01',
-   (now() at time zone 'Asia/Manila')::date);
+   'Yearend Testcase', 'RTC-00031', 'c0000000-0000-4000-8000-000000000071', 'active', date '2030-01-01', date '2030-12-31');
 select membership.run_renewals(date '2030-12-30') \g /dev/null
 select tests.expect_count($$select count(*) from membership.renewal_reminders
   where member_id = 'f0000000-0000-4000-8000-000000000031' and milestone = 0$$, 0, '31 Dec expiry: no day-0 reminder on 30 Dec');
 select membership.run_renewals(date '2030-12-31') \g /dev/null
 select tests.expect_text($$select sent_on::text from membership.renewal_reminders
   where member_id = 'f0000000-0000-4000-8000-000000000031' and milestone = 0$$, '2030-12-31', '31 Dec expiry: day-0 reminder on 31 Dec');
+-- Added after the 2030 runs: since MEM-07-2 a run for a later day moves an expired member to grace.
+insert into membership.members (id, org_id, email, full_name, member_no, level_id, status, joined_on, expires_on) values
+  ('f0000000-0000-4000-8000-000000000032', 'a0000000-0000-4000-8000-000000000007', 'today.renewal@example.com',
+   'Today Testcase', 'RTC-00032', 'c0000000-0000-4000-8000-000000000071', 'active', date '2020-01-01',
+   (now() at time zone 'Asia/Manila')::date);
 select tests.expect_text($$select (membership.run_renewals() ->> 'run_on') = ((now() at time zone 'Asia/Manila')::date)::text$$,
   'true', 'run_renewals() without a date runs for today in Asia/Manila');
 select tests.expect_count($$select count(*) from membership.renewal_reminders
