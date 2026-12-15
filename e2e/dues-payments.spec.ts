@@ -47,7 +47,7 @@ test("member uploads a GCash proof, the treasurer confirms it, and the member do
   await signIn(page, `e2e.dues.owner.${run}@${domain}`);
   await page.goto("/o/new");
   await page.getByLabel("Organization name").fill(`E2E Dues Club ${run}`);
-  await page.getByLabel("URL name").fill(slug);
+  await page.getByLabel("Web address").fill(slug);
   await page.getByRole("button", { name: /create/i }).click();
   await expect(page).toHaveURL(new RegExp(`/(mfa/setup|o/${slug})`));
 

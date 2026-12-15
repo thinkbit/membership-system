@@ -43,7 +43,7 @@ export async function createOrganization(
   });
 
   if (isSlugTakenError(error)) {
-    return { errors: { slug: "That URL name is already taken. Choose another one." }, values };
+    return { errors: { slug: "This web address is already taken. Choose another one." }, values };
   }
   if (isOrgLimitError(error)) {
     return {

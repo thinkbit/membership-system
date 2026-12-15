@@ -46,7 +46,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
       <PageSection
         id="branding"
         title="Name and branding"
-        description={`Your public page lives at /o/${org.slug}. The URL name cannot be changed.`}
+        description={`Your public page lives at /o/${org.slug}. The web address cannot be changed.`}
         className={CARD_CLASS}
       >
         <BrandingForm

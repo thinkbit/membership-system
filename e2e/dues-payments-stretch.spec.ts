@@ -58,7 +58,7 @@ test("a member pays an invoice in two parts and the payments report and CSV foll
   await signIn(page, `e2e.part.owner.${run}@${domain}`);
   await page.goto("/o/new");
   await page.getByLabel("Organization name").fill(`E2E Partial Club ${run}`);
-  await page.getByLabel("URL name").fill(slug);
+  await page.getByLabel("Web address").fill(slug);
   await page.getByRole("button", { name: /create/i }).click();
   await expect(page).toHaveURL(new RegExp(`/(mfa/setup|o/${slug})`));
 

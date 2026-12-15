@@ -45,7 +45,7 @@ export function NewOrganizationForm() {
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="slug">URL name</Label>
+        <Label htmlFor="slug">Web address</Label>
         <Input
           id="slug"
           name="slug"
@@ -64,7 +64,7 @@ export function NewOrganizationForm() {
           placeholder="sample-alumni"
         />
         <FieldHint id="slug-hint">
-          Your space will live at /o/{slug || "your-name"}. 3 to 63 lowercase letters, numbers and hyphens.
+          Your page will be at /o/{slug || "your-name"}. Use 3 to 63 lowercase letters, numbers and hyphens. You cannot change it later.
         </FieldHint>
         <FieldError id="slug" message={slugError} />
       </div>

@@ -87,7 +87,7 @@ for (const viewport of VIEWPORTS) {
       await signIn(page, email);
       await page.goto("/o/new");
       await page.getByLabel("Organization name").fill(`E2E A11y Club ${run}`);
-      await page.getByLabel("URL name").fill(slug);
+      await page.getByLabel("Web address").fill(slug);
       await page.getByRole("button", { name: /create/i }).click();
       await expect(page).toHaveURL(/\/mfa\/setup/);
       await expect(page.getByRole("button", { name: "Set up authenticator app" })).toBeVisible();

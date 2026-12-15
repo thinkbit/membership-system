@@ -32,14 +32,14 @@ describe("slugSchema", () => {
     const r = slugSchema.safeParse("my club");
     expect(r.success).toBe(false);
     if (!r.success) expect(r.error.issues.map((i) => i.message)).toContain(
-      "The URL name cannot contain spaces. Use hyphens instead.",
+      "The web address cannot contain spaces. Use hyphens instead.",
     );
   });
 
   it("rejects capitals", () => {
     const r = slugSchema.safeParse("MyClub");
     expect(r.success).toBe(false);
-    if (!r.success) expect(r.error.issues.map((i) => i.message)).toContain("The URL name must be lowercase.");
+    if (!r.success) expect(r.error.issues.map((i) => i.message)).toContain("Use lowercase letters only in the web address.");
   });
 
   it("rejects bad hyphens and symbols", () => {
@@ -139,7 +139,7 @@ describe("reserved slugs", () => {
     for (const reserved of RESERVED_SLUGS) {
       const r = slugSchema.safeParse(reserved);
       expect(r.success, reserved).toBe(false);
-      if (!r.success) expect(r.error.issues.map((i) => i.message)).toContain("That URL name is reserved. Choose another one.");
+      if (!r.success) expect(r.error.issues.map((i) => i.message)).toContain("This web address is reserved. Choose another one.");
     }
   });
 

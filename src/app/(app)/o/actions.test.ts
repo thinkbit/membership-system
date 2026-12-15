@@ -94,7 +94,7 @@ describe("createOrganization", () => {
     expect(db.rpcs).toEqual([]);
   });
 
-  it("says a taken URL name is taken, without naming the org that has it", async () => {
+  it("says a taken web address is taken, without naming the org that has it", async () => {
     db.error = {
       code: "23505",
       message: 'duplicate key value violates unique constraint "organizations_slug_key"',
@@ -102,7 +102,7 @@ describe("createOrganization", () => {
     };
     const { state } = await outcome(() => createOrganization({}, form({ name: "My Cycling", slug: "sample-cycling" })));
     const text = JSON.stringify(state);
-    expect((state as { errors: { slug: string } }).errors.slug).toMatch(/already taken/);
+    expect((state as { errors: { slug: string } }).errors.slug).toBe("This web address is already taken. Choose another one.");
     expect(text).not.toMatch(/duplicate key|constraint|Key \(slug\)|Sample Cycling Club/);
   });
 
