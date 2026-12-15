@@ -8,6 +8,7 @@ import {
   MAX_ORGS_PER_USER,
   orgNameSchema,
   parseCreateOrganization,
+  RESERVED_SLUGS,
   slugify,
   slugSchema,
 } from "./organization";
@@ -128,5 +129,47 @@ describe("isOrgLimitError", () => {
     );
     const match = sql.match(/v_max_orgs constant integer := (\d+);/);
     expect(match?.[1]).toBe(String(MAX_ORGS_PER_USER));
+  });
+});
+
+// MEM-01-3: the database rejects the same reserved URL names, so a crafted create_organization()
+// call cannot take "/o/new" or "/o/admin".
+describe("reserved slugs", () => {
+  it("rejects every reserved slug with the reserved message", () => {
+    for (const reserved of RESERVED_SLUGS) {
+      const r = slugSchema.safeParse(reserved);
+      expect(r.success, reserved).toBe(false);
+      if (!r.success) expect(r.error.issues.map((i) => i.message)).toContain("That URL name is reserved. Choose another one.");
+    }
+  });
+
+  it("accepts slugs that only contain a reserved word", () => {
+    for (const ok of ["new-club", "admin-team", "apply-now", "www-club"]) {
+      expect(slugSchema.safeParse(ok).success, ok).toBe(true);
+    }
+  });
+
+  it("matches the list in the organizations_guard_slug trigger", () => {
+    const sql = readFileSync(
+      new URL("../../../supabase/migrations/20261215154152_org_onboarding_security.sql", import.meta.url),
+      "utf8",
+    );
+    const list = sql.match(/new\.slug = any \(array\[([^\]]+)\]/)?.[1] ?? "";
+    const inSql = [...list.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]).sort();
+    expect(inSql).toEqual([...RESERVED_SLUGS].sort());
+  });
+});
+
+describe("crafted create-organization input", () => {
+  it("rejects non-string values instead of coercing them", () => {
+    expect(parseCreateOrganization({ name: ["Club"], slug: "sample-club" }).ok).toBe(false);
+    expect(parseCreateOrganization({ name: "Club", slug: 12345 }).ok).toBe(false);
+    expect(parseCreateOrganization({ name: null, slug: null }).ok).toBe(false);
+  });
+
+  it("rejects slugs with path or URL characters", () => {
+    for (const bad of ["../admin", "club/admin", "club?x=1", "club#top", "club%20x", "club.ph"]) {
+      expect(parseCreateOrganization({ name: "Club", slug: bad }).ok, bad).toBe(false);
+    }
   });
 });

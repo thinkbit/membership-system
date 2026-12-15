@@ -96,6 +96,17 @@ export function sniffImageType(bytes: Uint8Array): LogoMime | null {
   return null;
 }
 
+/**
+ * True when a stored logo path is a file directly in the org's own folder (<org_id>/<file>), the
+ * only place the app writes logos. Mirrors the organizations_logo_path_own_folder constraint.
+ */
+export function isOwnLogoPath(orgId: string, path: string): boolean {
+  const prefix = `${orgId}/`;
+  if (!orgId || !path.startsWith(prefix)) return false;
+  const file = path.slice(prefix.length);
+  return file.length > 0 && !file.includes("/") && file !== "." && file !== "..";
+}
+
 /** Returns an error message, or null when the file is acceptable. */
 export function validateLogoFile(file: { size: number }, bytes: Uint8Array): string | null {
   if (file.size === 0) return "The file is empty.";
