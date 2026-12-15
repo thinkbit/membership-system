@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth/session";
 import {
   canManageOrganization,
   isAlreadyOfficerError,
+  isOwnLogoPath,
   LOGO_TYPES,
   parseBranding,
   parseInvite,
@@ -160,7 +161,14 @@ export async function saveBranding(
     return { message: "We could not save your changes. Please try again.", values };
   }
 
-  if ((newLogoPath || removeLogo) && previousLogo && previousLogo !== updated.logo_path) {
+  // Only ever delete a file in this org's own folder: a caller who manages two orgs could
+  // otherwise point logo_path at the other org's logo and have it deleted here (MEM-01-3).
+  if (
+    (newLogoPath || removeLogo) &&
+    previousLogo &&
+    previousLogo !== updated.logo_path &&
+    isOwnLogoPath(org.id, previousLogo)
+  ) {
     await supabase.storage.from(ORG_LOGO_BUCKET).remove([previousLogo]); // best effort
   }
 
