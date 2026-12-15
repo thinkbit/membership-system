@@ -44,3 +44,52 @@ Also: `outbox` gets a unique `(org_id, id)` key so `renewal_reminders` can refer
 
 - `supabase/tests/renewals_core.test.sql`: who is due (31 days out, lifetime, archived, suspended, grace and expired members get nothing), invoice numbers from the counter without gaps, invoice amounts and periods (yearly anniversary, monthly), one reminder per due member at its milestone with the payload, a second and third run on the same day create nothing and use no number, a daily run over a month sends exactly 30, 7 and 0 with one invoice, a voided or paid renewal is not re-issued and gets no reminder, 31 December gets its day-0 reminder on 31 December (not 30 December), `run_renewals()` defaults to today in Manila, a failing member is recorded and skipped while the others are processed and is picked up the next day, only the service role runs the all-org job, officers run only their own org, members/other orgs/anon are refused, and RLS on the new tables.
 - Vitest: `src/lib/domain/renewals.test.ts` (who is due, milestones and their dates across month/year ends and leap years, renewal periods, the plan for one run, idempotency of a second run, a whole month of daily runs, missed days, voided/waived/paid renewals, Manila midnight on 31 December, next reminder, messages) and `src/app/(app)/o/[slug]/renewals/actions.test.ts` (roles, malformed slugs, signed out, no run date sent, error messages).
+
+## Complete (MEM-07-2)
+
+### Grace period and auto-lapse
+
+The daily job (`process_org_renewals()`, same schedule and same `run_renewals()` / `run_org_renewals()` entry points) now starts with a grace / lapse step for each org, before the renewal invoices and reminders:
+
+| Member | On Manila day `D` | Becomes | Reason in `member_status_history` |
+|---|---|---|---|
+| `active`, level not lifetime, `expires_on < D` | the day after expiry | `grace` | `Renewal not paid by the expiry date (YYYY-MM-DD)` |
+| `grace`, `D > expires_on + grace_days` | the day after the last grace day | `lapsed` | `Grace period ended (N days after expiry on YYYY-MM-DD)` |
+
+- **Grace days are per org:** `organizations.settings.grace_days` (0–365, default 30, edited in Settings → Membership year and grace period), read on every run. Changing one org from 30 to 15 lapses its members 15 days after expiry from the next run; other orgs keep their own value. With 0 the member lapses the day after expiry.
+- A member found more than the grace days after expiry (e.g. after missed runs) goes `active → grace → lapsed` in one run: two history rows; the lifecycle trigger never sees `active → lapsed`.
+- Lifetime levels, members without an expiry, and suspended, archived, lapsed, pending and applied members are never moved. A member whose expiry is today is still active.
+- **Every change is in `member_status_history`** through the existing members trigger, with the reason above. `changed_by` is empty for the daily job and the officer for a manual run.
+- **Idempotent:** each member row is locked and re-checked; a member already in grace or lapsed is never moved again, so a second run on the same day changes nothing (no history rows, no invoices). Errors roll back only that member and are recorded in `failure_details` with `step: "grace_lapse"`.
+- **Counts:** `renewal_runs.moved_to_grace` and `renewal_runs.lapsed`; the run result, the `renewals.run` audit entry and `run_renewals()` totals include them (runs that moved someone are audited).
+
+### Paying in grace, reinstatement after lapse
+
+`apply_invoice_to_membership()` (used by `confirm_payment()` and `waive_invoice()`):
+
+- A **grace** member whose renewal invoice is paid (or waived) becomes `active` with the renewal period's end as the new expiry; they never lapse. History reason: `Payment confirmed for invoice INV-… (renewed during grace period)`.
+- A **lapsed** member whose renewal invoice is paid is **reinstated** as `active` with a new expiry. Reason: `… (reinstated after lapse)`.
+- The renewal invoice is the one whose period starts the day after the member's expiry. When that period is already over (e.g. a monthly member who lapsed after a 30-day grace), the membership restarts **today** for one level period instead of leaving them lapsed. Any other old back-invoice keeps the MEM-06 rule (an old period extends the expiry but does not reactivate).
+- The Payments screen's "what confirming will do" preview uses the same rule (`membershipAfterRenewalPayment()`).
+
+Rules in TypeScript (same decisions as the SQL): `src/lib/domain/grace-lapse.ts` (`orgGraceDays`, `graceEndsOn`, `lapsesOn`, `graceDaysLeft`, `graceLapseChanges`, `planGraceLapse`, `membershipAfterRenewalPayment`, reason texts).
+
+### Screen
+
+`/o/[slug]/renewals` adds:
+
+- The org's grace rule in the description (and a link to Settings for owners and admins).
+- **In grace period:** grace members, soonest to lapse first, with member number, level, expiry date, last grace day, the day they lapse if still unpaid, grace days left and the renewal invoice. Empty state when no one is in grace.
+- **Recent grace, lapse and reinstatement:** the last 10 such changes from `member_status_history` with the reason and time. Empty state when there are none.
+- **Recent runs** show members moved to grace and lapsed; "Run today's renewals now" announces them ("2 members moved to grace, 1 member lapsed").
+- Loading (`loading.tsx`), route error (`error.tsx`) and load-error notice cover the new sections too.
+
+### Database
+
+Migration `20261215031721_renewals_grace_lapse.sql`: `renewal_runs.moved_to_grace`, `renewal_runs.lapsed` (no new table; existing RLS: officers and platform admins read, nobody writes directly); pure functions `org_grace_days(settings)` and `grace_ends_on(expires_on, grace_days)`; new versions of `process_org_renewals()`, `run_renewals()` and `apply_invoice_to_membership()`.
+
+### Tests
+
+- `supabase/tests/renewals_grace_lapse.test.sql`: grace the day after expiry, lapse after the org's grace days (day 30 stays, day 31 lapses), far-overdue members through grace in one run, 0 grace days, lifetime/suspended/archived/lapsed/expiring-today untouched, reasons in the history, counts in `renewal_runs` and the audit log, a second run the same day changes nothing, 30 → 15 days in one org lapses its member while another org with 30 keeps theirs, a 26-day daily walk with two runs a day (exactly two history rows), paying in grace (active, never lapses afterwards), reinstatement after lapse (also when the renewal month is over), the officer recorded on a manual run, members refused.
+- `supabase/tests/renewals_core.test.sql`: the "expires today" member is now inserted after the 2030 runs (a run for a later day now moves an expired member to grace).
+- Vitest: `src/lib/domain/grace-lapse.test.ts`, plus run-summary cases in `renewals.test.ts` and `renewals/actions.test.ts`.
