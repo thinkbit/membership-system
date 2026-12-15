@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, type FocusEvent } from "react";
 
 import { saveLevel, type LevelFormState, type LevelFormValues } from "@/app/(app)/o/[slug]/levels/actions";
 import { FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  duesInputValue,
   LEVEL_APPROVAL_LABELS,
   LEVEL_APPROVALS,
   LEVEL_DESCRIPTION_MAX_LENGTH,
@@ -17,6 +18,7 @@ import {
   LEVEL_PERIODS,
   type LevelField,
 } from "@/lib/domain/membership-level";
+import { parsePhp } from "@/lib/domain/money";
 import { Textarea } from "@/components/ui/textarea";
 
 type LevelFormProps = {
@@ -27,9 +29,21 @@ type LevelFormProps = {
 };
 
 const APPROVAL_HINTS = {
-  auto: "Applicants become members as soon as they apply (then pay dues).",
-  review: "An owner or admin approves each application first.",
+  auto: "No review: they become members as soon as they apply, then pay their dues.",
+  review: "An owner or admin approves or rejects each application first.",
 } as const;
+
+const PERIOD_HINTS = {
+  year: "Members renew once a year.",
+  month: "Members renew once a month.",
+  lifetime: "Members pay once and never renew.",
+} as const;
+
+/** Shows typed dues the way they are saved: "1500.5" becomes "1,500.50". Leaves invalid input as typed. */
+function formatDuesOnBlur(event: FocusEvent<HTMLInputElement>) {
+  const centavos = parsePhp(event.currentTarget.value);
+  if (centavos !== null) event.currentTarget.value = duesInputValue(centavos);
+}
 
 
 export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
@@ -98,14 +112,15 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
             inputMode="decimal"
             autoComplete="off"
             required
-            className="pl-7"
+            className="pl-7 tabular-nums"
+            onBlur={formatDuesOnBlur}
             aria-invalid={errors.dues ? true : undefined}
             aria-describedby={describedBy("dues", "dues-hint")}
             placeholder="1,500.50"
           />
         </div>
         <FieldHint id="dues-hint">
-          In pesos, up to two decimals. Enter 0 for a free level.
+          In pesos with up to two decimals, for example 1,500.50. Enter 0 for a free level.
         </FieldHint>
         <FieldError id="dues" message={errors.dues} />
       </div>
@@ -115,21 +130,24 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
         aria-invalid={errors.period ? true : undefined}
         aria-describedby={describedBy("period")}
       >
-        <legend className="text-sm font-medium">Billing period</legend>
+        <legend className="text-sm font-medium">How often members pay</legend>
         <div className="grid gap-2 sm:grid-cols-3">
           {LEVEL_PERIODS.map((period) => (
             <label
               key={period}
-              className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+              className="flex min-h-11 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
             >
               <input
                 type="radio"
                 name="period"
                 value={period}
                 defaultChecked={values.period === period}
-                className="size-4 accent-primary outline-none"
+                className="mt-0.5 size-4 shrink-0 accent-primary outline-none"
               />
-              {LEVEL_PERIOD_LABELS[period]}
+              <span>
+                <span className="font-medium">{LEVEL_PERIOD_LABELS[period]}</span>
+                <span className="block text-xs text-muted-foreground">{PERIOD_HINTS[period]}</span>
+              </span>
             </label>
           ))}
         </div>
@@ -141,19 +159,19 @@ export function LevelForm({ slug, levelId, initialValues }: LevelFormProps) {
         aria-invalid={errors.approval ? true : undefined}
         aria-describedby={describedBy("approval")}
       >
-        <legend className="text-sm font-medium">Approval</legend>
+        <legend className="text-sm font-medium">How applications are approved</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {LEVEL_APPROVALS.map((approval) => (
             <label
               key={approval}
-              className="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+              className="flex min-h-11 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
             >
               <input
                 type="radio"
                 name="approval"
                 value={approval}
                 defaultChecked={values.approval === approval}
-                className="mt-0.5 size-4 accent-primary outline-none"
+                className="mt-0.5 size-4 shrink-0 accent-primary outline-none"
               />
               <span>
                 <span className="font-medium">{LEVEL_APPROVAL_LABELS[approval]}</span>

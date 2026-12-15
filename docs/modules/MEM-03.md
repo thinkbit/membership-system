@@ -6,6 +6,15 @@
 
 - **Security (MEM-03-3):** every level action (create, edit, reorder, archive) runs `requireLevelManager()` first: signed-out callers go to `/login`; anyone who is not an owner or admin of that org gets HTTP 403 from `forbidden()` (enabled by `experimental.authInterrupts` in `next.config.ts`) and nothing is written. Every argument, including the ones bound with `.bind()`, is validated on the server; the org id always comes from the slug lookup, never from the request. Trigger `membership_levels_lock_identity` refuses any change of a level's `org_id` or `id`.
 
+## Polish (MEM-03-4)
+
+- **Plain words:** `LEVEL_PERIOD_LABELS` are "Every year", "Every month", "Once (lifetime)"; `LEVEL_APPROVAL_LABELS` are "Applicants join right away" and "An officer reviews each application" (the join form already used that sentence). The form's groups are "How often members pay" and "How applications are approved", each option with a one-line hint. The labels are shared by the level list, the level form, the platform admin overview and the public `/apply/<slug>` badge.
+- **Dues:** ₱ prefix, `inputMode="decimal"`, accepts `1,500.50`; on blur a valid amount is rewritten as it is saved (`1500.5` → `1,500.50`). Amounts on the list use `Amount` (`formatPhp`, 2 decimals). `formatLevelDues(0, …)` is now `₱0.00 (free)` instead of `Free`, so dues always show 2 decimals.
+- **List at 375 px:** below `md` the levels are a `<ul>` of cards (name, badges, dues, period · approval, members, description, move buttons and an "Edit" button), from `md` up the table (UI.md "Lists"). No sideways page scrolling.
+- **Keyboard reorder:** `move-level-buttons.tsx` renders "Move <level> up / down" buttons (44 px on phones). `moveLevel` now redirects to `?saved=moved&level=<id>&dir=<up|down>`; the list says "Order saved: Gold is now 1 of 3. …" and puts focus back on the moved level's button (the other one if it reached the top or bottom). There is no drag and drop.
+- **Touch targets:** the radio cards are at least 44 px high.
+- **e2e:** `e2e/membership-levels-a11y.spec.ts` runs axe (WCAG 2.2 AA + best practice, fails on serious or critical) on the list, the list after a keyboard move, the create form (empty and with errors), the edit form and the archive confirmation, at 375 px and 1440 px, and checks the dues format, the plain-word options, no sideways scroll and keyboard focus after a move. `e2e/helpers.ts` `fillLevelForm()` maps the old option names ("Yearly", "Officer review", …) used by other specs to the new labels.
+
 ### End-to-end tests (Playwright)
 
 `e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.

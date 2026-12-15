@@ -26,20 +26,22 @@ export const LEVEL_MAX_MEMBERS_LIMIT = 100_000;
  */
 export const LEVEL_SEAT_STATUSES = ["pending_payment", "active", "grace", "suspended"] as const;
 
+/** Plain-word billing periods, shown on the level form, the level list and the admin overview. */
 export const LEVEL_PERIOD_LABELS: Record<LevelPeriod, string> = {
-  year: "Yearly",
-  month: "Monthly",
-  lifetime: "Lifetime (one-time)",
+  year: "Every year",
+  month: "Every month",
+  lifetime: "Once (lifetime)",
 };
 
+/** Plain-word approval rules (the join form says the same: "An officer reviews each application."). */
 export const LEVEL_APPROVAL_LABELS: Record<LevelApproval, string> = {
-  auto: "Automatic",
-  review: "Officer review",
+  auto: "Applicants join right away",
+  review: "An officer reviews each application",
 };
 
-/** "₱1,500.50 / year", "₱150.00 / month", "₱5,000.00 one-time", "Free". */
+/** "₱1,500.50 / year", "₱150.00 / month", "₱5,000.00 one-time", "₱0.00 (free)". Always 2 decimals. */
 export function formatLevelDues(duesCentavos: number, period: LevelPeriod): string {
-  if (duesCentavos === 0) return "Free";
+  if (duesCentavos === 0) return `${formatPhp(0)} (free)`;
   const amount = formatPhp(duesCentavos);
   return period === "lifetime" ? `${amount} one-time` : `${amount} / ${period}`;
 }
@@ -127,8 +129,8 @@ export const levelInputSchema = z.object({
   name: nameSchema,
   description: descriptionSchema.optional().transform((value) => value ?? null),
   dues: duesSchema,
-  period: z.enum(LEVEL_PERIODS, { error: "Choose a billing period: yearly, monthly or lifetime." }),
-  approval: z.enum(LEVEL_APPROVALS, { error: "Choose automatic approval or officer review." }),
+  period: z.enum(LEVEL_PERIODS, { error: "Choose how often members pay: every year, every month or once." }),
+  approval: z.enum(LEVEL_APPROVALS, { error: "Choose whether applicants join right away or an officer reviews each application." }),
   maxMembers: maxMembersSchema,
 });
 

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { fillLevelForm, signIn } from "./helpers";
+import { completeOfficerMfa, fillLevelForm, signIn } from "./helpers";
 
 /*
  * MEM-03 main flow: an org owner creates a level with ₱1,200.00 yearly dues, moves it to the top
@@ -22,7 +22,8 @@ test("owner creates a ₱1,200.00 yearly level, moves it to the top, and it show
   await page.getByLabel("Organization name").fill(`E2E Levels Club ${run}`);
   await page.getByLabel("URL name").fill(slug);
   await page.getByRole("button", { name: /create/i }).click();
-  await expect(page).toHaveURL(new RegExp(`/o/${slug}$`));
+  await completeOfficerMfa(page);
+  await expect(page).toHaveURL(new RegExp(`/o/${slug}`));
 
   // An existing level, so the new one starts below it.
   await page.goto(`/o/${slug}/levels/new`);
@@ -39,10 +40,10 @@ test("owner creates a ₱1,200.00 yearly level, moves it to the top, and it show
   // Header row + 2 levels; new levels go to the end.
   await expect(rows.nth(2).getByRole("rowheader")).toContainText("Gold");
   await expect(rows.nth(2)).toContainText("₱1,200.00");
-  await expect(rows.nth(2)).toContainText("Yearly");
+  await expect(rows.nth(2)).toContainText("Every year");
 
   await page.getByRole("button", { name: "Move Gold up" }).click();
-  await expect(page.getByText("Order saved.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Order saved: Gold is now 1 of 2.")).toBeVisible();
   await expect(rows.nth(1).getByRole("rowheader")).toContainText("Gold");
   await expect(page.getByRole("button", { name: "Move Gold up" })).toBeDisabled();
 
