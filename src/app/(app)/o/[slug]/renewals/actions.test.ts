@@ -112,6 +112,13 @@ describe("runRenewalsNow", () => {
     expect(Object.keys(db.rpcs[0].args)).toEqual(["org"]);
   });
 
+  it("announces members moved to grace and lapsed (MEM-07-2)", async () => {
+    db.result = { org_id: ORG_A, run_id: "z", run_on: "2026-12-10", invoices_created: 1, reminders_queued: 0, moved_to_grace: 3, lapsed: 2, failures: 0 };
+    const state = await run("sample-alumni");
+    expect(state).toMatchObject({ ok: true });
+    expect(state.message).toMatch(/3 members moved to grace, 2 members lapsed\.$/);
+  });
+
   it("says when there was nothing new to do (a second run on the same day)", async () => {
     db.result = { org_id: ORG_A, run_id: "y", run_on: "2026-12-10", invoices_created: 0, reminders_queued: 0, failures: 0 };
     const state = await run("sample-alumni");

@@ -311,7 +311,7 @@ describe("access", () => {
 describe("run results and messages", () => {
   it("parses the database result and rejects other shapes", () => {
     const ok = { org_id: "x", run_id: "y", run_on: "2026-12-10", invoices_created: 2, reminders_queued: 3, failures: 0 };
-    expect(parseRenewalRunResult(ok)).toEqual({ run_on: "2026-12-10", invoices_created: 2, reminders_queued: 3, failures: 0 });
+    expect(parseRenewalRunResult(ok)).toEqual({ run_on: "2026-12-10", invoices_created: 2, reminders_queued: 3, moved_to_grace: 0, lapsed: 0, failures: 0 });
     expect(parseRenewalRunResult({ ...ok, invoices_created: -1 })).toBeNull();
     expect(parseRenewalRunResult(null)).toBeNull();
   });
@@ -326,6 +326,15 @@ describe("run results and messages", () => {
     expect(
       runSummary({ run_on: "2026-12-10", invoices_created: 0, reminders_queued: 1, failures: 1 }, (d) => `<${d}>`),
     ).toBe("Renewals for <2026-12-10>: 0 renewal invoices created, 1 reminder queued, 1 member skipped after an error.");
+  });
+
+  it("counts members moved to grace and lapsed (MEM-07-2)", () => {
+    const base = { run_on: "2026-12-10", invoices_created: 0, reminders_queued: 0, failures: 0 };
+    expect(runSummary({ ...base, moved_to_grace: 2, lapsed: 1 }, (d) => `<${d}>`)).toBe(
+      "Renewals for <2026-12-10>: 0 renewal invoices created, 0 reminders queued, 2 members moved to grace, 1 member lapsed.",
+    );
+    expect(runSummary({ ...base, moved_to_grace: 0, lapsed: 0 }, (d) => `<${d}>`)).toMatch(/nothing new to do/);
+    expect(parseRenewalRunResult({ ...base, invoices_created: 1 })).toMatchObject({ moved_to_grace: 0, lapsed: 0 });
   });
 
   it("never shows raw database errors", () => {
