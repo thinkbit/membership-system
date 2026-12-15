@@ -255,5 +255,6 @@ export async function moveLevel(slug: string, levelId: string, direction: string
   );
 
   revalidateLevelPages(org.slug);
-  redirect(`${listPath}?saved=moved`);
+  // level + dir let the list say where the level is now and put keyboard focus back on its button.
+  redirect(`${listPath}?saved=moved&level=${levelId}&dir=${dir.data}`);
 }
