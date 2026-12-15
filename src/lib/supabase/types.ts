@@ -953,6 +953,9 @@ export type Database = {
           run_by: string | null;
           invoices_created: number;
           reminders_queued: number;
+          /** MEM-07-2: members moved to grace / lapsed by this run. */
+          moved_to_grace: number;
+          lapsed: number;
           failures: number;
           failure_details: Json;
           created_at: string;
@@ -965,6 +968,8 @@ export type Database = {
           run_by?: string | null;
           invoices_created?: number;
           reminders_queued?: number;
+          moved_to_grace?: number;
+          lapsed?: number;
           failures?: number;
           failure_details?: Json;
           created_at?: string;
@@ -977,6 +982,8 @@ export type Database = {
           run_by?: string | null;
           invoices_created?: number;
           reminders_queued?: number;
+          moved_to_grace?: number;
+          lapsed?: number;
           failures?: number;
           failure_details?: Json;
           created_at?: string;
@@ -1109,6 +1116,16 @@ export type Database = {
       renewal_milestone: {
         Args: { days_left: number };
         Returns: number | null;
+      };
+      // MEM-07-2: last day of the grace period (expiry + grace days). Mirrors graceEndsOn().
+      grace_ends_on: {
+        Args: { expires_on: string; grace_days: number };
+        Returns: string;
+      };
+      // MEM-07-2: an org's grace days from its settings (0..365, default 30). Mirrors orgGraceDays().
+      org_grace_days: {
+        Args: { settings: Json };
+        Returns: number;
       };
       renewal_period_end: {
         Args: { period_start: string; level_period: string; membership_year: string };

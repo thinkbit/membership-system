@@ -244,6 +244,9 @@ export const renewalRunResultSchema = z.object({
   run_on: z.iso.date(),
   invoices_created: z.number().int().nonnegative(),
   reminders_queued: z.number().int().nonnegative(),
+  // MEM-07-2: grace / lapse step (0 when an older database does not return them).
+  moved_to_grace: z.number().int().nonnegative().default(0),
+  lapsed: z.number().int().nonnegative().default(0),
   failures: z.number().int().nonnegative(),
 });
 export type RenewalRunResult = z.infer<typeof renewalRunResultSchema>;
@@ -258,15 +261,25 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /** Confirmation after a run, e.g. "Renewals for 10 Dec 2026: 2 invoices created, 3 reminders queued." */
-export function runSummary(result: RenewalRunResult, formatDate: (d: string) => string): string {
+export function runSummary(input: z.input<typeof renewalRunResultSchema>, formatDate: (d: string) => string): string {
+  const result = { ...input, moved_to_grace: input.moved_to_grace ?? 0, lapsed: input.lapsed ?? 0 };
   const parts = [
     `${plural(result.invoices_created, "renewal invoice", "renewal invoices")} created`,
     `${plural(result.reminders_queued, "reminder", "reminders")} queued`,
   ];
+  if (result.moved_to_grace > 0) parts.push(`${plural(result.moved_to_grace, "member", "members")} moved to grace`);
+  if (result.lapsed > 0) parts.push(`${plural(result.lapsed, "member", "members")} lapsed`);
   if (result.failures > 0) parts.push(`${plural(result.failures, "member", "members")} skipped after an error`);
-  const nothing = result.invoices_created === 0 && result.reminders_queued === 0 && result.failures === 0;
+  const nothing =
+    result.invoices_created === 0 &&
+    result.reminders_queued === 0 &&
+    result.moved_to_grace === 0 &&
+    result.lapsed === 0 &&
+    result.failures === 0;
   return `Renewals for ${formatDate(result.run_on)}: ${
-    nothing ? "nothing new to do. Everyone due already has their invoice and today's reminder." : `${parts.join(", ")}.`
+    nothing
+      ? "nothing new to do. Everyone due already has their invoice and today's reminder, and no one's status changes today."
+      : `${parts.join(", ")}.`
   }`;
 }
 

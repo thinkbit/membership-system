@@ -17,7 +17,8 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/domain/invoices";
 import { formatManilaDate, formatMemberDate } from "@/lib/domain/member-list";
 import { formatPhp } from "@/lib/domain/money";
 import { confirmOutcome } from "@/lib/domain/partial-payments";
-import { canReviewPayments, canViewPayments, describeMembershipChange, membershipAfterPayment } from "@/lib/domain/payments";
+import { membershipAfterRenewalPayment } from "@/lib/domain/grace-lapse";
+import { canReviewPayments, canViewPayments, describeMembershipChange } from "@/lib/domain/payments";
 import { getOrganizationBySlug } from "@/lib/orgs";
 import {
   getPaymentQueue,
@@ -109,7 +110,7 @@ export default async function PaymentsPage({ params, searchParams }: PageProps<"
                   confirmEffect={describeMembershipChange(
                     payment.member.fullName,
                     { status: payment.member.status, joinedOn: payment.member.joinedOn, expiresOn: payment.member.expiresOn },
-                    membershipAfterPayment(
+                    membershipAfterRenewalPayment(
                       { status: payment.member.status, joinedOn: payment.member.joinedOn, expiresOn: payment.member.expiresOn },
                       {
                         periodStart: payment.periodStart,
