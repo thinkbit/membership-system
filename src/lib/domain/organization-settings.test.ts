@@ -4,6 +4,7 @@ import {
   canManageOrganization,
   isAlreadyOfficerError,
   isHexColor,
+  isOwnLogoPath,
   LOGO_MAX_BYTES,
   parseBranding,
   parseInvite,
@@ -81,6 +82,28 @@ describe("logo file", () => {
   });
 });
 
+describe("isOwnLogoPath", () => {
+  const ORG = "a0000000-0000-4000-8000-000000000001";
+  it("accepts a file directly in the org's folder", () => {
+    expect(isOwnLogoPath(ORG, `${ORG}/1b4e28ba-2fa1-4d2a-8c3d-0b1e2f3a4b5c.png`)).toBe(true);
+  });
+
+  it.each([
+    "a0000000-0000-4000-8000-000000000002/logo.png",
+    "logo.png",
+    `${ORG}/`,
+    `${ORG}/nested/logo.png`,
+    `${ORG}/..`,
+    `x${ORG}/logo.png`,
+  ])("rejects %s", (path) => {
+    expect(isOwnLogoPath(ORG, path)).toBe(false);
+  });
+
+  it("rejects everything for an empty org id", () => {
+    expect(isOwnLogoPath("", "/logo.png")).toBe(false);
+  });
+});
+
 describe("parseMembershipYear", () => {
   it("accepts a year type and whole grace days from 0 to 365", () => {
     expect(parseMembershipYear({ membership_year: "calendar", grace_days: "30" })).toEqual({
@@ -98,6 +121,32 @@ describe("parseMembershipYear", () => {
     const result = parseMembershipYear({ membership_year: "calendar", grace_days: value });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors.grace_days).toBeTruthy();
+  });
+
+  it("accepts both membership year types", () => {
+    for (const year of ["calendar", "anniversary"] as const) {
+      expect(parseMembershipYear({ membership_year: year, grace_days: "15" })).toEqual({
+        ok: true,
+        data: { membership_year: year, grace_days: 15 },
+      });
+    }
+  });
+
+  it("rejects crafted values that are not form strings", () => {
+    for (const input of [
+      { membership_year: "calendar", grace_days: 30 },
+      { membership_year: "calendar", grace_days: ["30"] },
+      { membership_year: ["calendar"], grace_days: "30" },
+      { membership_year: "Calendar", grace_days: "30" },
+      {},
+    ]) {
+      expect(parseMembershipYear(input).ok, JSON.stringify(input)).toBe(false);
+    }
+  });
+
+  it("only returns membership_year and grace_days (no plan or other settings)", () => {
+    const result = parseMembershipYear({ membership_year: "calendar", grace_days: "30", plan: "pro", directory_enabled: true });
+    expect(result).toEqual({ ok: true, data: { membership_year: "calendar", grace_days: 30 } });
   });
 
   it("rejects an unknown membership year", () => {
