@@ -2,8 +2,12 @@
  * Route access rules used by src/proxy.ts. Keep this list in sync with the app/ folder.
  */
 
-/** Routes reachable without signing in. A prefix also covers its sub-paths. */
-export const PUBLIC_ROUTES = ["/login", "/auth", "/forbidden", "/apply", "/verify", "/directory"] as const;
+/**
+ * Routes reachable without signing in. A prefix also covers its sub-paths.
+ * `/api/jobs` (MEM-07-3) is for schedulers, not people: each job route checks its own secret and
+ * answers 401 without it, so the proxy must not redirect those calls to /login.
+ */
+export const PUBLIC_ROUTES = ["/login", "/auth", "/forbidden", "/apply", "/verify", "/directory", "/api/jobs"] as const;
 
 /**
  * Public routes under a dynamic segment (no sign-in): the join page `/o/<slug>/join` (MEM-04),

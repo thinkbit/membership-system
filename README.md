@@ -35,6 +35,8 @@ npm run dev                  # http://localhost:3001
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The anon (publishable) key from `npm run db:status` (a local-only key, safe for your machine only) |
 | `ALLOWED_EMAIL_DOMAIN` | Your company email domain, e.g. `example.com`. Only these addresses can sign in. |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3001` |
+| `RENEWALS_JOB_SECRET` | Server-only (MEM-07-3). Any random string of 32+ characters (`openssl rand -hex 32`); the renewal job route `POST /api/jobs/renewals` answers 401 without it. Details: `docs/modules/MEM-07.md` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-only (MEM-07-3). The service role key from `npm run db:status`; only the renewal job route uses it. Never prefix it with `NEXT_PUBLIC_` |
 
 Useful commands: `npm run db:reset` (wipe and reload migrations + seed after you add a migration), `npm run db:stop` (free memory when you're done).
 Both apps can run at the same time: Networking uses ports 3000 and 543xx, Membership uses 3001 and 544xx.
@@ -248,6 +250,7 @@ Details, screens and tests per stage: `docs/modules/MEM-02.md`.
 - **Audit log** (`/o/[slug]/audit`, owner only; admins, treasurers, members and platform admins get the 403 page). Creating, editing or deleting a level, member, invoice, payment or officer role writes exactly one `audit_log` row through database triggers (`membership.audit_row_change()`): actor (`auth.uid()`, "System" for jobs), action `<entity>.create|update|delete`, and before/after values (edits store only the changed columns). App code must not also call `log_audit()` for those tables; other officer actions (settings, applications, renewals, level reorder) still use `log_audit()`. The viewer lists entries newest first (50 per page, "Older entries") with when (Manila time), who, what, the record and the before and after values; its table scrolls inside its own box on phones. Rows are append-only for everyone, including the service role and the table owner (only deleting the whole organization or user removes or anonymizes them). Only owners (and platform admins, through `list_audit_log()`) can read the log. Details: `docs/modules/MEM-02.md`.
 - **Messages.** Every sign-in and 2FA error says what to do next (texts in `src/lib/auth/sign-in-messages.ts` and `src/app/mfa/actions.ts`); the `error` query parameter only picks a known message.
 - Public routes (no sign-in): `/apply`, `/directory`, `/verify/*`, `/o/[slug]` and `/o/[slug]/join`.
+- Also reachable without sign-in: `/api/jobs/*` for schedulers; each job route checks its own secret and answers 401 without it (MEM-07-3).
 - Also public: the member verify page `/o/[slug]/verify/[memberNo]` (QR code on the membership card; name, level and Active/Lapsed only).
 
 Note: Supabase still creates an `auth.users` row for a rejected domain before the callback signs it out. Such users can't use the app. To block them at sign-up too, set the Google consent screen to Internal (above) or add a Supabase "Before User Created" auth hook.
@@ -255,3 +258,5 @@ Note: Supabase still creates an `auth.users` row for a rejected domain before th
 ## Deploying (Netlify)
 
 Netlify project `thinkbit-membership` (https://thinkbit-membership.netlify.app), production branch `release`. Every PR gets a free Deploy Preview; the organizer merges `main` into `release` to update the live site (the free plan allows about 20 production deploys a month). `netlify.toml` sets the build. Set the four env variables above in Project configuration → Environment variables. CI builds with placeholder values, so real keys exist only in Netlify.
+
+Renewal job route (MEM-07-3, optional): to run the daily renewal job from an external scheduler instead of pg_cron, also set `RENEWALS_JOB_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` and POST to `/api/jobs/renewals` with `Authorization: Bearer <secret>` (`docs/modules/MEM-07.md`).

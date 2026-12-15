@@ -22,6 +22,23 @@ export function getAllowedEmailDomain(): string {
   return (process.env.ALLOWED_EMAIL_DOMAIN ?? "").trim().toLowerCase();
 }
 
+/**
+ * Server-only (MEM-07-3): the shared secret an external scheduler sends to the renewal job route
+ * (`Authorization: Bearer <secret>`). Empty when unset, and then the route refuses every call.
+ */
+export function getRenewalsJobSecret(): string {
+  return (process.env.RENEWALS_JOB_SECRET ?? "").trim();
+}
+
+/**
+ * Server-only (MEM-07-3): the Supabase service role key. It bypasses RLS, so only
+ * src/lib/supabase/admin.ts reads it, for the renewal job route after its secret check.
+ * Never prefix it with NEXT_PUBLIC_. Empty when unset.
+ */
+export function getSupabaseServiceRoleKey(): string {
+  return (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+}
+
 /** Public base URL used for OAuth redirects. Falls back to the request origin when unset. */
 export function getSiteUrl(fallbackOrigin?: string): string {
   const url = process.env.NEXT_PUBLIC_SITE_URL || fallbackOrigin || "http://localhost:3000";
