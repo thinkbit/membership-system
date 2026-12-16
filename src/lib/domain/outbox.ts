@@ -14,7 +14,7 @@ export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
 
 export const OUTBOX_STATUS_LABELS: Record<OutboxStatus, string> = {
   queued: "Queued (simulated)",
-  sent: "Sent",
+  sent: "Marked sent (simulated)",
   failed: "Failed",
 };
 
@@ -30,6 +30,9 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "payment.confirmed": "Payment confirmed",
   "payment.rejected": "Payment not confirmed",
   officer_invite: "Officer invitation",
+  // Sample rows in supabase/seed.sql.
+  renewal_reminder: "Renewal reminder",
+  application_received: "Application received",
 };
 
 type Payload = Record<string, unknown>;

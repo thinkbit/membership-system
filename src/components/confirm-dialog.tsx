@@ -21,12 +21,17 @@ type ConfirmDialogProps = {
   /** "destructive" for delete/remove, "outline" for reversible actions such as archive. */
   triggerVariant?: "outline" | "destructive" | "default";
   triggerClassName?: string;
+  /** Disables the trigger (e.g. nothing to send); it is always disabled while pending. */
+  triggerDisabled?: boolean;
   title: ReactNode;
   description: ReactNode;
   confirmLabel: string;
   pendingLabel: string;
   confirmVariant?: "destructive" | "default";
   pending: boolean;
+  /** Optional name/value sent with the confirm button, for forms with more than one action. */
+  confirmName?: string;
+  confirmValue?: string;
   /**
    * The form's action state. The dialog stays open only for the state it was opened on, so an
    * error from the server closes it and the form shows the message.
@@ -44,11 +49,14 @@ export function ConfirmDialog({
   trigger,
   triggerVariant = "outline",
   triggerClassName,
+  triggerDisabled = false,
   title,
   description,
   confirmLabel,
   pendingLabel,
   confirmVariant = "destructive",
+  confirmName,
+  confirmValue,
   pending,
   state,
 }: ConfirmDialogProps) {
@@ -63,7 +71,7 @@ export function ConfirmDialog({
         type="button"
         variant={triggerVariant}
         className={triggerClassName}
-        disabled={pending}
+        disabled={pending || triggerDisabled}
         onClick={() => setOpenedOn({ state })}
       >
         {trigger}
@@ -88,7 +96,12 @@ export function ConfirmDialog({
             <AlertDialogCancel className="h-11 sm:h-9" disabled={pending}>
               Cancel
             </AlertDialogCancel>
-            <Button type="submit" form={formId} variant={confirmVariant} className="h-11 sm:h-9" disabled={pending}>
+            <Button
+              type="submit"
+              form={formId}
+              name={confirmName}
+              value={confirmValue}
+              variant={confirmVariant} className="h-11 sm:h-9" disabled={pending}>
               {pending ? pendingLabel : confirmLabel}
             </Button>
           </AlertDialogFooter>
