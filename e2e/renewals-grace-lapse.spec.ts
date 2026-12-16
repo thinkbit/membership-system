@@ -1,6 +1,7 @@
 import { loadEnvConfig } from "@next/env";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 
+import { formatPlainDate } from "../src/lib/domain/plain-date";
 import { completeOfficerMfa, fillLevelForm, rpcAsUser, selectAsUser, setAnniversaryYear, signIn } from "./helpers";
 
 /*
@@ -162,8 +163,11 @@ test("with fake dates a member moves to grace, then lapsed, then active again af
 
   await page.reload();
   const changes = page.getByRole("region", { name: "Recent grace, lapse and reinstatement" });
-  await expect(changes).toContainText(`Renewal not paid by the expiry date (${expiresOn})`);
-  await expect(changes).toContainText(`Grace period ended (30 days after expiry on ${expiresOn})`);
+  // MEM-07-4: plain reasons, dates written as "31 Dec 2026".
+  await expect(changes).toContainText(`Grace period started: renewal not paid by the expiry date, ${formatPlainDate(expiresOn)}`);
+  await expect(changes).toContainText(
+    `Grace period ended: renewal not paid within 30 days after the expiry date, ${formatPlainDate(expiresOn)}`,
+  );
   await expect(page.getByRole("region", { name: /In grace period/ }).getByRole("listitem", { name: member.name })).toHaveCount(0);
 
   // The member signs in (linking the membership) and sends a GCash proof for the renewal invoice.
