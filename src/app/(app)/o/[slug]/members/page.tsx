@@ -25,6 +25,7 @@ import {
   memberTotalPages,
   nextSortChange,
   parseMemberListParams,
+  sortHeaderDescription,
   type MemberListParams,
   type MemberSort,
 } from "@/lib/domain/member-list";
@@ -249,13 +250,12 @@ function SortHeader({
     <TableHead className={className} aria-sort={active ? (query.dir === "asc" ? "ascending" : "descending") : undefined}>
       <Link
         href={memberListHref(basePath, query, nextSortChange(query, sort))}
+        // Starts with the visible label (WCAG 2.5.3), then the order and what activating it does.
+        aria-label={`${MEMBER_SORT_LABELS[sort]}${sortHeaderDescription(query, sort)}`}
         className={linkClass("primary", cn("inline-flex items-center gap-1 text-muted-foreground", active && "text-foreground"))}
       >
         {MEMBER_SORT_LABELS[sort]}
         <Icon aria-hidden="true" className="size-3.5" />
-        <span className="sr-only">
-          {active ? `, sorted ${query.dir === "asc" ? "ascending" : "descending"}. Click to reverse.` : ", click to sort."}
-        </span>
       </Link>
     </TableHead>
   );

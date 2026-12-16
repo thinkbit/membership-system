@@ -265,8 +265,8 @@ describe("importMembersCsv", () => {
     expect((db.rpcs[0].args.p_rows as { email: string }[]).map((r) => r.email)).toEqual(["ana@example.com"]);
     expect(state.report).toMatchObject({ totalRows: 3, imported: 1, errors: 1, duplicates: 1 });
     expect(state.report?.lines.map((l) => l.text)).toEqual([
-      "Row 3: email is missing",
-      "Row 4: duplicate: a member with this email is already in the organization",
+      "Row 3: The email is missing.",
+      "Row 4: A member of this organization already uses this email.",
     ]);
   });
 

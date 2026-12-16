@@ -69,7 +69,7 @@ describe("prepareMemberImport: row checks", () => {
       "Cora Sample,,Regular,,,,",
       ",dan@example.com,,,,,",
     ]);
-    expect(messages(result)).toEqual(["Row 4: email is missing", "Row 5: name is missing", "Row 5: level is missing"]);
+    expect(messages(result)).toEqual(["Row 4: The email is missing.", "Row 5: The name is missing.", "Row 5: The level is missing."]);
     expect(result.ok && result.candidates.map((c) => c.row)).toEqual([2, 3]);
   });
 
@@ -85,14 +85,14 @@ describe("prepareMemberImport: row checks", () => {
       "H Sample,h@example.com,Regular,,,2026-05-01,2026-01-01",
     ]);
     expect(messages(result)).toEqual([
-      'Row 2: email "not-an-email" is not a valid email address',
-      'Row 3: level "Platinum" was not found (use Regular, Gold)',
-      'Row 4: level "Founders" is archived',
-      'Row 5: status "Applied" cannot be imported (use Active, Grace period, Lapsed, Suspended, Archived)',
-      'Row 6: status "Sleeping" is not a status (use Active, Grace period, Lapsed, Suspended, Archived)',
-      'Row 7: joined date "15/01/2026" is not a date like 2026-01-31',
-      'Row 8: joined date "2026-02-30" is not a date like 2026-01-31',
-      "Row 9: expiry date is before the joined date",
+      'Row 2: The email "not-an-email" is not a valid email address.',
+      'Row 3: The level "Platinum" does not exist in this organization. Use one of: Regular, Gold.',
+      'Row 4: The level "Founders" is archived. Use an active level.',
+      'Row 5: The status "Applied" cannot be imported. Use one of: Active, Grace period, Lapsed, Suspended, Archived.',
+      'Row 6: The status "Sleeping" is not a status you can import. Use one of: Active, Grace period, Lapsed, Suspended, Archived.',
+      'Row 7: The joined date "15/01/2026" is not a valid date. Write it as YYYY-MM-DD, like 2026-01-31.',
+      'Row 8: The joined date "2026-02-30" is not a valid date. Write it as YYYY-MM-DD, like 2026-01-31.',
+      "Row 9: The expiry date is before the joined date.",
     ]);
     expect(result.ok && result.candidates).toEqual([]);
   });
@@ -100,14 +100,14 @@ describe("prepareMemberImport: row checks", () => {
   it("refuses values that are too long", () => {
     const result = prepare([`${"x".repeat(201)},long@example.com,Regular,${"9".repeat(51)},,,`]);
     expect(messages(result)).toEqual([
-      "Row 2: name is longer than 200 characters",
-      "Row 2: batch is longer than 50 characters",
+      "Row 2: The name is longer than 200 characters.",
+      "Row 2: The batch is longer than 50 characters.",
     ]);
   });
 
   it("skips blank lines but keeps counting rows", () => {
     const result = prepare(["Ana Sample,ana@example.com,Regular,,,,", "", ",,,,,,", "Cora Sample,,Regular,,,,"]);
-    expect(messages(result)).toEqual(["Row 5: email is missing"]);
+    expect(messages(result)).toEqual(["Row 5: The email is missing."]);
     expect(result.ok && result.totalRows).toBe(2);
   });
 });
@@ -115,7 +115,7 @@ describe("prepareMemberImport: row checks", () => {
 describe("prepareMemberImport: duplicates", () => {
   it("flags an email that is already in the org (any case) and does not import it", () => {
     const result = prepare(["Ana Sample,ANA@Example.com,Regular,,,,", "Ben Sample,ben@example.com,Regular,,,,"], ["ana@example.com"]);
-    expect(messages(result)).toEqual(["Row 2: duplicate: a member with this email is already in the organization"]);
+    expect(messages(result)).toEqual(["Row 2: A member of this organization already uses this email."]);
     expect(result.ok && result.candidates.map((c) => c.email)).toEqual(["ben@example.com"]);
     expect(result.ok && result.issues[0].kind).toBe("duplicate");
   });
@@ -128,9 +128,9 @@ describe("prepareMemberImport: duplicates", () => {
       "Ana Third,ana@example.com,Gold,,,,",
     ]);
     expect(messages(result)).toEqual([
-      "Row 2: duplicate: the same email is also on rows 4, 5",
-      "Row 4: duplicate: the same email is also on rows 2, 5",
-      "Row 5: duplicate: the same email is also on rows 2, 4",
+      "Row 2: The same email is also on rows 4 and 5, so none of these rows were imported.",
+      "Row 4: The same email is also on rows 2 and 5, so none of these rows were imported.",
+      "Row 5: The same email is also on rows 2 and 4, so none of these rows were imported.",
     ]);
     expect(result.ok && result.candidates.map((c) => c.row)).toEqual([3]);
   });
@@ -138,9 +138,9 @@ describe("prepareMemberImport: duplicates", () => {
   it("still flags an in-file duplicate when the other row has errors", () => {
     const result = prepare(["Ana Sample,ana@example.com,Regular,,,,", "Ana Again,ana@example.com,Platinum,,,,"]);
     expect(messages(result)).toEqual([
-      "Row 2: duplicate: the same email is also on row 3",
-      'Row 3: level "Platinum" was not found (use Regular, Gold)',
-      "Row 3: duplicate: the same email is also on row 2",
+      "Row 2: The same email is also on row 3, so neither row was imported.",
+      'Row 3: The level "Platinum" does not exist in this organization. Use one of: Regular, Gold.',
+      "Row 3: The same email is also on row 2, so neither row was imported.",
     ]);
     expect(result.ok && result.candidates).toEqual([]);
   });
@@ -226,10 +226,10 @@ describe("buildImportReport", () => {
     ]);
     expect(report).toMatchObject({ totalRows: 5, imported: 1, duplicates: 2, errors: 2 });
     expect(report.lines.map((l) => l.text)).toEqual([
-      "Row 3: email is missing",
-      "Row 4: duplicate: a member with this email is already in the organization",
-      'Row 5: not saved: The level "Gold" is full: it allows at most 10 members.',
-      "Row 6: duplicate: a member with this email is already in the organization",
+      "Row 3: The email is missing.",
+      "Row 4: A member of this organization already uses this email.",
+      'Row 5: Not saved: The level "Gold" is full: it allows at most 10 members.',
+      "Row 6: A member of this organization already uses this email.",
     ]);
   });
 });

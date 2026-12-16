@@ -205,6 +205,24 @@ export function memberListHref(
 }
 
 /** Clicking the active column flips the direction; another column starts ascending. */
+/** How each sort order reads to screen readers: "sorted A to Z", "sorted earliest first". */
+export const MEMBER_SORT_DIRECTION_LABELS: Record<MemberSort, Record<SortDirection, string>> = {
+  name: { asc: "A to Z", desc: "Z to A" },
+  member_no: { asc: "lowest first", desc: "highest first" },
+  expires_on: { asc: "earliest first", desc: "latest first" },
+};
+
+/**
+ * Screen reader text after a sortable column's name (MEM-05-4): its current order, if any, and what
+ * activating the link does. "Name" + ", sorted A to Z. Activate to sort Z to A."
+ */
+export function sortHeaderDescription(current: MemberListParams, sort: MemberSort): string {
+  const labels = MEMBER_SORT_DIRECTION_LABELS[sort];
+  const next = nextSortChange(current, sort);
+  const now = current.sort === sort ? `sorted ${labels[current.dir]}` : "not sorted";
+  return `, ${now}. Activate to sort ${labels[next.dir]}.`;
+}
+
 export function nextSortChange(current: MemberListParams, sort: MemberSort): Pick<MemberListParams, "sort" | "dir"> {
   if (current.sort === sort) return { sort, dir: current.dir === "asc" ? "desc" : "asc" };
   return { sort, dir: "asc" };

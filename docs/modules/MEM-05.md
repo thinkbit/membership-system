@@ -42,6 +42,14 @@
 - `supabase/tests/member_records_security.test.sql` (55 checks): see "SQL tests".
 - `e2e/member-records-import-export.spec.ts`: an owner imports a 5-row CSV with one bad row (impossible date), sees "4 members imported out of 5 rows." and "Row 4: joined date … is not a date like 2026-01-31", filters the table to the new members (status Grace period; an older lapsed member is hidden), exports them and checks the file: header, exactly 4 rows, and the formula-like name and batch escaped.
 
+## Stage 4: Polish (MEM-05-4)
+
+- **Import report wording**: every line is a sentence that names the row and the problem: "Row 4: The email is missing.", "Row 3: The level "Platinum" does not exist in this organization. Use one of: Regular, Gold.", "Row 7: The joined date "15/01/2026" is not a valid date. Write it as YYYY-MM-DD, like 2026-01-31.", "Row 2: The same email is also on rows 4 and 5, so none of these rows were imported.", "Row 6: A member of this organization already uses this email." Database messages read "Not saved: …". Each line starts with an **Error** or **Duplicate** badge (text, read as "Error: Row 4: …").
+- **Import report fixes** found by axe: the "Duplicate" label used `text-warning`, which fails contrast on white (now an outline badge; "Error" is a destructive badge), and the scrolling list of rows was not reachable by keyboard (now focusable with a focus ring).
+- **Sortable headers**: each header link has an accessible name that starts with its visible label, then the current order and what activating it does ("Name, sorted A to Z. Activate to sort Z to A.", "Expiry date, not sorted. Activate to sort earliest first."), from `sortHeaderDescription()` in `member-list.ts`; the `th` keeps `aria-sort`. Previously it said "sorted ascending. Click to reverse."
+- **Checks**: `e2e/member-records-a11y.spec.ts` (axe at 375 px and 1440 px, light and dark, on the members table empty / full / filtered / no results, member page, edit form and its error state, import page and its report; no sideways scroll; at 375 px member number, name (with email) and status stay visible; at 1440 px all six columns fit; search, status filter, sorting and paging by keyboard only).
+- README.md has the module's "Member records (MEM-05)" section.
+
 ## SQL tests
 
 - `members_table.test.sql`: members table access (officers of the org only, another org's member id is not found), search and filters, and that each page query takes under 1 second with 1,235 members. It loads `supabase/seeds/members_bulk.sql` itself.

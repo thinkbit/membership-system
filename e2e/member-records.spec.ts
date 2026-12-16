@@ -70,15 +70,15 @@ test("owner imports members from CSV, exports the filtered list and suspends a m
   await page.getByRole("button", { name: "Import members" }).click();
   const report = page.getByRole("list", { name: "Rows not imported" });
   await expect(page.getByText("2 members imported out of 5 rows.")).toBeVisible();
-  await expect(report).toContainText("Row 4: email is missing");
-  await expect(report).toContainText("Row 5: duplicate: the same email is also on row 6");
-  await expect(report).toContainText("Row 6: duplicate: the same email is also on row 5");
+  await expect(report).toContainText("Row 4: The email is missing.");
+  await expect(report).toContainText("Row 5: The same email is also on row 6, so neither row was imported.");
+  await expect(report).toContainText("Row 6: The same email is also on row 5, so neither row was imported.");
 
   // The same file again: the imported emails are now duplicates of existing members.
   await chooseFile("members-again.csv");
   await page.getByRole("button", { name: "Import members" }).click();
   await expect(page.getByText("0 members imported out of 5 rows.")).toBeVisible();
-  await expect(report).toContainText("Row 2: duplicate: a member with this email is already in the organization");
+  await expect(report).toContainText("Row 2: A member of this organization already uses this email.");
 
   // Search, then export exactly the matching members.
   await page.goto(`/o/${slug}/members`);
