@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ArrowDown, ArrowUp, ArrowUpDown, SearchX, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, SearchX, Upload, Users } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { FilterBar, Pagination } from "@/components/list";
@@ -13,12 +13,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { canExportMembers, canImportMembers } from "@/lib/domain/member-edit";
 import {
   canViewMembers,
   formatMemberDate,
   MEMBER_SEARCH_MAX_LENGTH,
   MEMBER_SORT_LABELS,
   memberListHref,
+  memberListSearchParams,
   memberRangeLabel,
   memberTotalPages,
   nextSortChange,
@@ -51,12 +53,40 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
   const levelName = new Map(levels.map((l) => [l.id, l.name]));
   const totalPages = memberTotalPages(result.total);
   const isFiltered = Boolean(query.q || query.status || query.levelId);
+  const canImport = canImportMembers(org.access);
+  // The export gets the same search, filters and sort as the table (never the page number).
+  const exportQuery = memberListSearchParams({ ...query, page: 1 }).toString();
+  const exportHref = `${basePath}/export${exportQuery ? `?${exportQuery}` : ""}`;
+  const showExport = canExportMembers(org.access) && !result.error && result.total > 0;
 
   return (
     <Page>
       <PageHeader
         title="Members"
         description={`Everyone with a membership record in ${org.name}${org.access === "platform_admin" ? " (read-only)." : "."}`}
+        actions={
+          canImport || showExport ? (
+            <>
+              {canImport && (
+                <Button asChild>
+                  <Link href={`${basePath}/import`}>
+                    <Upload aria-hidden="true" />
+                    Import CSV
+                  </Link>
+                </Button>
+              )}
+              {showExport && (
+                <Button asChild variant="outline">
+                  {/* A plain link: the route handler answers with a file download. */}
+                  <a href={exportHref} download>
+                    <Download aria-hidden="true" />
+                    {isFiltered ? `Export ${result.total.toLocaleString("en-PH")} to CSV` : "Export CSV"}
+                  </a>
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
       />
 
       <FilterBar
@@ -105,8 +135,25 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
         {query.dir !== "asc" && <input type="hidden" name="dir" value={query.dir} />}
       </FilterBar>
 
+      {rawQuery.export === "failed" && (
+        <Notice tone="error" title="We could not export the members">
+          Nothing was downloaded. Check your connection, then try the export again.
+        </Notice>
+      )}
+
       {result.error ? (
-        <Notice tone="error">{result.error}</Notice>
+        <Notice
+          tone="error"
+          title="We could not load the members"
+          action={
+            <Button asChild variant="outline">
+              {/* A full page load, so the list is read again from the database. */}
+              <a href={memberListHref(basePath, query)}>Try again</a>
+            </Button>
+          }
+        >
+          Check your connection, then try again.
+        </Notice>
       ) : result.total === 0 ? (
         isFiltered ? (
           <EmptyState
@@ -120,7 +167,18 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
             }
           />
         ) : (
-          <EmptyState icon={Users} title="No members yet" description="Approved applications and imports appear here." />
+          <EmptyState
+            icon={Users}
+            title="No members yet"
+            description="Approved applications and imported members appear here."
+            action={
+              canImport ? (
+                <Button asChild>
+                  <Link href={`${basePath}/import`}>Import members from CSV</Link>
+                </Button>
+              ) : undefined
+            }
+          />
         )
       ) : (
         <>

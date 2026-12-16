@@ -149,6 +149,15 @@ export function applyMemberListQuery<Q extends MemberQueryBuilder<Q>>(
   params: MemberListParams,
   pageSize = MEMBER_PAGE_SIZE,
 ): Q {
+  const { from, to } = memberPageRange(params.page, pageSize);
+  return applyMemberListFilters(query, orgId, params).range(from, to);
+}
+
+/**
+ * Org scope, filters, search and sorting without paging: the same rows as the table, all pages
+ * (the CSV export pages through them itself).
+ */
+export function applyMemberListFilters<Q extends MemberQueryBuilder<Q>>(query: Q, orgId: string, params: MemberListParams): Q {
   let q = query.eq("org_id", orgId);
   if (params.status) q = q.eq("status", params.status);
   if (params.levelId) q = q.eq("level_id", params.levelId);
@@ -159,10 +168,7 @@ export function applyMemberListQuery<Q extends MemberQueryBuilder<Q>>(
   const ascending = params.dir === "asc";
   q = q.order(MEMBER_SORT_COLUMNS[params.sort], { ascending, nullsFirst: false });
   if (params.sort !== "name") q = q.order("full_name", { ascending: true });
-  q = q.order("id", { ascending: true });
-
-  const { from, to } = memberPageRange(params.page, pageSize);
-  return q.range(from, to);
+  return q.order("id", { ascending: true });
 }
 
 /**
