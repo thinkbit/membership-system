@@ -297,3 +297,82 @@ describe("importMembersCsv", () => {
     expect(state.report).toBeUndefined();
   });
 });
+
+/*
+ * MEM-05-3 (Test): the stage's security checks, run against the same fakes. A member calling any
+ * write action gets 403 before anything is read; the import refuses non-CSV files, files over 2 MB
+ * and files over 5,000 rows (the real caps are stricter: 1 MB and 1,000 rows) before the database.
+ */
+describe("MEM-05-3 security checks", () => {
+  const rowsCsv = (n: number) =>
+    ["full_name,email,level", ...Array.from({ length: n }, (_, i) => `Member ${i},m${i}@example.com,Regular`)].join("\n");
+
+  it("gives a member 403 on every member records action, without reading or writing", async () => {
+    orgs.access = "member";
+    const { getMember, getOrgMemberEmailKeys } = await import("@/lib/members");
+    await expect(saveMemberDetails("sample-alumni", MEMBER, {}, detailsForm())).rejects.toThrow(/403/);
+    await expect(saveMemberStatus("sample-alumni", MEMBER, {}, statusForm("suspended"))).rejects.toThrow(/403/);
+    await expect(importMembersCsv("sample-alumni", {}, form({ file: csvFile(rowsCsv(1)) }))).rejects.toThrow(/403/);
+    expect(getMember).not.toHaveBeenCalled();
+    expect(getOrgMemberEmailKeys).not.toHaveBeenCalled();
+    expect(db.updates).toEqual([]);
+    expect(db.rpcs).toEqual([]);
+  });
+
+  it("refuses a file over 2 MB before reading it", async () => {
+    const big = csvFile(`full_name,email,level\n${"Ana Sample,ana@example.com,Regular\n".repeat(80_000)}`);
+    expect(big.size).toBeGreaterThan(2_000_000);
+    const state = await importMembersCsv("sample-alumni", {}, form({ file: big }));
+    expect(state.error).toMatch(/larger than 1 MB/);
+    expect(state.report).toBeUndefined();
+    expect(db.rpcs).toEqual([]);
+  });
+
+  it("refuses a file over 5,000 rows (and over the 1,000-row cap) without saving any row", async () => {
+    for (const n of [5_001, 1_001]) {
+      const state = await importMembersCsv("sample-alumni", {}, form({ file: csvFile(rowsCsv(n)) }));
+      expect(state.error).toMatch(/more than 1,000 members/);
+    }
+    expect(db.rpcs).toEqual([]);
+  });
+
+  it("accepts exactly 1,000 rows", async () => {
+    db.rpcData = [];
+    const state = await importMembersCsv("sample-alumni", {}, form({ file: csvFile(rowsCsv(1_000)) }));
+    expect(state.error).toBeUndefined();
+    expect((db.rpcs[0].args.p_rows as unknown[]).length).toBe(1_000);
+  });
+
+  // Fix: members.xls used to pass because browsers report it as application/vnd.ms-excel.
+  it("refuses an Excel file even when its type looks like CSV", async () => {
+    const xls = csvFile(rowsCsv(2), "members.xls", "application/vnd.ms-excel");
+    const state = await importMembersCsv("sample-alumni", {}, form({ file: xls }));
+    expect(state.error).toMatch(/Choose a \.csv file/);
+    expect(db.rpcs).toEqual([]);
+  });
+
+  it("still accepts a .csv that Windows reports as application/vnd.ms-excel", async () => {
+    db.rpcData = [];
+    const state = await importMembersCsv("sample-alumni", {}, form({ file: csvFile(rowsCsv(2), "members.csv", "application/vnd.ms-excel") }));
+    expect(state.error).toBeUndefined();
+    expect(db.rpcs).toHaveLength(1);
+  });
+
+  // Fix: a binary file saved as .csv reached the database, which refuses NUL characters, so the
+  // whole import failed with a generic error.
+  it("refuses a binary file named .csv before the database", async () => {
+    const binary = csvFile(`full_name,email,level\nAna\u0000Sample,ana@example.com,Regular\n`);
+    const state = await importMembersCsv("sample-alumni", {}, form({ file: binary }));
+    expect(state.error).toMatch(/not a CSV text file/);
+    expect(db.rpcs).toEqual([]);
+  });
+
+  it("never echoes database error details to the user", async () => {
+    db.rpcError = { code: "42501", message: "permission denied for table members (secret detail)" };
+    const state = await importMembersCsv("sample-alumni", {}, form({ file: csvFile(rowsCsv(1)) }));
+    expect(JSON.stringify(state)).not.toMatch(/permission denied|secret detail/);
+    db.rpcError = { code: "XX000", message: "internal: org a0000000 row data" };
+    const status = await saveMemberStatus("sample-alumni", MEMBER, {}, statusForm("suspended"));
+    expect(JSON.stringify(status)).not.toMatch(/internal|row data/);
+  });
+});
