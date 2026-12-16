@@ -283,6 +283,6 @@ test("a confirmed ₱500.00 payment raises dues collected; reports fill in; memb
   await expect(page.getByRole("heading", { level: 3, name: "No renewals were due in the last 12 months" })).toBeVisible();
   await expect(page.locator('[data-bucket="0-30"]')).toContainText("₱250.00");
   await expect(page.getByRole("heading", { level: 3, name: "No new or lapsed members in the last 12 months" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to today" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Show today" })).toBeVisible();
   await expectAccessible(page, "dashboard with a report date");
 });
