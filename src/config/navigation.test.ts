@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -17,6 +17,12 @@ function pageFiles(dir: string): string[] {
   });
 }
 
+/** URL path of a page file: route groups like (app) or (dashboard) are not part of the URL. */
+function routeOf(file: string): string {
+  const segments = path.relative(APP_DIR, path.dirname(file)).split(path.sep);
+  return `/${segments.filter((s) => s && !/^\(.+\)$/.test(s)).join("/")}`;
+}
+
 describe("navigation config", () => {
   it("maps every item to a real module key (MEM-01..MEM-10)", () => {
     for (const item of allItems) {
@@ -26,9 +32,9 @@ describe("navigation config", () => {
   });
 
   it("has a page for every sidebar item", () => {
+    const appRoutes = pageFiles(path.join(APP_DIR, "(app)")).map(routeOf);
     for (const item of [...MEMBER_NAV, ...ADMIN_NAV]) {
-      const routeFile = item.href === "/" ? "(app)/page.tsx" : `(app)${item.href}/page.tsx`;
-      expect(existsSync(path.join(APP_DIR, routeFile)), item.href).toBe(true);
+      expect(appRoutes, item.href).toContain(item.href);
     }
   });
 

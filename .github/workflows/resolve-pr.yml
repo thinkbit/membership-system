@@ -1,0 +1,112 @@
+name: Resolve PR conflicts
+
+# Started by "Keep PRs up to date" (or by hand: Actions -> Resolve PR conflicts -> Run workflow)
+# when an open PR no longer merges cleanly with main. Claude merges main into the PR branch,
+# resolves the conflicts following CLAUDE.md, runs the checks and pushes. If it cannot, the PR
+# gets the needs-update label and a comment for the builder.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number"
+        required: true
+      branch:
+        description: "PR branch"
+        required: true
+      files:
+        description: "Conflicting files (for the note to the builder)"
+        required: false
+        default: ""
+
+concurrency:
+  group: resolve-pr-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: vars.UPDATE_PRS != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ inputs.pr }}
+      BRANCH: ${{ inputs.branch }}
+    steps:
+      - name: Check the PR is still an open team PR on that branch
+        run: |
+          ok=$(gh pr view "$PR" --repo "$REPO" --json state,headRefName,isCrossRepository \
+            --jq '.state == "OPEN" and .headRefName == env.BRANCH and (.isCrossRepository | not)')
+          [ "$ok" = "true" ] || { echo "PR #$PR is not an open team PR on $BRANCH; nothing to do."; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Claude resolves the conflicts
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # "Keep PRs up to date" starts this workflow as the github-actions bot.
+          allowed_bots: "github-actions"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ inputs.pr }}
+            BRANCH: ${{ inputs.branch }}
+            FILES IN CONFLICT: ${{ inputs.files }}
+
+            This pull request no longer merges cleanly with main. Bring it up to date. Do nothing else.
+
+            1. Read CLAUDE.md, especially "Avoiding merge conflicts".
+            2. Run `git fetch origin main && git merge origin/main` and resolve every conflict.
+               Keep BOTH sides' intent: main's merged work stays exactly as it is; this PR's changes are
+               re-applied on top. Typical cases:
+               - Two lists or export blocks gained lines: keep all lines.
+               - Two tasks created the same page or function: keep main's version and add this PR's
+                 behaviour to it without removing anything main has.
+               - A migration file shares its number with one on main: rename this PR's migration to
+                 the current UTC time (`date -u +%Y%m%d%H%M%S`) and update every reference.
+               - package-lock.json: take main's file, then run `npm install` to add this PR's packages.
+               - README: move this PR's module notes to docs/modules/<KEY>.md.
+            3. Run `npm ci`, then `npm run lint && npm run typecheck && npm test && npm run build`
+               and fix anything the merge broke.
+            4. Commit with the message "chore: merge main into ${{ inputs.branch }} (conflicts resolved)"
+               and push to the same branch: `git push origin HEAD:${{ inputs.branch }}`.
+            5. Post one short PR comment with `gh pr comment ${{ inputs.pr }}` listing each
+               conflicting file and how you resolved it.
+            If you cannot resolve a conflict without guessing what the builder wanted, do not push:
+            run `git merge --abort` and post a PR comment explaining which files need the builder.
+          claude_args: '--allowedTools "Bash(git:*),Bash(npm:*),Bash(npx:*),Bash(date:*),Bash(gh pr comment:*),Bash(gh pr view:*),Read,Edit,Write,Grep,Glob" --max-turns 80'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000
+          ALLOWED_EMAIL_DOMAIN: example.com
+
+      - name: Label the PR for the builder if it still conflicts
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          git fetch origin main "$BRANCH"
+          if git merge-base --is-ancestor origin/main "origin/$BRANCH"; then
+            gh pr edit "$PR" --repo "$REPO" --remove-label needs-update >/dev/null 2>&1 || true
+            echo "#$PR is up to date with main."
+          else
+            gh label create needs-update --repo "$REPO" --color B3261E \
+              --description "Conflicts with main; the builder must update the branch" >/dev/null 2>&1 || true
+            gh pr edit "$PR" --repo "$REPO" --add-label needs-update
+            gh pr comment "$PR" --repo "$REPO" --body "This PR conflicts with \`main\` and could not be updated automatically. Files in conflict: $FILES. Builder: ask your Claude session to \`git merge origin/main\`, resolve the conflicts following CLAUDE.md, run the checks and push to this branch."
+          fi

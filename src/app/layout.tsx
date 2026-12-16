@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 
 import { Toaster } from "@/components/ui/sonner";
 import { APP_DESCRIPTION, APP_NAME } from "@/config/app";
+import { THEME_INIT_SCRIPT } from "@/lib/ui/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,7 +17,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full">
+    // suppressHydrationWarning: the theme script adds the `dark` class before React hydrates.
+    <html lang="en" className="h-full" suppressHydrationWarning>
+      <head>
+        {/* Applies the saved light/dark choice before the first paint (no white flash). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full">
         {children}
         <Toaster richColors closeButton />

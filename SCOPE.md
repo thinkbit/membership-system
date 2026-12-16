@@ -35,7 +35,7 @@ The stage-by-stage goals are in each GitHub issue (`[MEM-03-2]` = module MEM-03,
 Website builder, accounting/GL, live online payments, real email sending (all email goes to the `outbox` table), native mobile app, CPD tracking.
 
 ## Tech
-- Next.js (App Router) + TypeScript + Tailwind + shadcn/ui, deployed on Vercel
+- Next.js (App Router) + TypeScript + Tailwind + shadcn/ui, deployed on Netlify (production from the `release` branch)
 - Supabase: schema `membership`, Auth, Storage, RLS on every table
 - Multi-tenant: every org's rows carry `org_id`; RLS + helper functions (`has_org_role`, `is_org_member`) keep orgs apart. Officers per org: `owner`, `admin`, `treasurer`. Platform admins via `user_roles`.
 - The data foundation is pre-built: `organizations`, `profiles`, `org_roles`, `membership_levels`, `members`, `member_status_history`, `applications`, `custom_fields`, `invoices`, `payments`, `receipts`, `announcements`, `outbox`, `audit_log`, `org_counters` (see README "Data model"). Use `next_number()` for member, invoice and receipt numbers. Money is integer centavos.

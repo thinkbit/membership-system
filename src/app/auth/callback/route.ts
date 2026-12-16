@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { claimMemberships } from "@/lib/auth/claim";
 import { isAllowedEmailDomain } from "@/lib/auth/email-domain";
 import { getAllowedEmailDomain } from "@/lib/env";
 import { safeNextPath } from "@/lib/routes";
@@ -26,6 +27,8 @@ export async function GET(request: NextRequest) {
     await supabase.auth.signOut();
     return toLogin("domain");
   }
+
+  await claimMemberships(supabase);
 
   return NextResponse.redirect(new URL(next, request.url));
 }

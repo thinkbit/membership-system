@@ -21,6 +21,11 @@ describe("otpSchema", () => {
     expect(otpSchema.parse("1234567890")).toBe("1234567890");
   });
 
+  it("accepts a pasted code with dashes or line breaks", () => {
+    expect(otpSchema.parse("123-456")).toBe("123456");
+    expect(otpSchema.parse(" 123456\n")).toBe("123456");
+  });
+
   it("rejects letters and wrong lengths", () => {
     for (const bad of ["12345", "12345678901", "12a456", ""]) {
       expect(otpSchema.safeParse(bad).success, bad).toBe(false);

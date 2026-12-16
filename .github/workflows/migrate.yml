@@ -1,0 +1,114 @@
+# Applies new database migrations to the production Supabase project
+# whenever the `release` branch changes (that is, when a release PR is merged).
+#
+# Needs one repo secret: SUPABASE_DB_URL, the "Session pooler" connection string
+# from Supabase (Connect button), with the database password filled in.
+# GitHub runners have no IPv6, so the direct db.<ref>.supabase.co address will not work.
+#
+# Both apps share one Supabase project, so applied migrations are tracked per app
+# in ops.applied_migrations (a private schema, not exposed through the API).
+# Migrations older than BASELINE_BEFORE were applied by deploy/supabase-setup.sql
+# and are recorded without running them again.
+name: Migrate production database
+
+on:
+  push:
+    branches: [release]
+    paths: ["supabase/migrations/**", ".github/workflows/migrate.yml"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list the migrations that would run"
+        type: boolean
+        default: true
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release
+
+      - name: Install psql
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          psql --version
+
+      - name: Apply pending migrations
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          APP: ${{ github.event.repository.name }}
+          BASELINE_BEFORE: "20261208000000"
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DB_URL:-}" ]; then
+            echo "::error::Repo secret SUPABASE_DB_URL is not set. See deploy/SUPABASE-NETLIFY.md, section E."
+            exit 1
+          fi
+          export PGCONNECT_TIMEOUT=20
+          q() { psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+          q <<'SQL'
+          create schema if not exists ops;
+          revoke all on schema ops from public;
+          do $$ begin
+            if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on schema ops from anon, authenticated; end if;
+          end $$;
+          create table if not exists ops.applied_migrations (
+            app text not null,
+            version text not null,
+            name text not null,
+            applied_at timestamptz not null default now(),
+            primary key (app, version)
+          );
+          SQL
+
+          applied=$(q -At -v app="$APP" <<'SQL'
+          select version from ops.applied_migrations where app = :'app';
+          SQL
+          )
+
+          pending=()
+          for f in $(ls supabase/migrations/*.sql | sort); do
+            name=$(basename "$f"); version=${name%%_*}
+            if ! [[ "$name" =~ ^[0-9]{14}_[a-z0-9_]+\.sql$ ]]; then echo "::error::Bad migration file name: $name"; exit 1; fi
+            grep -qx "$version" <<<"$applied" && continue
+            if [[ "$version" < "$BASELINE_BEFORE" ]]; then
+              echo "Baseline (already applied by supabase-setup.sql): $name"
+              [ "$DRY_RUN" = "true" ] || q -v app="$APP" -v version="$version" -v name="$name" <<'SQL'
+          insert into ops.applied_migrations (app, version, name) values (:'app', :'version', :'name') on conflict do nothing;
+          SQL
+              continue
+            fi
+            pending+=("$f")
+          done
+
+          if [ ${#pending[@]} -eq 0 ]; then
+            echo "Database is up to date. Nothing to apply."
+            echo "### Database is up to date" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "### Migrations for $APP" >> "$GITHUB_STEP_SUMMARY"
+          for f in "${pending[@]}"; do
+            name=$(basename "$f"); version=${name%%_*}
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Would apply: $name"; echo "- would apply \`$name\`" >> "$GITHUB_STEP_SUMMARY"; continue
+            fi
+            echo "Applying: $name"
+            # One transaction per file: the migration and its record succeed together or not at all.
+            { cat "$f"; printf '\ninsert into ops.applied_migrations (app, version, name) values (%s, %s, %s);\n' \
+                "'$APP'" "'$version'" "'$name'"; } | q -1 -f -
+            echo "- applied \`$name\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "Done."

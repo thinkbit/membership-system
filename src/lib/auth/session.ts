@@ -15,15 +15,27 @@ export type CurrentUser = {
 };
 
 /**
- * Returns the signed-in user with their role, or null. Server-only.
- * Cached per request, so calling it from several components costs one lookup.
+ * The Supabase auth user, validated by the Auth server (not just the cookie), or null.
+ * getUser() fails once the session was ended, e.g. by "Sign out on all devices" in another
+ * browser, so every page that calls requireUser() treats that browser as signed out.
+ * Cached per request.
  */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+export const getAuthUser = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  return user ?? null;
+});
+
+/**
+ * Returns the signed-in user with their role, or null. Server-only.
+ * Cached per request, so calling it from several components costs one lookup.
+ */
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const user = await getAuthUser();
   if (!user?.email) return null;
+  const supabase = await createClient();
 
   // Defense in depth: the callback already rejects other domains.
   if (!isAllowedEmailDomain(user.email, getAllowedEmailDomain())) return null;

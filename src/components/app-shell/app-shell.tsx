@@ -1,13 +1,23 @@
 import Link from "next/link";
 
+import { ThemeToggle } from "@/components/theme-toggle";
 import { APP_NAME, APP_SHORT_NAME } from "@/config/app";
 import type { CurrentUser } from "@/lib/auth/session";
 import { MobileNav } from "./mobile-nav";
+import { OrgSwitcher, type SwitcherOrg } from "./org-switcher";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
 
 /** Header + role-based sidebar (sheet on mobile) + main content area. */
-export function AppShell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
+export function AppShell({
+  user,
+  orgs,
+  children,
+}: {
+  user: CurrentUser;
+  orgs: SwitcherOrg[];
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -30,9 +40,11 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
             {APP_NAME.charAt(0)}
           </span>
           <span className="hidden sm:inline">{APP_NAME}</span>
-          <span className="sm:hidden">{APP_SHORT_NAME}</span>
+          <span className="sr-only sm:hidden">{APP_SHORT_NAME}</span>
         </Link>
-        <div className="ml-auto">
+        <OrgSwitcher orgs={orgs} />
+        <div className="ml-auto flex items-center gap-1">
+          <ThemeToggle />
           <UserMenu name={user.name} email={user.email} avatarUrl={user.avatarUrl} role={user.role} />
         </div>
       </header>

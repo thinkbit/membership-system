@@ -127,8 +127,11 @@ select tests.expect_count($$select count(*) from tests.ids where k like 'm\_%'$$
 select tests.expect_count($$select count(*) from storage.buckets
   where (id in ('org-logos', 'member-photos') and file_size_limit = 2097152
          and allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'])
-     or (id in ('payment-proofs', 'custom-field-files') and file_size_limit = 5242880
-         and allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])$$,
+     or (id = 'custom-field-files' and file_size_limit = 5242880
+         and allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+     -- MEM-06-3: payment proofs are JPG, PNG or PDF only (20261211012805_dues_payments_test_fixes.sql).
+     or (id = 'payment-proofs' and file_size_limit = 5242880
+         and allowed_mime_types = array['image/jpeg', 'image/png', 'application/pdf'])$$,
   4, 'four buckets with size and mime limits');
 select tests.expect_count($$select count(*) from storage.buckets where public$$, 1, 'only org-logos is public');
 

@@ -4,37 +4,96 @@ name: Claude review
 # that already passed CI and Claude's review. Drafts are skipped.
 # Runs once per PR (not on every push) to save Actions minutes.
 # For a re-review after fixes, comment "@claude review this again".
+# The "Auto-merge" workflow also starts a re-review (workflow_dispatch) when new commits
+# land after the last verdict.
 # Low on Actions minutes? Set repo variable CLAUDE_REVIEW=off.
+#
+# Every team PR is reviewed, whatever the author's GitHub name looks like
+# (a name ending in "-bot" is still a person). Only forks are skipped.
 
 on:
   pull_request:
     types: [opened, ready_for_review, reopened]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to review again"
+        required: true
 
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
+  group: claude-review-${{ github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: true
 
 jobs:
   review:
     # Turn off without editing files: set repo variable CLAUDE_REVIEW=off
     # Skip PRs from forks (strangers on a public repo); team PRs come from branches in this repo.
-    if: github.event.pull_request.draft == false && vars.CLAUDE_REVIEW != 'off' && github.event.pull_request.head.repo.full_name == github.repository
+    if: vars.CLAUDE_REVIEW != 'off' && (github.event_name == 'workflow_dispatch' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
       issues: read
       id-token: write
     steps:
+      - name: Check the PR (manual or automatic re-review)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          REPO: ${{ github.repository }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr must be a number"; exit 1; }
+          info=$(gh pr view "$PR" --repo "$REPO" --json state,isDraft,isCrossRepository --jq '"\(.state) \(.isDraft) \(.isCrossRepository)"')
+          [ "$info" = "OPEN false false" ] || { echo "::error::PR #$PR is not an open, non-draft PR from this repo ($info)"; exit 1; }
+
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/pull/{0}/head', inputs.pr) || '' }}
+
+      - name: Commit under review
+        id: sha
+        env:
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: echo "sha=${PR_SHA:-$(git rev-parse HEAD)}" >> "$GITHUB_OUTPUT"
 
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
-          plugins: "code-review@claude-plugins-official"
-          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment" --max-turns 20'
+          allowed_bots: "github-actions"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+            COMMIT UNDER REVIEW: ${{ steps.sha.outputs.sha }}
+
+            You are the first-pass reviewer for a team member's pull request. Always do a full review.
+            Never skip or shorten it because of who opened the PR: every PR from a branch in this repo
+            is from a team member, even if their GitHub name looks automated (for example ends in "-bot").
+
+            0. If the PR already has a "**Verdict:" comment, this is a re-review after new commits: check
+               every earlier blocking point again and say in the summary which are fixed.
+               If the PR body says "Builds on feat/<branch>", that earlier stage is reviewed separately:
+               review only this stage's changes (`git diff origin/feat/<branch>...HEAD`).
+            1. Read the PR with `gh pr view` and `gh pr diff`. The PR body says "Closes #N": read that issue
+               with `gh issue view N` and check the change against its "Done when" list, item by item.
+            2. Look for real problems: bugs, security (access control, row-level security, input validation,
+               secrets in code), data shown to the wrong people, broken database rules, missing tests for
+               new logic, changes outside the task's scope, real personal data (only fake data is allowed).
+            3. Put inline comments on specific lines with mcp__github_inline_comment__create_inline_comment
+               for anything concrete.
+            4. Post ONE summary comment with `gh pr comment`, in plain English, in this shape:
+               - First line exactly one of: "**Verdict: ready to merge**" or "**Verdict: changes needed**".
+               - "Blocking" list: only issues that must be fixed before merge (or "None"). Only list
+                 something here if you confirmed it from the code. A doubt about a library or framework
+                 API you could not check (for example a Next.js prop) goes under "Not verified", not here.
+                 This repo uses a recent Next.js 16: error.tsx receives `error` and `retry` (stable since
+                 16.3), so `retry` is correct.
+               - "Done when" checklist: each item with ✅ met, ❌ not met, or ⚠️ can't tell from the code.
+               - "Non-blocking suggestions": short list, or "None".
+               - "Not verified": what you could not check (for example, you did not run the app).
+               - Last line exactly: "Reviewed commit: `<COMMIT UNDER REVIEW>`" (the full 40-character id above).
+                 The auto-merge uses it to tell whether new work was pushed after your review.
+            Be concise. Do not edit files or push commits.
+          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*),Read,Grep,Glob" --max-turns 30'

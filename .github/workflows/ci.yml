@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  # Lets the "Keep PRs up to date" workflow re-run CI after it merges main into a PR branch.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}

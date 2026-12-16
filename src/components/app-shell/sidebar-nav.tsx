@@ -20,7 +20,7 @@ export function SidebarNav({ role, onNavigate }: SidebarNavProps) {
     <nav aria-label="Main" className="flex flex-col gap-6 p-3">
       {getNavSections(role).map((section) => (
         <div key={section.title}>
-          <p className="px-3 pb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="px-3 pb-2 text-xs font-medium text-muted-foreground">
             {section.title}
           </p>
           <ul className="flex flex-col gap-1">

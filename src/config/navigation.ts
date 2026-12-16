@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Layers,
   Mail,
+  Megaphone,
   Receipt,
   UserRound,
   Users,
@@ -75,6 +76,13 @@ export const MEMBER_NAV: NavItem[] = [
     taskKey: "MEM-06",
     description: "Open invoices and GCash or bank-transfer proof upload.",
     related: ["MEM-07"],
+  },
+  {
+    title: "Announcements",
+    href: "/announcements",
+    icon: Megaphone,
+    taskKey: "MEM-09",
+    description: "Announcements your organizations sent you.",
   },
 ];
 
