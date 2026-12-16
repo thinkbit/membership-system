@@ -25,6 +25,7 @@ const TEMPLATE_LABELS: Record<string, string> = {
   "org.template": "Email template",
   announcement: "Announcement",
   "renewal.reminder": "Renewal reminder",
+  "renewal.board_reminder": "Renewal reminder (renewals board)",
   "application.approved": "Application approved",
   "application.rejected": "Application not approved",
   "payment.confirmed": "Payment confirmed",

@@ -143,3 +143,48 @@ Migration `20261216045427_renewals_polish.sql`: pure helpers `format_plain_date(
 - Vitest `src/lib/domain/renewals-polish.test.ts`: `formatPlainDate()`, the reminder subject and text (same text as the SQL function), old payloads rendered from raw fields, non-reminder payloads ignored, the status explanations. `grace-lapse.test.ts` and `grace-lapse-dates.test.ts` check the new reasons.
 - Playwright `e2e/renewals-a11y.spec.ts` (local stack; runs only "today's" job for its own org, so it is safe on a shared local stack): axe at 375 px and 1440 px on the Renewals page, members list, a lapsed member's page, officer invoices, the member's invoices and dashboard; the reminder shows ₱500.00 and the expiry as "31 Dec 2026"; plain reasons; Grace and Lapsed explained; no sideways scrolling. `e2e/renewals-grace-lapse.spec.ts` checks the new reasons.
 
+
+## Stretch (MEM-07-5)
+
+### Renewals board
+
+**`/o/[slug]/renewals/board`** (button **Renewals board** on the Renewals page): who to remind, as of today in Manila, in three lists with their counts. The lists sit side by side from `lg` and stack on phones; each list is a region named by its heading, and the heading carries the count ("In grace period 3 members"), so the count stays with its list at 375 px.
+
+| List | Who | Mirrors |
+|---|---|---|
+| **Due in the next 30 days** | `active`, level not lifetime, `expires_on` from today to today + 30 days (the members the daily job handles; a member expiring today is included) | `isDueForRenewal()` |
+| **In grace period** | status `grace` | |
+| **Lapsed this month** | status `lapsed` and the latest change to `lapsed` in `member_status_history` falls in today's Manila calendar month (00:00 Manila on the 1st counts; 23:59 Manila on the last day of last month does not) | |
+
+Each member shows member number, name (link to the member), level, expiry date ("16 Dec 2026") and the **open amount** in ₱: the balance of their open invoices (amount minus confirmed payments; pending and rejected payments, paid, void and waived invoices do not count). Lists are sorted by expiry date, then name. Empty lists show an empty state; `loading.tsx`, `error.tsx` and a load-error notice cover the other states.
+
+### One-click reminder to a list
+
+- Owners and admins see one button per list that names its audience: **Send reminder to 12 members in grace**, **Send reminder to 1 member due in the next 30 days**, **Send reminder to 3 members who lapsed this month** (disabled when the list is empty). It opens a confirmation dialog (`ConfirmDialog`: Cancel first and focused, focus returns to the button).
+- Confirming calls the server action `sendBoardReminders(slug, segment)`: it checks the session and the owner/admin role of the org from the slug (403 otherwise), validates the segment with zod (`due` / `grace` / `lapsed`), sends nothing else, then calls `rpc("send_renewal_board_reminders")`. The database picks the members (same rules, today in Manila) and their addresses from the member rows, and queues **one outbox row per member** (`template = 'renewal.board_reminder'`, status `queued`; payload: `segment`, `member_id`, `member_name`, `member_no`, `level_name`, `expires_on`, `open_amount_centavos`, `org_name`, `subject`, `text`). The screen announces the count ("3 reminder emails queued for members in grace. They are in the Outbox; no real email is sent."). Errors show a plain message without database details.
+- Sending again queues another reminder for each member (the dialog says so). One audit row `renewals.board_reminder` per send with the segment, the day and the count.
+- The email, as the member reads it (₱ with 2 decimals, dates as "1 Mar 2031"):
+  - subject: `Reminder: your <org> membership ends on 15 Mar 2031` (due), `Reminder: your <org> membership is in its grace period`, `Your <org> membership has lapsed`;
+  - text: greeting, the membership with level and member number and what happened ("ends on …" / "ended on … and is now in its grace period" / "has lapsed. It ended on …"), `Amount still open: ₱1,500.50. You can pay it from your member page.` (or a line asking them to contact the org when nothing is open), and the org's name.
+- **Treasurers** and **platform admins** see the board read-only (no buttons, a note that only owners and admins can send); **members** get 403.
+
+Rules in TypeScript: `src/lib/domain/renewals-board.ts` (`boardSegment`, `openAmountCentavos`, `buildBoardLists`, button and message wording, `boardReminderSubject` / `boardReminderText`, `canViewRenewalsBoard`, `canSendBoardReminders`). Loader: `src/lib/renewals-board.ts` (reads under the caller's RLS).
+
+### Database
+
+Migration `20261216064121_renewals_board.sql` (no new table):
+
+| Function | Use |
+|---|---|
+| `renewal_board_segment(status, level_period, expires_on, lapsed_at, today)` | Pure: the list a member is in, or null. Mirrors `boardSegment()` |
+| `renewal_board_members(org, today)` | Internal (service role only): the three lists with level, expiry, email and open amount |
+| `renewal_board_reminder_subject()`, `renewal_board_reminder_text()` | The email; mirror `boardReminderSubject()` / `boardReminderText()` |
+| `send_renewal_board_reminders(p_org, p_segment) → integer` | Owner/admin of the org: queues one reminder per member in the list today (Manila); audit `renewals.board_reminder`. 42501 for anyone else (treasurer, member, platform admin, another org), 22023 for an unknown segment |
+
+The outbox viewer labels the rows "Renewal reminder (renewals board)".
+
+### Tests
+
+- Vitest `src/lib/domain/renewals-board.test.ts`: the list rules (expiring today, 30 vs 31 days out, expired but still active, lifetime, suspended/archived/pending, year end; grace; lapsed this month, **lapsed last month**, the Manila month boundary on both sides, a year earlier, no recorded lapse, December vs January), open amounts, sorting, button and message wording, the email text (same as the SQL), roles. `src/app/(app)/o/[slug]/renewals/board/actions.test.ts`: owner/admin queue each segment; treasurer, member, platform admin, unknown or malformed slug get 403; unknown segments refused; no address, member or date sent; empty list, error messages.
+- SQL `supabase/tests/renewals_board.test.sql`: the same list cases, the lists of one org on fixed days (expiring today in, 31 days out, lifetime and lapsed last month out; February vs March lapses), open amount after confirmed payments, the email text, sending (one queued row per member to the member's own address, stored text, audit rows with counts), refusals for treasurer, member, platform admin, another org's admin and anon, unknown segment, internal function not callable.
+- Playwright `e2e/renewals-board.spec.ts` (local stack): counts and member details in the three lists, stacked at 375 px with the counts visible and three columns at 1440 px, axe on the board and the confirmation dialog at both widths, Cancel queues nothing, confirming queues exactly one outbox row for the member in grace and announces it, treasurer read-only, member 403.

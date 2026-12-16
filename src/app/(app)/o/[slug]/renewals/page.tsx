@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { forbidden, notFound } from "next/navigation";
-import { CalendarClock, History, Hourglass, Mail } from "lucide-react";
+import Link from "next/link";
+import { CalendarClock, History, Hourglass, LayoutGrid, Mail } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
 import { Page, PageHeader, PageSection } from "@/components/page";
 import { TextLink } from "@/components/text-link";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { graceLeftLabel, lapsesOn, orgGraceDays } from "@/lib/domain/grace-lapse";
 import { formatManilaDate } from "@/lib/domain/member-list";
 import { MEMBER_STATUS_LABELS } from "@/lib/domain/member-status";
@@ -85,6 +87,15 @@ export default async function RenewalsPage({ params }: PageProps<"/o/[slug]/rene
       <PageHeader
         title="Renewals"
         description={`Every day just after midnight (Manila time) the renewal job creates a renewal invoice for each active member whose membership ends in the next ${RENEWAL_LOOKAHEAD_DAYS} days, and emails a reminder 30 days before, 7 days before and on the expiry date. ${graceRule} Paying the renewal makes them active again. Lifetime levels, suspended and archived members are skipped. Running it again the same day changes nothing.`}
+        actions={
+          // MEM-07-5: the board with one-click reminders per list.
+          <Button asChild variant="outline">
+            <Link href={`/o/${org.slug}/renewals/board`}>
+              <LayoutGrid aria-hidden="true" />
+              Renewals board
+            </Link>
+          </Button>
+        }
       />
       {canManageOrganization(org.access) && (
         <p className="text-sm text-muted-foreground">

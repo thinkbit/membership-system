@@ -1207,6 +1207,17 @@ export type Database = {
         Args: { org: string };
         Returns: Json;
       };
+      // MEM-07-5: owner/admin queue one board reminder per member in a renewals board list
+      // (today in Manila). Returns the number queued. 42501 for anyone else, 22023 for an unknown segment.
+      send_renewal_board_reminders: {
+        Args: { p_org: string; p_segment: "due" | "grace" | "lapsed" };
+        Returns: number;
+      };
+      // MEM-07-5: pure rule, mirrors boardSegment() in src/lib/domain/renewals-board.ts.
+      renewal_board_segment: {
+        Args: { status: string; level_period: string; expires_on: string | null; lapsed_at: string | null; today: string };
+        Returns: "due" | "grace" | "lapsed" | null;
+      };
       // MEM-07-1: the daily all-org job. Service role / pg_cron only.
       run_renewals: {
         Args: { run_on?: string | null };
