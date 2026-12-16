@@ -17,7 +17,7 @@ import {
 } from "@/lib/domain/member-edit";
 import {
   buildImportReport,
-  IMPORT_MAX_BYTES,
+  checkImportFile,
   parseImportDbResults,
   prepareMemberImport,
   type ImportReport,
@@ -206,12 +206,9 @@ export async function importMembersCsv(slug: string, _prev: ImportFormState, for
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file to import." };
   const fileName = file.name.slice(0, 120);
-  if (file.size > IMPORT_MAX_BYTES) {
-    return { error: "The file is larger than 1 MB. Split it into smaller files and import each one.", fileName };
-  }
-  if (!/\.csv$/i.test(file.name) && !/^text\/(csv|plain)$|^application\/vnd\.ms-excel$/.test(file.type)) {
-    return { error: "Choose a .csv file. In Excel or Google Sheets, use “Save as” or “Download” → CSV.", fileName };
-  }
+  // Size, then extension/type, before the file is read.
+  const fileError = checkImportFile(file);
+  if (fileError) return { error: fileError, fileName };
 
   let text: string;
   try {

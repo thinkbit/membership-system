@@ -24,7 +24,26 @@
 - `membership.update_member_membership(p_org, p_member, p_status, p_reason, p_joined_on, p_expires_on)`: SECURITY DEFINER, owner/admin/treasurer of the org only. Lifecycle check (23514, hint `invalid_transition`), reason required when the status changes (hint `reason_required`), dates order (hint `dates_order`), gives a member number when the new status needs one. The reason reaches `member_status_history` through the existing trigger.
 - `membership.import_members(p_org, p_rows)`: SECURITY DEFINER, owner/admin only, max 1,000 rows (54000). Each row is its own sub-transaction; existing emails are reported as `duplicate`; member numbers come from the org counter (`SAA-00042`); history reason "Imported from CSV". Name, email, level and batch edits are plain updates under the existing RLS and `members_guard_update` (treasurers refused). Audit rows come from the existing `members_audit` trigger.
 
+## Stage 3: Test (MEM-05-3)
+
+### Security review of the module's own code
+- Every write action (`saveMemberDetails`, `saveMemberStatus`, `importMembersCsv`) checks the caller's role for the org from the slug before reading the request or the database; a member, a platform admin or an outsider gets 403 (`forbidden()`). The export route returns 403 for members and platform admins and 404 for an org the caller cannot see, before reading any member.
+- Every input is validated on the server: form values with zod, URL params with `parseMemberListParams()` (sort and direction from a whitelist, status from the enum, level must be a UUID, page 1 to 10,000, search text stripped to safe characters). The org always comes from the slug, never from the request, and every query starts with `org_id = <that org>`; a crafted `org_id`, sort column or PostgREST filter in the URL is ignored.
+- Errors shown to users are fixed, plain messages; database errors are logged by code only and never returned.
+- Import file limits on the server: 1 MB and 1,000 rows (stricter than the 2 MB / 5,000 rows the stage asks for, so those are refused too).
+
+### Fixes (each with a test that fails without it)
+- **Non-CSV files**: the import accepted any file name when the browser reported a CSV-like type, so `members.xls` (reported as `application/vnd.ms-excel`) was read as text. Now `checkImportFile()` in `member-import.ts` requires a `.csv` or `.txt` name (or, for a name without an extension, a CSV/text type). Tests: `checkImportFile` cases in `member-import.test.ts`, "refuses an Excel file…" in `actions.test.ts`.
+- **Binary files named .csv**: text with NUL characters reached `import_members`, which Postgres refuses, so the whole import failed with a generic error. `prepareMemberImport()` now refuses it up front ("This is not a CSV text file…"). Tests: "refuses text with NUL characters", "refuses a binary file named .csv before the database".
+
+### Tests added
+- `src/app/(app)/o/[slug]/members/export/route.test.ts`: who may export (owner/admin/treasurer 200; member and platform admin 403; unknown org 404, no query run), the exact export columns, a UTF-8 BOM, formula escaping (`=`, `+`, `-`, `@` get a leading apostrophe), and crafted params (`org_id`, unknown sort columns, a filter smuggled in `status`/`level`/`q`, another org's level id, `page`) never reach another column or org.
+- `actions.test.ts` ("MEM-05-3 security checks"): a member gets 403 on all three actions with nothing read or written; files over 2 MB and over 5,000 (and 1,000) rows refused before the database; exactly 1,000 rows accepted; database error text never returned.
+- `supabase/tests/member_records_security.test.sql` (55 checks): see "SQL tests".
+- `e2e/member-records-import-export.spec.ts`: an owner imports a 5-row CSV with one bad row (impossible date), sees "4 members imported out of 5 rows." and "Row 4: joined date … is not a date like 2026-01-31", filters the table to the new members (status Grace period; an older lapsed member is hidden), exports them and checks the file: header, exactly 4 rows, and the formula-like name and batch escaped.
+
 ## SQL tests
 
 - `members_table.test.sql`: members table access (officers of the org only, another org's member id is not found), search and filters, and that each page query takes under 1 second with 1,235 members. It loads `supabase/seeds/members_bulk.sql` itself.
 - `member_records_complete.test.sql`: import (owner only, duplicates by email in any case, bad rows reported while the rest import, history row with importer, 1,000-row cap) and status/dates changes (treasurer allowed, invalid transitions, missing reason, bad dates refused, other orgs and members refused, treasurer still cannot edit name/email/batch, member number assigned on activation).
+- `member_records_security.test.sql` (MEM-05-3): an org A owner/treasurer reads, updates and deletes no org B member or history (and a crafted org B level filter finds nothing); a member reads only their own member row and all of their own history, and cannot change their own status, dates, email or level or call the import/status functions; a treasurer changes status and dates (directly and through `update_member_membership`) but is refused name, email, level and batch; owner, treasurer, another org's admin, the member, a platform admin and anon are all refused insert, update and delete on `member_status_history`; anon reads no member or history.
