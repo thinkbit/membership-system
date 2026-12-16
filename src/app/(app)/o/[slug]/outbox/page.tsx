@@ -63,7 +63,7 @@ export default async function OutboxPage({ params, searchParams }: PageProps<"/o
         title="Outbox"
         description="Every email the app has produced for this organization: template emails, announcements, renewal reminders, payment and application notices. Open one to read it as the member would."
       />
-      <Notice tone="info" role="none" title="These emails are simulated.">
+      <Notice tone="info" role="none" title="These emails are simulated and never sent.">
         Nothing in the outbox is ever sent to a real inbox. &ldquo;Queued&rdquo; means the app wrote the email here instead
         of sending it.
       </Notice>

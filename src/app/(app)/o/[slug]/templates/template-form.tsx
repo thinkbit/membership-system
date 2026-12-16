@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 
 import { saveTemplate, type TemplateFormState, type TemplateFormValues } from "@/app/(app)/o/[slug]/templates/actions";
 import { EmailPreview } from "@/components/communications/email-preview";
+import { MergeFieldPicker } from "@/components/communications/merge-field-picker";
 import { FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,8 +13,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   findUnknownMergeFields,
-  MERGE_FIELD_LABELS,
-  MERGE_FIELDS,
   mergeFieldToken,
   renderMergeFields,
   SAMPLE_MERGE_VALUES,
@@ -129,16 +128,11 @@ function TemplateFields({
         <FieldError id="body" message={errors.body} />
       </div>
 
-      <div id="merge-fields-hint" className="space-y-1 text-xs text-muted-foreground">
-        <p>Plain text. Merge fields are filled in for each member:</p>
-        <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          {MERGE_FIELDS.map((field) => (
-            <li key={field}>
-              <code className="font-mono text-foreground">{mergeFieldToken(field)}</code> {MERGE_FIELD_LABELS[field].label}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <p id="merge-fields-hint" className="text-xs text-muted-foreground">
+        Plain text. Merge fields such as {mergeFieldToken("name")} are filled in for each member.
+      </p>
+
+      <MergeFieldPicker targetId="body" targetLabel="Email text" />
 
       <div className="space-y-2">
         <h2 className="text-sm font-medium">Preview with example values</h2>

@@ -35,7 +35,7 @@ export default async function AdminOutboxPage() {
         title="Outbox"
         description="Emails the app produced in every organization, read-only. Open an organization to read its emails."
       />
-      <Notice tone="info" role="none" title="These emails are simulated.">
+      <Notice tone="info" role="none" title="These emails are simulated and never sent.">
         Nothing in the outbox is ever sent to a real inbox.
       </Notice>
 
