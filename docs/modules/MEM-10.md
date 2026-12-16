@@ -56,3 +56,30 @@ Code: loaders `src/lib/reports.ts` (zod-checked results), rules mirrored in `src
 - Playwright: `e2e/dashboard-reports.spec.ts`: a new org's owner sees the three sections with their empty states and the retention formula, no error, axe clean and no sideways scroll at 375 px and 1440 px.
 
 Demo note: the fake seed data has no member who joined in the last 12 months and no paid renewals, so on the seed orgs the chart shows only the seed lapses (30 days ago) and retention is 0%.
+
+## Test (MEM-10-3)
+
+### Report date (`?asOf=YYYY-MM-DD`)
+
+- Above the reports, a "Report date" field (GET form, defaults to today in Manila) moves the new-vs-lapsed chart, the retention rate and dues ageing to an earlier day. The KPI cards and "Members by status" always show today.
+- Checked on the server by `parseReportDate()` (`src/lib/domain/reports.ts`): a real calendar date from 1 January 2000 to today. Anything else (an impossible date like `2026-02-30`, text, a future date, a repeated parameter) shows a plain error under the field ("… Showing today's figures instead.") and the reports use today; the page never crashes. The checked date is passed to the database functions as `as_of`.
+
+### Security review
+
+| Check | Where |
+|---|---|
+| Report data only for officers and platform admins, on the server: the page loads the KPIs and reports only when `canViewDashboard(org.access)`; a member gets the plain org page (Members and Levels counts, HTTP 200, as MEM-02's sign-in test expects) with no KPI, report or report-date form. Every report function refuses members with 42501, which the API answers with **HTTP 403**. | `dashboard/page.test.tsx`, `dashboard_reports_security.test.sql`, `e2e/dashboard-reports-flow.spec.ts` |
+| Org isolation: the org id comes from the org loaded by slug for the signed-in user (not part of it: 404); query-string values cannot change it. A crafted org id sent straight to the API (another org, a random uuid, null) gets 42501 / HTTP 403 from every report function. Org A's figures do not change when Org B gets lapses, overdue invoices and confirmed payments, and direct reads of Org B rows return nothing. | same |
+| Platform admin: reads every figure of every org (same numbers as the owner) but cannot insert, update or delete members, status history, invoices, payments or the organization, and the write RPCs refuse; the report functions are `STABLE` and `SECURITY INVOKER`, so they cannot write. | `dashboard_reports_security.test.sql` |
+| Errors: a failed or malformed report shows "This report could not be loaded. Refresh the page to try again." (KPIs: "Some numbers could not be loaded. Refresh to try again."); SQL, SQLSTATE, table names and other orgs' names go to the server log only. | `src/lib/reports.test.ts` |
+| Inputs: the only input is the report date (above). There are no report server actions or API routes of this module. | `reports.test.ts`, `page.test.tsx` |
+
+### Fix
+
+- **Retention rate rounding**: `formatPercent()` rounded 2,499 of 2,500 to "100%" and 1 of 2,500 to "0%". Only exactly all or none now shows 100% / 0%; anything between is 0.1%–99.9%. Test: `src/lib/domain/reports.test.ts` ("never rounds a partial rate to 0% or 100%").
+
+### Tests added
+
+- `supabase/tests/dashboard_reports_security.test.sql` (49 checks): sections above, on the seed orgs plus fresh fake Org B rows and a fake platform admin.
+- Vitest: `src/lib/reports.test.ts` (loader arguments, `as_of`, plain errors), `src/app/(app)/o/[slug]/dashboard/page.test.tsx` (who gets the reports, org id, report date), more cases in `src/lib/domain/reports.test.ts` (ageing at 30, 31, 60 and 61 days from real dates across month, year and leap-day ends; retention on a small org; `parseReportDate`; `manilaNoon`).
+- Playwright `e2e/dashboard-reports-flow.spec.ts`, run on the local stack: a member's ₱500.00 GCash payment is confirmed and "Dues collected this month" (and this year) rise by exactly ₱500.00; the chart counts the new member; the member sees no report and gets HTTP 403 from the report API, as does the owner with another org's id; with backdated fake invoices (written with the local service role key, test setup only) retention shows 100% (1 of 1) and ageing a ₱250.00 invoice 31–60 days overdue, axe clean with no sideways scroll at 375 px and 1440 px; `?asOf=2026-02-30` shows the plain error; an earlier report date moves every report.
