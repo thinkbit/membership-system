@@ -9,6 +9,7 @@ import { formatMemberDate } from "@/lib/domain/member-list";
 import type { ExpiryTone } from "@/lib/domain/member-portal";
 import { cardAvailability } from "@/lib/domain/membership-card";
 import { isInGoodStanding, type MemberStatus } from "@/lib/domain/member-status";
+import { memberStatusExplanation } from "@/lib/domain/member-status-explanation";
 import type { PortalMembership } from "@/lib/member-portal";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,7 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
   const hasCard = cardAvailability(summary.status, m.memberNo).kind === "card";
   // MEM-08-5: only when the org has turned its directory on; it is for members in good standing.
   const hasDirectory = m.directoryEnabled && isInGoodStanding(summary.status);
+  const statusExplanation = memberStatusExplanation(summary.status, "member");
 
   return (
     <Card>
@@ -73,6 +75,10 @@ export function MembershipSummary({ membership: m, linkTitle = false, headingLev
             <dt className="text-xs font-medium text-muted-foreground">Status</dt>
             <dd>
               <Badge variant={STATUS_VARIANTS[summary.status]}>{summary.statusLabel}</Badge>
+              {/* MEM-07-4: Grace and Lapsed come with a plain sentence, never colour alone. */}
+              {statusExplanation && (
+                <span className="mt-1 block text-xs break-words text-muted-foreground">{statusExplanation}</span>
+              )}
             </dd>
           </div>
           <div className="space-y-1">
