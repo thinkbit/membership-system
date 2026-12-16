@@ -56,7 +56,7 @@ test("owner imports 5 rows with one bad row, filters to the new members and expo
   await expect(page.getByText("1 row with errors skipped.")).toBeVisible();
   const report = page.getByRole("list", { name: "Rows not imported" });
   await expect(report.getByRole("listitem")).toHaveCount(1);
-  await expect(report).toContainText('Row 4: joined date "2026-13-01" is not a date like 2026-01-31');
+  await expect(report).toContainText('Row 4: The joined date "2026-13-01" is not a valid date. Write it as YYYY-MM-DD, like 2026-01-31.');
 
   // All five members are in the table; filter to the four new ones (Grace period).
   await page.goto(`/o/${slug}/members`);
