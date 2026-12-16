@@ -306,3 +306,63 @@ export function manilaNoon(date: IsoDate): Date {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d, 12 - 8));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Plain notes for thin data (MEM-10-4)
+// ---------------------------------------------------------------------------------------------
+
+/** Below this many members due to renew, the retention rate gets a "small numbers" note. */
+export const RETENTION_SMALL_SAMPLE = 20;
+
+/**
+ * One or two plain sentences under the retention rate when the numbers are easy to misread:
+ * nobody renewed yet, or so few members were due that one renewal moves the rate a lot.
+ * Null when the rate speaks for itself.
+ */
+export function retentionNote(renewed: number, due: number): string | null {
+  retentionRate(renewed, due); // validates the counts
+  if (due === 0) return null;
+  const notes: string[] = [];
+  if (renewed === 0) {
+    notes.push(
+      due === 1
+        ? "The member whose membership ended has not paid for the next period yet (or is still in the grace period)."
+        : `None of the ${due.toLocaleString("en-PH")} members whose membership ended has paid for the next period yet (members still in the grace period count as not renewed).`,
+    );
+  }
+  if (due < RETENTION_SMALL_SAMPLE) {
+    const step = formatPercent(1 / due).replace("%", "");
+    notes.push(
+      due === 1
+        ? "Only 1 member was due to renew, so the rate is either 0% or 100%."
+        : `Only ${due.toLocaleString("en-PH")} members were due to renew, so each renewal moves the rate by about ${step} percentage points.`,
+    );
+  }
+  return notes.length > 0 ? notes.join(" ") : null;
+}
+
+/**
+ * Plain sentences under the new-vs-lapsed chart that explain sparse data: no one joined, no one
+ * lapsed, or most months are empty. Empty array when every month has something.
+ */
+export function memberFlowNotes(rows: readonly MemberFlowMonth[]): string[] {
+  if (rows.length === 0 || isMemberFlowEmpty(rows)) return [];
+  const totalNew = rows.reduce((s, r) => s + r.newMembers, 0);
+  const totalLapsed = rows.reduce((s, r) => s + r.lapsedMembers, 0);
+  const emptyMonths = rows.filter((r) => r.newMembers === 0 && r.lapsedMembers === 0).length;
+  const notes: string[] = [];
+  if (totalNew === 0) {
+    notes.push("No one joined in these 12 months. A member counts as new in the month their first payment is confirmed.");
+  }
+  if (totalLapsed === 0) {
+    notes.push("No one lapsed in these 12 months. A member lapses when the grace period ends without payment.");
+  }
+  if (emptyMonths > 0) {
+    notes.push(
+      emptyMonths === 1
+        ? "1 month had no new or lapsed members, so it has no bars."
+        : `${emptyMonths} of the ${rows.length} months had no new or lapsed members, so they have no bars.`,
+    );
+  }
+  return notes;
+}

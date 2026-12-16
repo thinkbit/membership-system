@@ -74,7 +74,7 @@ describe("report loaders call the database for the server's org only", () => {
   });
 
   it("pass the checked report date as as_of", async () => {
-    await getMemberFlow(ORG_A, "2026-11-30");
+    await getMemberFlow(ORG_A, { asOf: "2026-11-30" });
     await getRetention(ORG_A, "2026-11-30");
     await getDuesAgeing(ORG_A, "2026-11-30");
     expect(db.rpcs.map((r) => r.args)).toEqual([
@@ -89,7 +89,7 @@ describe("report loaders call the database for the server's org only", () => {
       data: [{ month: "2026-11-01", new_members: 2, lapsed_members: 1 }],
       error: null,
     });
-    const result = await getMemberFlow(ORG_A, "2026-11-30");
+    const result = await getMemberFlow(ORG_A, { asOf: "2026-11-30" });
     expect(result.error).toBeNull();
     expect(result.data).toHaveLength(12);
     expect(result.data![0].month).toBe("2025-12-01");

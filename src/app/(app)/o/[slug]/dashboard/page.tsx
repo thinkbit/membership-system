@@ -54,18 +54,26 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
     supabase.from("membership_levels").select("id", { count: "exact", head: true }).eq("org_id", org.id),
   ]);
 
+  // Officers and read-only platform admins also see the KPI sections (MEM-10).
+  const showKpis = canViewDashboard(org.access);
+
   const stats = [
     {
       label: "Members",
       value: members.count ?? 0,
       icon: Users,
+      note: showKpis ? "Everyone on the member list, whatever their status." : null,
       href: canViewMembers(org.access) ? `/o/${org.slug}/members` : null,
     },
-    { label: "Membership levels", value: levels.count ?? 0, icon: Layers, href: `/o/${org.slug}/levels` },
+    {
+      label: "Membership levels",
+      value: levels.count ?? 0,
+      icon: Layers,
+      note: showKpis ? "Every level, archived ones included." : null,
+      href: `/o/${org.slug}/levels`,
+    },
   ];
 
-  // Officers and read-only platform admins also see the KPI sections (MEM-10).
-  const showKpis = canViewDashboard(org.access);
   const now = new Date();
   const kpis = showKpis ? await getDashboardKpis(org.id, now) : null;
   const { year } = manilaDateParts(now);
@@ -88,20 +96,21 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {stats.map(({ label, value, icon: Icon, href }) => (
+        {stats.map(({ label, value, icon: Icon, note, href }) => (
           <Card key={label}>
             <CardHeader>
               <CardDescription className="flex items-center gap-2">
                 <Icon aria-hidden="true" className="size-4" />
                 {label}
               </CardDescription>
-              <CardTitle className="text-3xl">{value}</CardTitle>
+              <CardTitle className="text-3xl tabular-nums">{count(value)}</CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
+            <CardContent className="space-y-1 text-sm text-muted-foreground">
+              {note && <p>{note}</p>}
               {href ? (
                 <TextLink href={href}>View {label.toLowerCase()}</TextLink>
               ) : (
-                <>In {org.name} only.</>
+                <p>In {org.name} only.</p>
               )}
             </CardContent>
           </Card>
@@ -121,19 +130,19 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
                 icon={CalendarClock}
                 label={`Renewals due in ${RENEWAL_WINDOW_DAYS} days`}
                 value={count(kpis.renewalsDue)}
-                note={`Active members expiring ${formatShortDate(kpis.renewalWindow.from)} – ${formatShortDate(kpis.renewalWindow.to)}`}
+                note={`Active members whose membership ends ${formatShortDate(kpis.renewalWindow.from)} – ${formatShortDate(kpis.renewalWindow.to)} (today and the next ${RENEWAL_WINDOW_DAYS - 1} days).`}
               />
               <KpiCard
                 icon={Wallet}
                 label="Dues collected this month"
                 value={kpis.duesThisMonth === null ? "—" : formatPhp(kpis.duesThisMonth)}
-                note={`Confirmed payments, ${formatPeriodMonth(now)}`}
+                note={`Payments confirmed in ${formatPeriodMonth(now)} (Manila time). Proofs waiting for review are not counted.`}
               />
               <KpiCard
                 icon={Wallet}
                 label="Dues collected this year"
                 value={kpis.duesThisYear === null ? "—" : formatPhp(kpis.duesThisYear)}
-                note={`Confirmed payments, ${year}`}
+                note={`Payments confirmed from 1 January ${year} to today (Manila time).`}
               />
             </div>
           </section>
@@ -146,7 +155,7 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
                 Members by status
               </span>
             }
-            description={`${count(kpis.totalMembers)} in total`}
+            description={`${count(kpis.totalMembers)} in total. Each member is counted once, under their current status.`}
           >
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {kpis.byStatus.map(({ status, count: n }) => (
@@ -187,7 +196,7 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
               {reportDate.asOf ? (
                 <>
                   {" "}
-                  · <TextLink href={`/o/${org.slug}/dashboard`}>Back to today</TextLink>
+                  · <TextLink href={`/o/${org.slug}/dashboard`}>Show today</TextLink>
                 </>
               ) : (
                 " (today)"
@@ -234,7 +243,7 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
 type ReportProps = { orgId: string; asOf: IsoDate | null };
 
 async function MemberFlowReport({ orgId, asOf }: ReportProps) {
-  return <MemberFlowWidget result={await getMemberFlow(orgId, asOf)} />;
+  return <MemberFlowWidget result={await getMemberFlow(orgId, { asOf })} />;
 }
 
 async function RetentionReport({ orgId, asOf }: ReportProps) {
