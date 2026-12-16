@@ -1287,6 +1287,24 @@ export type Database = {
           due_on: string;
         }[];
       };
+      // MEM-05-2: owner/admin/treasurer. Status (lifecycle rules, reason required when it
+      // changes) and membership dates in one call; gives a member number when the status needs one.
+      update_member_membership: {
+        Args: {
+          p_org: string;
+          p_member: string;
+          p_status: MemberStatus;
+          p_reason: string | null;
+          p_joined_on: string | null;
+          p_expires_on: string | null;
+        };
+        Returns: Json;
+      };
+      // MEM-05-2: owner/admin. Inserts up to 1,000 validated CSV rows; one result per row.
+      import_members: {
+        Args: { p_org: string; p_rows: Json };
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;
