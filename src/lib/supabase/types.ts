@@ -1094,6 +1094,23 @@ export type Database = {
         Args: { org: string; period_start: string; period_end: string };
         Returns: number;
       };
+      // MEM-10-2: officer dashboard reports (as_of defaults to today in Asia/Manila).
+      dashboard_member_flow: {
+        Args: { org: string; as_of?: string | null };
+        Returns: { month: string; new_members: number; lapsed_members: number }[];
+      };
+      dashboard_retention: {
+        Args: { org: string; as_of?: string | null };
+        Returns: { window_start: string; window_end: string; due_members: number; renewed_members: number }[];
+      };
+      dashboard_dues_ageing: {
+        Args: { org: string; as_of?: string | null };
+        Returns: { bucket: "0-30" | "31-60" | "over-60"; invoice_count: number; total_centavos: number }[];
+      };
+      dashboard_assert_viewer: {
+        Args: { org: string };
+        Returns: undefined;
+      };
       // MEM-04-2: owner/admin approve or reject. Returns ApplicationDecisionResult.
       review_application: {
         Args: { application: string; decision: "approve" | "reject"; notes?: string | null };
