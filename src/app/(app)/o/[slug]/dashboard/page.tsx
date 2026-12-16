@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CalendarClock, Layers, Users, Wallet } from "lucide-react";
+import { Suspense } from "react";
+import { BarChart3, CalendarCheck, CalendarClock, Layers, ReceiptText, Users, Wallet } from "lucide-react";
 
 import { Notice } from "@/components/notice";
 import { Page, PageHeader, PageSection } from "@/components/page";
+import {
+  DuesAgeingWidget,
+  MemberFlowWidget,
+  ReportSkeleton,
+  RetentionWidget,
+} from "@/components/reports/report-widgets";
 import { TextLink } from "@/components/text-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -17,6 +24,7 @@ import { canViewMembers } from "@/lib/domain/member-list";
 import { MEMBER_STATUS_LABELS } from "@/lib/domain/member-status";
 import { formatPhp } from "@/lib/domain/money";
 import { getDashboardKpis } from "@/lib/dashboard";
+import { getDuesAgeing, getMemberFlow, getRetention } from "@/lib/reports";
 import { accessLabel, getOrganizationBySlug } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
@@ -136,9 +144,65 @@ export default async function OrgDashboardPage({ params }: PageProps<"/o/[slug]/
               ))}
             </dl>
           </PageSection>
+
+          {/* MEM-10-2 reports: each loads (and can fail or be empty) on its own. */}
+          <PageSection
+            id="member-flow"
+            title={<SectionTitle icon={BarChart3}>New and lapsed members</SectionTitle>}
+            description="Per month for the last 12 months (Manila time). New = joined that month; lapsed = grace period ended without payment."
+          >
+            <Suspense fallback={<ReportSkeleton variant="chart" label="Loading new and lapsed members…" />}>
+              <MemberFlowReport orgId={org.id} />
+            </Suspense>
+          </PageSection>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <PageSection id="retention" title={<SectionTitle icon={CalendarCheck}>Retention rate</SectionTitle>}>
+              <Suspense fallback={<ReportSkeleton variant="stat" label="Loading retention rate…" />}>
+                <RetentionReport orgId={org.id} />
+              </Suspense>
+            </PageSection>
+
+            <PageSection
+              id="dues-ageing"
+              title={<SectionTitle icon={ReceiptText}>Dues ageing</SectionTitle>}
+              description="Unpaid invoices past their due date, by days overdue."
+            >
+              <Suspense fallback={<ReportSkeleton variant="buckets" label="Loading dues ageing…" />}>
+                <DuesAgeingReport orgId={org.id} />
+              </Suspense>
+            </PageSection>
+          </div>
         </>
       )}
     </Page>
+  );
+}
+
+async function MemberFlowReport({ orgId }: { orgId: string }) {
+  return <MemberFlowWidget result={await getMemberFlow(orgId)} />;
+}
+
+async function RetentionReport({ orgId }: { orgId: string }) {
+  return <RetentionWidget result={await getRetention(orgId)} />;
+}
+
+async function DuesAgeingReport({ orgId }: { orgId: string }) {
+  return <DuesAgeingWidget result={await getDuesAgeing(orgId)} />;
+}
+
+function SectionTitle({
+  icon: Icon,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      <Icon aria-hidden="true" className="size-5" />
+      {children}
+    </span>
   );
 }
 
