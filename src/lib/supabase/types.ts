@@ -998,6 +998,49 @@ export type Database = {
           },
         ];
       };
+      // MEM-09-1: email templates per org (owners/admins write; platform admins read). Subject and
+      // body may only use the merge fields {{name}}, {{level}}, {{expiry}}, {{amount}}, {{org}}.
+      email_templates: {
+        Row: {
+          id: string;
+          org_id: string;
+          name: string;
+          subject: string;
+          body: string;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          name: string;
+          subject: string;
+          body: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          org_id?: string;
+          name?: string;
+          subject?: string;
+          body?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "email_templates_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       public_organizations: {
@@ -1304,6 +1347,20 @@ export type Database = {
       import_members: {
         Args: { p_org: string; p_rows: Json };
         Returns: Json;
+      };
+      // MEM-09-1: owner/admin. Renders a template for one member of the same org and queues one
+      // outbox row (template "org.template"). Returns the outbox id.
+      queue_template_email: {
+        Args: { p_template: string; p_member: string };
+        Returns: string;
+      };
+      render_merge_fields: {
+        Args: { t: string; vals: Json };
+        Returns: string;
+      };
+      email_template_unknown_fields: {
+        Args: { t: string };
+        Returns: string[];
       };
     };
     Enums: {
