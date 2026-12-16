@@ -108,3 +108,32 @@ Seeded sample announcements (sent before this module) have no recipient rows and
 - `supabase/tests/communications_announcements.test.sql` (50 checks): the segment filter with the unit-test fixtures, drafts (column grants, unknown merge field), who may send (treasurer, Org B admin, member, platform admin, anon refused), one outbox and recipient row per member with rendered text, a second send refused without new rows, 0 recipients and another org's level refused without writes, a sent announcement cannot be edited or deleted, members see only what they received (never drafts), recipient rows are private.
 - Vitest: `src/lib/domain/announcement.test.ts` (segment filter by level, status, batch and combined, 0 recipients, JSON round trip, descriptions, form validation).
 - Playwright: `e2e/communications-announcements.spec.ts`: an owner sends to a 3-member level (count 3 before sending, a 0-member segment disables Send), the sent log shows it, exactly 3 queued outbox rows (also after a second send), a Gold member reads it in the portal and the Silver member does not.
+
+## Test (MEM-09-3)
+
+Security and correctness tests for the whole module, plus one fix they found.
+
+### Fix
+
+| Problem | Fix | Test that fails without it |
+|---|---|---|
+| A batch segment typed with a tab or line break ("2010\t") counted members in the editor (TypeScript trims all whitespace) but matched nobody when sent (SQL `btrim()` trimmed only spaces), so Send was refused with "no recipients". | Migration `20261216055011_communications_test_fixes.sql`: `segment_member_ids()` trims spaces, tabs and line breaks like the editor. | `communications_security.test.sql` section 5; `announcement.test.ts` "trims tabs and line breaks in batches too". |
+
+### What is covered
+
+| Done-when | Where |
+|---|---|
+| Template rendering and segment filter | `src/lib/domain/email-template.test.ts`, `src/lib/domain/announcement.test.ts` (Vitest); `communications_core.test.sql` and `communications_announcements.test.sql` check that SQL renders and filters the same way. |
+| Org A admin cannot read or write Org B templates, announcements or outbox | `supabase/tests/communications_security.test.sql` section 1 (reads return 0 rows; updates/deletes touch 0 rows; queue and send RPCs refused with `42501`). |
+| Members cannot read the outbox or unsent announcements | `communications_security.test.sql` sections 1–2. |
+| Treasurers cannot create announcements or templates | `communications_security.test.sql` section 2; `announcements/actions.test.ts` and `templates/actions.test.ts` (403, nothing written). |
+| Platform admins read the outbox but cannot change it | `communications_security.test.sql` section 3 (insert/update/delete/send refused). |
+| A member cannot queue an email to any address | `communications_security.test.sql` section 4 (direct outbox insert refused, `queue_template_email` refused). |
+| Owner/admin checks, other orgs' level ids refused, 403 for member and treasurer | `src/app/(app)/o/[slug]/communications-access.test.ts` (every Communications page: 403 before any read; 404 outside the org), `announcements/actions.test.ts`, `templates/actions.test.ts`. |
+| Sending the same announcement twice does not double the outbox | `announcements/actions.test.ts` (second submit: "already sent", one RPC), `communications_announcements.test.sql` (second send refused, no new rows), `e2e/communications-announcements.spec.ts` (still 3 rows). |
+| HTML and script show as plain text | `src/components/communications/email-preview.test.tsx` (template preview / outbox viewer component and the member portal page). |
+| Send to a 3-member level | `e2e/communications-announcements.spec.ts` (count 3, 3 outbox rows). |
+
+### Known limits
+
+- Treasurers can still insert `queued` outbox rows directly: the foundation outbox policy allows officers (owner, admin, treasurer) to queue emails for MEM-07 dues reminders. Members and platform admins cannot.

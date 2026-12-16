@@ -51,6 +51,16 @@ describe("matchesSegment / countSegment", () => {
     expect(countSegment(MEMBERS, { ...EMPTY_SEGMENT, batch: "   " })).toBe(6);
   });
 
+  it("trims tabs and line breaks in batches too (same as segment_member_ids() since MEM-09-3)", () => {
+    const tabbed: SegmentMember[] = [
+      { status: "active", levelId: GOLD, batch: "1999\t" },
+      { status: "active", levelId: GOLD, batch: "1999\n" },
+      { status: "active", levelId: GOLD, batch: " 1999 " },
+    ];
+    expect(countSegment(tabbed, { ...EMPTY_SEGMENT, batch: "1999" })).toBe(3);
+    expect(countSegment(tabbed, { ...EMPTY_SEGMENT, batch: "\t1999\n" })).toBe(3);
+  });
+
   it("combines level, status and batch", () => {
     expect(countSegment(MEMBERS, { levelIds: [GOLD], statuses: ["active"], batch: "2010" })).toBe(2);
     expect(matchesSegment(MEMBERS[4], { levelIds: [GOLD], statuses: ["lapsed"], batch: "2010" })).toBe(false);
