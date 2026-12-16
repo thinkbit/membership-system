@@ -137,3 +137,11 @@ Security and correctness tests for the whole module, plus one fix they found.
 ### Known limits
 
 - Treasurers can still insert `queued` outbox rows directly: the foundation outbox policy allows officers (owner, admin, treasurer) to queue emails for MEM-07 dues reminders. Members and platform admins cannot.
+
+## Polish (MEM-09-4)
+
+- **Merge-field picker** (`src/components/communications/merge-field-picker.tsx`): a group labelled "Insert a merge field" under the template text and the announcement text. Each button (`{{name}} Member's name`, ...) inserts the field at the cursor (replacing a selection), keeps focus in the text and updates the live preview. Buttons work with Tab, Enter and Space. Typing the field still works.
+- **Simulated emails**: the outbox (and the platform admin outbox) says "These emails are simulated and never sent."; the email preview says it was never sent to a real inbox. A row marked sent shows "Marked sent at".
+- **Times**: sent log, drafts, outbox list and email preview show Asia/Manila time written out, for example "15 Dec 2026, 9:00 AM" (`formatManilaDateTime`).
+- **375 px**: the outbox is a list of cards below 768 px; the preview wraps long words and addresses (`overflow-wrap: anywhere`), so nothing scrolls sideways.
+- **Checks**: `e2e/communications-polish.spec.ts` runs axe (WCAG 2.2 A/AA and best practices, serious and critical must be 0) at 375 px and 1440 px in light and dark mode on the template editor (new and edit), templates list, announcement editor, sent log, announcement page, outbox list and email preview; uses the picker by mouse and keyboard on both forms; checks no sideways scrolling at 375 px (long unbroken subject and long address) and the Manila time format.

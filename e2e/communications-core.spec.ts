@@ -72,7 +72,7 @@ test("owner creates a template, queues it for a member and reads it in the outbo
 
   // Outbox: recipient, template, status and time; the preview has the merge fields filled in.
   await page.goto(`/o/${slug}/outbox`);
-  await expect(page.getByText("These emails are simulated.")).toBeVisible();
+  await expect(page.getByText("These emails are simulated and never sent.")).toBeVisible();
   const table = page.getByRole("table", { name: "Emails in the outbox" });
   await expect(table).toContainText(memberEmail);
   await expect(table).toContainText("Email template: Dues reminder");

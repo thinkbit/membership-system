@@ -46,7 +46,7 @@ export default async function OutboxEmailPage({ params }: PageProps<"/o/[slug]/o
           { label: "To", value: <span className="break-all">{row.toEmail}</span> },
           { label: "Template", value: email.templateLabel },
           { label: "Queued at", value: formatManilaDateTime(row.createdAt) },
-          ...(row.sentAt ? [{ label: "Sent at", value: formatManilaDateTime(row.sentAt) }] : []),
+          ...(row.sentAt ? [{ label: "Marked sent at", value: formatManilaDateTime(row.sentAt) }] : []),
         ]}
       />
     </Page>

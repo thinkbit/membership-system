@@ -9,6 +9,7 @@ import {
   type AnnouncementFormState,
   type AnnouncementFormValues,
 } from "@/app/(app)/o/[slug]/announcements/actions";
+import { MergeFieldPicker } from "@/components/communications/merge-field-picker";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ import {
   SEGMENT_STATUSES,
   type SegmentMember,
 } from "@/lib/domain/announcement";
-import { MERGE_FIELD_LABELS, MERGE_FIELDS, mergeFieldToken } from "@/lib/domain/email-template";
+import { mergeFieldToken } from "@/lib/domain/email-template";
 import { MEMBER_STATUS_LABELS, type MemberStatus } from "@/lib/domain/member-status";
 
 type AnnouncementFormProps = {
@@ -127,11 +128,12 @@ function AnnouncementFields({
           aria-describedby={describedBy("body", "body-hint")}
         />
         <FieldHint id="body-hint">
-          Plain text. You can use {MERGE_FIELDS.map((f) => mergeFieldToken(f)).join(", ")} (
-          {MERGE_FIELDS.map((f) => MERGE_FIELD_LABELS[f].label.toLowerCase()).join(", ")}).
+          Plain text. Merge fields such as {mergeFieldToken("name")} are filled in for each member.
         </FieldHint>
         <FieldError id="body" message={errors.body} />
       </div>
+
+      <MergeFieldPicker targetId="body" targetLabel="Announcement text" />
 
       <fieldset className="space-y-4 rounded-xl border p-4">
         <legend className="px-1 text-sm font-medium">Who receives it</legend>
