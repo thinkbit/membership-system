@@ -255,6 +255,18 @@ Full details (screens, rules, functions, tests): `docs/modules/MEM-08.md`.
   - Only opted-in members in good standing (active or grace) of that org ever appear. A level or batch filter only matches members who show that value, so filters never reveal hidden details. Lists come from `membership.member_directory()` / `public_directory()`; nothing else can read other members' rows.
 - **Accessibility checks** (MEM-08-4, MEM-08-5): axe (WCAG 2.2 A/AA and best practices) reported no issues on the dashboard, profile, card, membership, invoices, verify, directory, directory settings, organization settings and public directory pages at 375 px and 1440 px. axe-core is MPL-2.0, so it is not a project dependency; see the module notes for how it was run.
 
+### Communications (MEM-09)
+
+Full details (screens, merge fields, segments, functions, tests): `docs/modules/MEM-09.md`. Owners and admins manage everything here; platform admins can read the outbox; treasurers and members get 403.
+
+- **Email templates** `/o/<slug>/templates`: create, edit and delete reusable emails (name, subject, plain text). The editor shows a live preview with example values. On a template's page, **Queue email** sends it to one member (into the outbox).
+- **Merge fields**: `{{name}}` (member's name), `{{level}}` (membership level), `{{expiry}}` (expiry date, "31 Dec 2026"), `{{amount}}` (amount due: the latest open invoice, else the level's dues, as "₱1,500.00") and `{{org}}` (organization name). Insert them with the **Insert a merge field** buttons (at the cursor) or type them. Unknown fields such as `{{tin}}` are refused when saving. A missing value becomes "—". Everything is plain text: HTML or script typed into a template, an announcement or a name shows as those characters and never runs.
+- **Outbox** `/o/<slug>/outbox`: every email the app "sends" (templates, announcements, reminders, invitations), with recipient, subject, template, status and queued time (Asia/Manila, "15 Dec 2026, 9:00 AM"). Filter by recipient or status; open one to read it as the recipient would. **These emails are simulated and never sent** to a real inbox. Platform admins see counts per organization at `/admin/outbox`.
+- **Announcements** `/o/<slug>/announcements`: write a subject and text (merge fields allowed), choose the **segment**, save it as a draft or send it. Sending asks for confirmation ("Send to 3 members") and queues one personalised email per member in the outbox. The same announcement is never sent twice, so double-clicking never doubles the emails.
+- **Segments**: any mix of levels, statuses and batch (all optional). With no status ticked, everyone except rejected and archived members is included. The form shows **Recipients: N members** before sending; Send is off when nobody matches.
+- **Sent log**: the Announcements page lists drafts and sent announcements with the send time (Asia/Manila), subject, segment and number of recipients. Members read the announcements they received, newest first, under **Announcements** `/announcements` in the portal; they never see drafts or announcements sent to other segments.
+- **Accessibility checks** (MEM-09-4): `e2e/communications-polish.spec.ts` runs axe (WCAG 2.2 A/AA and best practices) at 375 px and 1440 px, light and dark, on the templates list, template editor, outbox list and email preview, announcement editor and sent log, and checks that the outbox and preview do not scroll sideways at 375 px.
+
 ### Reports & dashboard (MEM-10)
 
 Full details (rules, functions, tests): `docs/modules/MEM-10.md`.
