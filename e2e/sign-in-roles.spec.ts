@@ -40,7 +40,7 @@ test("member signs in with an email code, sees the dashboard and gets 403 on off
   expect(admin?.status()).toBe(403);
   await expect(page.getByRole("heading", { level: 1, name: "403 · Access denied" })).toBeVisible();
 
-  // The org's member pages are fine for the member.
-  const orgHome = await page.goto(`/o/${ORG_SLUG}/dashboard`);
-  expect(orgHome?.status()).toBe(200);
+  // The org dashboard is for officers: the member is sent to their own member dashboard.
+  await page.goto(`/o/${ORG_SLUG}/dashboard`);
+  await expect(page).toHaveURL(/\/$/);
 });

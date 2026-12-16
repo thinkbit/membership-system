@@ -6,7 +6,7 @@ import type { OrgSummary } from "@/lib/orgs";
 /*
  * MEM-10-3 security checks of the org dashboard page (server side):
  *   - the KPIs and the three reports are loaded only for officers and platform admins; a member
- *     gets the plain org page and none of the report loaders run (their database functions also
+ *     is redirected to their own member dashboard (/) and none of the report loaders run (their database functions also
  *     refuse members with 42501 = HTTP 403, see supabase/tests/dashboard_reports_security.test.sql);
  *   - the org id handed to every loader is the one of the org loaded by slug for this user, so no
  *     request value can point the reports at another org; an org the user is not part of is a 404;
@@ -17,6 +17,9 @@ import type { OrgSummary } from "@/lib/orgs";
 const ORG_ID = "a0000000-0000-4000-8000-000000000001";
 
 const nav = vi.hoisted(() => ({
+  redirect: vi.fn((url: string): never => {
+    throw Object.assign(new Error(`NEXT_REDIRECT;${url}`), { redirectTo: url });
+  }),
   notFound: vi.fn((): never => {
     throw Object.assign(new Error("NEXT_HTTP_ERROR_FALLBACK;404"), { status: 404 });
   }),
@@ -123,12 +126,11 @@ describe("who gets the reports", () => {
     }
   });
 
-  it("member: the plain org page, no KPI or report is loaded", async () => {
+  it("member: redirected to their own member dashboard before any KPI or report is loaded", async () => {
     current.access = "member";
-    const tree = await renderPage({ asOf: "2026-11-30" });
+    await expect(renderPage({ asOf: "2026-11-30" })).rejects.toMatchObject({ redirectTo: "/" });
+    expect(nav.redirect).toHaveBeenCalledWith("/");
     expect(loaders.getDashboardKpis).not.toHaveBeenCalled();
-    for (const name of REPORTS) expect(named(tree, name)).toHaveLength(0);
-    expect(elements(tree).some((e) => e.type === "form")).toBe(false);
   });
 
   it("someone outside the org (or a crafted slug): 404 before anything is loaded", async () => {

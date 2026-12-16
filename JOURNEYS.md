@@ -156,7 +156,7 @@ Modules: MEM-10, MEM-06, MEM-07, MEM-02, MEM-01
 5. (After MEM-06 Stretch, optional) She exports the report to CSV.
    Expected: the CSV totals match the screen, amounts have 2 decimals, dates are YYYY-MM-DD.
 6. Ben (treasurer) opens the dashboard.
-   Expected: he sees the same figures; Carla (member) gets the 403 page.
+   Expected: he sees the same figures; Carla (member) opening the org dashboard is taken to her own member dashboard, with no org figures.
 7. The owner of a second fake org opens their dashboard.
    Expected: none of Batch 2010 Alumni Club's members or payments are counted.
 8. (After MEM-10 Stretch, optional) The platform admin opens the cross-org view.
