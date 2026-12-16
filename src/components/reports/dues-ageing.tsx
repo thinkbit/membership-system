@@ -21,7 +21,7 @@ export function DuesAgeing({ rows }: { rows: readonly AgeingRow[] }) {
       </dl>
       <p className="text-sm text-muted-foreground">
         Total overdue: <Amount centavos={total.totalCentavos} className="font-medium text-foreground" /> in{" "}
-        {invoices(total.invoiceCount)}. Days are counted from the due date to today (Manila time); invoices due today
+        {invoices(total.invoiceCount)}. Days are counted from the due date to the report date (Manila time); invoices due on that day
         are not overdue yet.
       </p>
     </div>
