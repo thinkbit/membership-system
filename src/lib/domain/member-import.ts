@@ -134,6 +134,21 @@ export function parseStatusCell(value: string): MemberStatus | null {
   return MEMBER_STATUSES.find((s) => MEMBER_STATUS_LABELS[s].toLowerCase() === value.trim().toLowerCase()) ?? null;
 }
 
+/** Duplicate message for an email that already belongs to a member of the org. */
+const ALREADY_A_MEMBER = "A member of this organization already uses this email.";
+
+/** "4, 5 and 9" */
+function listRows(rows: readonly number[]): string {
+  return rows.length < 2 ? rows.join("") : `${rows.slice(0, -1).join(", ")} and ${rows[rows.length - 1]}`;
+}
+
+/** A database message as a sentence: capital first letter, full stop at the end. */
+function sentence(text: string): string {
+  const trimmed = text.trim();
+  const capital = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
+}
+
 const importStatusList = IMPORT_STATUSES.map((s) => MEMBER_STATUS_LABELS[s]).join(", ");
 
 /** Lowercased, trimmed email: the key for duplicate checks (the DB unique index is on lower(email)). */
@@ -203,39 +218,41 @@ export function prepareMemberImport(
     const errors: string[] = [];
 
     const fullName = cell("full_name").replace(/\s+/g, " ");
-    if (!fullName) errors.push("name is missing");
-    else if (fullName.length > IMPORT_NAME_MAX_LENGTH) errors.push(`name is longer than ${IMPORT_NAME_MAX_LENGTH} characters`);
+    if (!fullName) errors.push("The name is missing.");
+    else if (fullName.length > IMPORT_NAME_MAX_LENGTH) errors.push(`The name is longer than ${IMPORT_NAME_MAX_LENGTH} characters.`);
 
     const email = cell("email");
     let key: string | null = null;
-    if (!email) errors.push("email is missing");
+    if (!email) errors.push("The email is missing.");
     else if (email.length > IMPORT_EMAIL_MAX_LENGTH || !emailSchema.safeParse(email).success) {
-      errors.push(`email "${email.slice(0, 60)}" is not a valid email address`);
+      errors.push(`The email "${email.slice(0, 60)}" is not a valid email address.`);
     } else key = emailKey(email);
 
     const levelName = cell("level");
     let levelId: string | null = null;
-    if (!levelName) errors.push("level is missing");
+    if (!levelName) errors.push("The level is missing.");
     else {
       const level = levelByName.get(levelName.toLowerCase());
       if (!level) {
         errors.push(
-          `level "${levelName.slice(0, 60)}" was not found${activeLevelNames.length ? ` (use ${activeLevelNames.join(", ")})` : ""}`,
+          `The level "${levelName.slice(0, 60)}" does not exist in this organization. ${
+            activeLevelNames.length ? `Use one of: ${activeLevelNames.join(", ")}.` : "Create the level first."
+          }`,
         );
-      } else if (!level.active) errors.push(`level "${level.name}" is archived`);
+      } else if (!level.active) errors.push(`The level "${level.name}" is archived. Use an active level.`);
       else levelId = level.id;
     }
 
     const batch = cell("batch");
-    if (batch.length > IMPORT_BATCH_MAX_LENGTH) errors.push(`batch is longer than ${IMPORT_BATCH_MAX_LENGTH} characters`);
+    if (batch.length > IMPORT_BATCH_MAX_LENGTH) errors.push(`The batch is longer than ${IMPORT_BATCH_MAX_LENGTH} characters.`);
 
     const statusText = cell("status");
     let status: ImportStatus = "active";
     if (statusText) {
       const parsedStatus = parseStatusCell(statusText);
       const importable = IMPORT_STATUSES.find((s) => s === parsedStatus);
-      if (!parsedStatus) errors.push(`status "${statusText.slice(0, 40)}" is not a status (use ${importStatusList})`);
-      else if (!importable) errors.push(`status "${MEMBER_STATUS_LABELS[parsedStatus]}" cannot be imported (use ${importStatusList})`);
+      if (!parsedStatus) errors.push(`The status "${statusText.slice(0, 40)}" is not a status you can import. Use one of: ${importStatusList}.`);
+      else if (!importable) errors.push(`The status "${MEMBER_STATUS_LABELS[parsedStatus]}" cannot be imported. Use one of: ${importStatusList}.`);
       else status = importable;
     }
 
@@ -243,11 +260,11 @@ export function prepareMemberImport(
     for (const field of ["joined_on", "expires_on"] as const) {
       const value = cell(field);
       if (!value) dates[field] = null;
-      else if (!isIsoDate(value)) errors.push(`${IMPORT_FIELD_LABELS[field]} "${value.slice(0, 20)}" is not a date like 2026-01-31`);
+      else if (!isIsoDate(value)) errors.push(`The ${IMPORT_FIELD_LABELS[field]} "${value.slice(0, 20)}" is not a valid date. Write it as YYYY-MM-DD, like 2026-01-31.`);
       else dates[field] = value;
     }
     if (dates.joined_on && dates.expires_on && dates.expires_on < dates.joined_on) {
-      errors.push("expiry date is before the joined date");
+      errors.push("The expiry date is before the joined date.");
     }
 
     for (const message of errors) issues.push({ row, kind: "error", message });
@@ -281,7 +298,7 @@ export function prepareMemberImport(
   for (const { key, row } of checked) {
     if (!key) continue;
     if (existingEmails.has(key)) {
-      issues.push({ row, kind: "duplicate", message: "duplicate: a member with this email is already in the organization" });
+      issues.push({ row, kind: "duplicate", message: ALREADY_A_MEMBER });
       duplicateRows.add(row);
     }
     const sameEmail = rowsByEmail.get(key) ?? [];
@@ -290,7 +307,10 @@ export function prepareMemberImport(
       issues.push({
         row,
         kind: "duplicate",
-        message: `duplicate: the same email is also on row${others.length === 1 ? "" : "s"} ${others.join(", ")}`,
+        message:
+          others.length === 1
+            ? `The same email is also on row ${others[0]}, so neither row was imported.`
+            : `The same email is also on rows ${listRows(others)}, so none of these rows were imported.`,
       });
       duplicateRows.add(row);
     }
@@ -301,7 +321,7 @@ export function prepareMemberImport(
   return { ok: true, totalRows: dataRows.length, candidates, issues, ignoredColumns };
 }
 
-/** One line of the report: "Row 4: email is missing". */
+/** One line of the report: "Row 4: The email is missing." */
 export function formatImportIssue(issue: ImportIssue): string {
   return `Row ${issue.row}: ${issue.message}`;
 }
@@ -351,8 +371,10 @@ export function buildImportReport(
   for (const r of dbResults) {
     if (r.result === "imported") imported += 1;
     else if (r.result === "duplicate") {
-      issues.push({ row: r.row, kind: "duplicate", message: "duplicate: a member with this email is already in the organization" });
-    } else issues.push({ row: r.row, kind: "error", message: r.message ? `not saved: ${r.message}` : "not saved" });
+      issues.push({ row: r.row, kind: "duplicate", message: ALREADY_A_MEMBER });
+    } else {
+      issues.push({ row: r.row, kind: "error", message: r.message ? `Not saved: ${sentence(r.message)}` : "Not saved. Import this row again." });
+    }
   }
   issues.sort((a, b) => a.row - b.row);
 

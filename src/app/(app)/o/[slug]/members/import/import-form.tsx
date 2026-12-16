@@ -6,6 +6,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { importMembersCsv, type ImportFormState } from "@/app/(app)/o/[slug]/members/actions";
 import { FieldHint, FormActions, FormError } from "@/components/form-field";
 import { Notice } from "@/components/notice";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -82,15 +83,20 @@ function ImportReportView({ report, fileName, membersHref }: { report: ImportRep
         <div className="space-y-2">
           <h3 className="text-sm font-medium">Rows not imported</h3>
           <p className="text-xs text-muted-foreground">Row numbers match your spreadsheet: the header is row 1. Fix these rows and import the file again; rows already imported are skipped as duplicates.</p>
-          <ul className="max-h-96 space-y-1 overflow-y-auto rounded-xl border bg-card p-3 text-sm" aria-label="Rows not imported">
+          {/* Scrolls when long, so it is focusable for keyboard users (axe scrollable-region-focusable). */}
+          <ul
+            className="max-h-96 space-y-2 overflow-y-auto rounded-xl border bg-card p-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            aria-label="Rows not imported"
+            tabIndex={0}
+          >
             {report.lines.map((line, i) => (
-              <li key={`${line.row}-${i}`} className="flex gap-2">
-                <span
-                  className={line.kind === "error" ? "font-medium text-destructive" : "font-medium text-warning"}
-                >
+              <li key={`${line.row}-${i}`} className="flex items-start gap-2">
+                {/* The kind is a text label (not colour alone); read as "Error: Row 4: The email is missing." */}
+                <Badge variant={line.kind === "error" ? "destructive" : "outline"} className="mt-0.5">
                   {line.kind === "error" ? "Error" : "Duplicate"}
-                </span>
-                <span>{line.text}</span>
+                  <span className="sr-only">: </span>
+                </Badge>
+                <span className="min-w-0 break-words">{line.text}</span>
               </li>
             ))}
           </ul>

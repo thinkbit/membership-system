@@ -13,6 +13,7 @@ import {
   nextSortChange,
   normalizeMemberSearch,
   parseMemberListParams,
+  sortHeaderDescription,
   type MemberListParams,
   type MemberQueryBuilder,
 } from "./member-list";
@@ -264,5 +265,25 @@ describe("formatMemberDate", () => {
   it("shows a dash for missing or malformed dates", () => {
     expect(formatMemberDate(null)).toBe("—");
     expect(formatMemberDate("not a date")).toBe("—");
+  });
+});
+
+describe("sortHeaderDescription (MEM-05-4)", () => {
+  const base = parseMemberListParams({});
+
+  it("says how the sorted column is ordered and what activating it does", () => {
+    expect(sortHeaderDescription(base, "name")).toBe(", sorted A to Z. Activate to sort Z to A.");
+    expect(sortHeaderDescription({ ...base, dir: "desc" }, "name")).toBe(", sorted Z to A. Activate to sort A to Z.");
+    expect(sortHeaderDescription({ ...base, sort: "expires_on" }, "expires_on")).toBe(
+      ", sorted earliest first. Activate to sort latest first.",
+    );
+    expect(sortHeaderDescription({ ...base, sort: "member_no", dir: "desc" }, "member_no")).toBe(
+      ", sorted highest first. Activate to sort lowest first.",
+    );
+  });
+
+  it("says a column is not sorted and that it sorts ascending first", () => {
+    expect(sortHeaderDescription(base, "member_no")).toBe(", not sorted. Activate to sort lowest first.");
+    expect(sortHeaderDescription(base, "expires_on")).toBe(", not sorted. Activate to sort earliest first.");
   });
 });
