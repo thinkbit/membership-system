@@ -211,7 +211,7 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
                   <TableCell className="hidden break-all md:table-cell">{m.email}</TableCell>
                   <TableCell className="hidden sm:table-cell">{levelName.get(m.level_id) ?? "—"}</TableCell>
                   <TableCell>
-                    <MemberStatusBadge status={m.status} />
+                    <MemberStatusBadge status={m.status} explain />
                   </TableCell>
                   <TableCell className="hidden whitespace-nowrap sm:table-cell">{formatMemberDate(m.expires_on)}</TableCell>
                 </TableRow>

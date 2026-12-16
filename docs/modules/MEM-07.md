@@ -115,3 +115,31 @@ Migration `20261215031721_renewals_grace_lapse.sql`: `renewal_runs.moved_to_grac
   - `supabase/tests/renewals_security.test.sql`: a member cannot change their own status, expiry, joined date or level (directly, through `change_member_status()`, as a grace or lapsed member, or by running the job) but can still edit their name; a treasurer changes status and expiry in their own org only, and another org's owner cannot either; Org A's reminder emails and `renewal_reminders` are invisible to Org B's owner and admin, to members of both orgs (even their own reminder), to anon, and cannot be changed or deleted by Org B; nobody but the job writes `renewal_reminders` / `renewal_runs`; `grace_ends_on()` gives the same dates as the Vitest cases.
   - `supabase/tests/renewals_concurrency.test.sql` (commits its fixtures, uses dblink): two runs one after the other and two runs at the same time each create exactly one invoice, one reminder and one email per member per milestone and one grace / lapse change, with invoice numbers used once and without gaps; a member whose invoice insert fails is recorded (id + SQLSTATE only, no message or email) and the other members and orgs are processed; an org whose run fails is rolled back as a whole, counted in `failed_organizations`, and the orgs after it still run.
 - Playwright: `e2e/renewals-grace-lapse.spec.ts` (local stack only; needs `RENEWALS_JOB_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`): the job route refuses calls without the secret; with fake run dates a member gets the renewal invoice 30 days before expiry, is in grace the day after expiry (listed under "In grace period"), still in grace on day 30, lapsed on day 31 (reasons under "Recent grace, lapse and reinstatement"), sends a GCash proof for the renewal invoice, and is active again with a later expiry once the owner confirms it ("reinstated after lapse"). The fake-date runs process every org of the local database.
+
+## Polish (MEM-07-4)
+
+### Wording and status
+
+- **Status history reasons** written by the job are plain words, with dates as "31 Dec 2026" (no ISO dates or status codes):
+  - active → grace: `Grace period started: renewal not paid by the expiry date, 31 Dec 2026`
+  - grace → lapsed: `Grace period ended: renewal not paid within 30 days after the expiry date, 31 Dec 2026` ("1 day"; with 0 grace days `Grace period ended: renewal not paid by the expiry date, 31 Dec 2026 (no grace period)`)
+  - Payment reasons were already plain (`Payment confirmed for invoice INV-00012 (renewed during grace period)` / `(reinstated after lapse)`) and do not change.
+- **Grace and Lapsed are never colour alone.** `memberStatusExplanation()` (`src/lib/domain/member-status-explanation.ts`) gives one plain sentence per audience (officer, member). It is shown under the status on the members list and member page (`MemberStatusBadge explain`), on the member dashboard card (`MembershipSummary`), and in each grace item on the Renewals page. The status history list reads "Active to Grace period" to screen readers (the arrow is hidden).
+- **Dates on the Renewals page** use `formatPlainDate()` (`31 Dec 2026`), the same as the emails and reasons.
+
+### Reminder emails
+
+- Each `renewal.reminder` outbox row now also stores `subject`, `text` and the org's `grace_days` at the time, built by the database: subject `Your <org> membership ends on 31 Dec 2026` (`ends today, 31 Dec 2026` on day 0); the text has the member, level, member number, "ends in 7 days, on 31 Dec 2026", `Renewal invoice INV-00012: ₱1,500.50, due 31 Dec 2026.`, what happens if it is not paid (grace, then lapse) and who sent it. The raw fields (`amount_centavos`, `expires_on`, `milestone`, ...) stay for code.
+- `renewalReminderEmail(payload)` (`src/lib/domain/renewal-reminder-email.ts`) returns the stored subject and text, or builds the same wording from the raw fields of rows queued before MEM-07-4. The future outbox viewer (`/admin/outbox`, MEM-09) should use it.
+- **Renewals page → Reminder emails** (owners, admins and platform admins, who can read the outbox): the last 10 reminders with recipient, queued date, subject and text. The text wraps at 375 px (no sideways scrolling). Treasurers do not see this section (the outbox is not theirs to read).
+
+### Database
+
+Migration `20261216045427_renewals_polish.sql`: pure helpers `format_plain_date(date)` (`31 Dec 2026`, mirrors `formatPlainDate()` in `src/lib/domain/plain-date.ts`), `format_php(centavos)` (`₱1,500.50`, mirrors `formatPhp()`), `grace_started_reason()`, `grace_ended_reason()` (mirror `graceStartedReason()` / `graceEndedReason()` in `grace-lapse.ts`), `renewal_reminder_subject()` and `renewal_reminder_text()` (mirror `renewal-reminder-email.ts`); not callable by anon. A new version of `process_org_renewals()` that differs from MEM-07-2 only in the two reasons and the reminder payload.
+
+### Tests
+
+- `supabase/tests/renewals_polish.test.sql`: plain dates and pesos, the job's reasons (no ISO dates or codes), the reminder's subject and text with ₱1,500.50 and 17 Mar 2031, the raw fields kept, anon cannot call the helpers. `renewals_grace_lapse.test.sql` checks the new reason texts.
+- Vitest `src/lib/domain/renewals-polish.test.ts`: `formatPlainDate()`, the reminder subject and text (same text as the SQL function), old payloads rendered from raw fields, non-reminder payloads ignored, the status explanations. `grace-lapse.test.ts` and `grace-lapse-dates.test.ts` check the new reasons.
+- Playwright `e2e/renewals-a11y.spec.ts` (local stack; runs only "today's" job for its own org, so it is safe on a shared local stack): axe at 375 px and 1440 px on the Renewals page, members list, a lapsed member's page, officer invoices, the member's invoices and dashboard; the reminder shows ₱500.00 and the expiry as "31 Dec 2026"; plain reasons; Grace and Lapsed explained; no sideways scrolling. `e2e/renewals-grace-lapse.spec.ts` checks the new reasons.
+

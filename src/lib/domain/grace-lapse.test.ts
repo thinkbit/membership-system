@@ -69,7 +69,7 @@ describe("grace and lapse step", () => {
         member_id: "a",
         from: "active",
         to: "grace",
-        reason: "Renewal not paid by the expiry date (2026-12-14)",
+        reason: "Grace period started: renewal not paid by the expiry date, 14 Dec 2026",
       },
     ]);
   });
@@ -87,7 +87,7 @@ describe("grace and lapse step", () => {
         member_id: "g",
         from: "grace",
         to: "lapsed",
-        reason: "Grace period ended (30 days after expiry on 2026-11-15)",
+        reason: "Grace period ended: renewal not paid within 30 days after the expiry date, 15 Nov 2026",
       },
     ]);
   });
@@ -154,8 +154,16 @@ describe("grace and lapse step", () => {
   });
 
   it("uses the same reason text as the database", () => {
-    expect(graceStartedReason("2026-12-14T00:00:00Z")).toBe("Renewal not paid by the expiry date (2026-12-14)");
-    expect(graceEndedReason(15, "2026-11-25")).toBe("Grace period ended (15 days after expiry on 2026-11-25)");
+    expect(graceStartedReason("2026-12-14T00:00:00Z")).toBe("Grace period started: renewal not paid by the expiry date, 14 Dec 2026");
+    expect(graceEndedReason(15, "2026-11-25")).toBe(
+      "Grace period ended: renewal not paid within 15 days after the expiry date, 25 Nov 2026",
+    );
+    expect(graceEndedReason(1, "2026-11-25")).toBe("Grace period ended: renewal not paid within 1 day after the expiry date, 25 Nov 2026");
+    expect(graceEndedReason(0, "2026-12-31")).toBe(
+      "Grace period ended: renewal not paid by the expiry date, 31 Dec 2026 (no grace period)",
+    );
+    // Plain words only: no ISO dates or status codes in the history.
+    expect(graceStartedReason("2026-12-31")).not.toMatch(/\d{4}-\d{2}-\d{2}|_/);
   });
 });
 

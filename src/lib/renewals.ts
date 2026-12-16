@@ -10,6 +10,7 @@ import {
   type ReminderMilestone,
 } from "@/lib/domain/renewals";
 import { graceDaysLeft, graceEndsOn } from "@/lib/domain/grace-lapse";
+import { RENEWAL_REMINDER_TEMPLATE, renewalReminderEmail } from "@/lib/domain/renewal-reminder-email";
 import { createClient } from "@/lib/supabase/server";
 import type { MemberStatus, Tables } from "@/lib/supabase/types";
 
@@ -265,4 +266,40 @@ async function getRecentStatusChanges(orgId: string): Promise<StatusChangeRow[]>
     reason: h.reason,
     changedAt: h.changed_at,
   }));
+}
+
+/** MEM-07-4: how many recent reminder emails the Renewals page previews. */
+export const REMINDER_EMAILS_LIMIT = 10;
+
+/** MEM-07-4: one queued renewal reminder from the outbox, as the member would read it. */
+export type ReminderEmailRow = {
+  id: string;
+  toEmail: string;
+  status: string;
+  createdAt: string;
+  subject: string;
+  text: string;
+};
+
+/**
+ * The org's latest `renewal.reminder` outbox rows with their readable subject and text (amount in
+ * ₱ with 2 decimals, dates as "31 Dec 2026"). The outbox is readable by owners, admins and
+ * platform admins only (RLS); callers show this section to them only.
+ */
+export async function getRenewalReminderEmails(orgId: string): Promise<ReminderEmailRow[]> {
+  const supabase = await createClient();
+  const res = await supabase
+    .from("outbox")
+    .select("id, to_email, status, created_at, payload")
+    .eq("org_id", orgId)
+    .eq("template", RENEWAL_REMINDER_TEMPLATE)
+    .order("created_at", { ascending: false })
+    .limit(REMINDER_EMAILS_LIMIT);
+  if (res.error) throw new RenewalsLoadError(res.error.code);
+  return (res.data ?? []).flatMap((row) => {
+    const email = renewalReminderEmail(row.payload);
+    return email
+      ? [{ id: row.id, toEmail: row.to_email, status: row.status, createdAt: row.created_at, ...email }]
+      : [];
+  });
 }

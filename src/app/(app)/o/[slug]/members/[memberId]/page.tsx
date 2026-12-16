@@ -43,7 +43,7 @@ export default async function MemberDetailPage({ params, searchParams }: PagePro
     { label: "Member number", value: member.member_no ?? "Not assigned yet" },
     { label: "Email", value: <span className="break-all">{member.email}</span> },
     { label: "Level", value: level?.name ?? "—" },
-    { label: "Status", value: <MemberStatusBadge status={member.status} /> },
+    { label: "Status", value: <MemberStatusBadge status={member.status} explain /> },
     { label: "Joined", value: formatMemberDate(member.joined_on) },
     { label: "Expires", value: member.expires_on ? formatMemberDate(member.expires_on) : "No expiry date" },
     { label: "Batch", value: member.batch ?? "—" },

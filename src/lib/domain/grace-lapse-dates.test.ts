@@ -99,8 +99,8 @@ describe("0 grace days", () => {
       "2027-01-01",
     );
     expect(changes).toEqual([
-      { member_id: "m1", from: "active", to: "grace", reason: "Renewal not paid by the expiry date (2026-12-31)" },
-      { member_id: "m1", from: "grace", to: "lapsed", reason: "Grace period ended (0 days after expiry on 2026-12-31)" },
+      { member_id: "m1", from: "active", to: "grace", reason: "Grace period started: renewal not paid by the expiry date, 31 Dec 2026" },
+      { member_id: "m1", from: "grace", to: "lapsed", reason: "Grace period ended: renewal not paid by the expiry date, 31 Dec 2026 (no grace period)" },
     ]);
   });
 

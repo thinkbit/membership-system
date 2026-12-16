@@ -6,8 +6,9 @@
 --   * a daily walk: grace the day after expiry, still grace on the last grace day, lapsed the next
 --   * changing one org's grace days from 30 to 15 lapses its members earlier; another org with
 --     30 days keeps its member in grace
---   * every automatic change is in member_status_history with its reason ('Renewal not paid by
---     the expiry date (...)', 'Grace period ended (...)'); renewal_runs and the run result count them
+--   * every automatic change is in member_status_history with its reason ('Grace period started:
+--     ...', 'Grace period ended: ...'; plain words since MEM-07-4); renewal_runs and the run
+--     result count them
 --   * running the step twice on the same day changes nothing the second time
 --   * confirming the renewal payment of a grace member returns them to active with a new expiry
 --     and they never lapse; of a lapsed member reinstates them (also when the renewal period is
@@ -164,13 +165,13 @@ select tests.expect_text($$select ('$$ || :'p_run' || $$'::jsonb ->> 'moved_to_g
 select tests.expect_text($$select status from membership.members where id = (select id from m where key = 'p_due')$$,
   'grace', 'expired yesterday without paying: grace');
 select tests.expect_text($$select reason from job_history where key = 'p_due' and to_status = 'grace'$$,
-  'Renewal not paid by the expiry date (' || (:'d'::date - 1) || ')', 'the move to grace is in the history with its reason');
+  'Grace period started: renewal not paid by the expiry date, ' || to_char(:'d'::date - 1, 'FMDD Mon YYYY'), 'the move to grace is in the history with its reason');
 select tests.expect_text($$select status from membership.members where id = (select id from m where key = 'p_old')$$,
   'lapsed', '40 days overdue: lapsed in the same run');
 select tests.expect_text($$select string_agg(from_status || '>' || to_status, ',' order by changed_at, to_status)
   from job_history where key = 'p_old'$$, 'active>grace,grace>lapsed', 'through grace, never active -> lapsed directly');
 select tests.expect_text($$select reason from job_history where key = 'p_old' and to_status = 'lapsed'$$,
-  'Grace period ended (30 days after expiry on ' || (:'d'::date - 40) || ')', 'the lapse reason names the grace days');
+  'Grace period ended: renewal not paid within 30 days after the expiry date, ' || to_char(:'d'::date - 40, 'FMDD Mon YYYY'), 'the lapse reason names the grace days');
 select tests.expect_text($$select string_agg(key || '=' || status, ',' order by key) from membership.members mm join m using (id)
   where key in ('p_grace20', 'p_grace30', 'p_grace31')$$,
   'p_grace20=grace,p_grace30=grace,p_grace31=lapsed', 'grace members lapse only after the 30 grace days');
@@ -206,7 +207,7 @@ select tests.expect_text($$select string_agg(key || '=' || status, ',' order by 
   where key in ('p_grace20', 'p_grace30', 'q_grace20')$$,
   'p_grace20=lapsed,p_grace30=lapsed,q_grace20=grace', 'org P (15 days) lapses its day-20 member; org Q (30 days) does not');
 select tests.expect_text($$select reason from job_history where key = 'p_grace20' and to_status = 'lapsed'$$,
-  'Grace period ended (15 days after expiry on ' || (:'d'::date - 20) || ')', 'the reason uses the new grace days');
+  'Grace period ended: renewal not paid within 15 days after the expiry date, ' || to_char(:'d'::date - 20, 'FMDD Mon YYYY'), 'the reason uses the new grace days');
 select tests.expect_text($$select status from membership.members where id = (select id from m where key = 'p_due')$$,
   'grace', 'P''s member one day past expiry is still in grace with 15 days');
 

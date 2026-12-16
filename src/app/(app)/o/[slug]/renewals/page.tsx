@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { forbidden, notFound } from "next/navigation";
-import { CalendarClock, History, Hourglass } from "lucide-react";
+import { CalendarClock, History, Hourglass, Mail } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
@@ -8,10 +8,12 @@ import { Page, PageHeader, PageSection } from "@/components/page";
 import { TextLink } from "@/components/text-link";
 import { Badge } from "@/components/ui/badge";
 import { graceLeftLabel, lapsesOn, orgGraceDays } from "@/lib/domain/grace-lapse";
-import { formatManilaDate, formatMemberDate } from "@/lib/domain/member-list";
+import { formatManilaDate } from "@/lib/domain/member-list";
 import { MEMBER_STATUS_LABELS } from "@/lib/domain/member-status";
+import { memberStatusExplanation } from "@/lib/domain/member-status-explanation";
 import { formatPhp } from "@/lib/domain/money";
 import { canManageOrganization } from "@/lib/domain/organization-settings";
+import { formatPlainDate } from "@/lib/domain/plain-date";
 import {
   canRunRenewals,
   canViewRenewals,
@@ -23,10 +25,13 @@ import {
 } from "@/lib/domain/renewals";
 import { getOrganizationBySlug } from "@/lib/orgs";
 import {
+  getRenewalReminderEmails,
   getRenewalsOverview,
+  REMINDER_EMAILS_LIMIT,
   RENEWALS_LIST_LIMIT,
   STATUS_CHANGES_LIMIT,
   type GraceRow,
+  type ReminderEmailRow,
   type RenewalRow,
   type RenewalRun,
   type StatusChangeRow,
@@ -38,12 +43,13 @@ export const metadata: Metadata = { title: "Renewals" };
 
 const INVOICE_STATUS_LABELS = { open: "Open", paid: "Paid", waived: "Waived", void: "Void" } as const;
 
-async function loadOverview(orgId: string, today: string, graceDays: number) {
+async function loadOverview(orgId: string, today: string, graceDays: number, withEmails: boolean) {
   try {
-    return {
-      ok: true as const,
-      ...(await getRenewalsOverview(orgId, today, graceDays)),
-    };
+    const [overview, reminderEmails] = await Promise.all([
+      getRenewalsOverview(orgId, today, graceDays),
+      withEmails ? getRenewalReminderEmails(orgId) : Promise.resolve(null),
+    ]);
+    return { ok: true as const, ...overview, reminderEmails };
   } catch {
     return { ok: false as const };
   }
@@ -66,7 +72,9 @@ export default async function RenewalsPage({ params }: PageProps<"/o/[slug]/rene
   const canRun = canRunRenewals(org.access);
   const today = manilaToday(new Date());
   const graceDays = orgGraceDays(org.settings);
-  const overview = await loadOverview(org.id, today, graceDays);
+  // MEM-07-4: the outbox is readable by owners, admins and platform admins only (RLS).
+  const canSeeEmails = canManageOrganization(org.access) || org.access === "platform_admin";
+  const overview = await loadOverview(org.id, today, graceDays, canSeeEmails);
   const graceRule =
     graceDays === 0
       ? "This organization has no grace period: a member who has not paid by the expiry date lapses the next day."
@@ -93,7 +101,7 @@ export default async function RenewalsPage({ params }: PageProps<"/o/[slug]/rene
           <PageSection
             id="due"
             title={`Due in the next ${RENEWAL_LOOKAHEAD_DAYS} days (${overview.due.length.toLocaleString("en-PH")})`}
-            description={`As of ${formatMemberDate(today)} (Manila). Active members on a level that renews, by expiry date.`}
+            description={`As of ${formatPlainDate(today)} (Manila). Active members on a level that renews, by expiry date.`}
           >
             {overview.due.length === 0 ? (
               <EmptyState
@@ -163,6 +171,29 @@ export default async function RenewalsPage({ params }: PageProps<"/o/[slug]/rene
             )}
           </PageSection>
 
+          {overview.reminderEmails && (
+            <PageSection
+              id="reminder-emails"
+              title="Reminder emails"
+              description={`The last ${REMINDER_EMAILS_LIMIT} renewal reminders in the outbox, as the member reads them. No real email is sent.`}
+            >
+              {overview.reminderEmails.length === 0 ? (
+                <EmptyState
+                  icon={Mail}
+                  headingLevel="h3"
+                  title="No reminder emails yet"
+                  description="The renewal job queues a reminder 30 days before, 7 days before and on the expiry date."
+                />
+              ) : (
+                <ul aria-labelledby="reminder-emails-heading" className="space-y-3">
+                  {overview.reminderEmails.map((email) => (
+                    <ReminderEmailItem key={email.id} email={email} />
+                  ))}
+                </ul>
+              )}
+            </PageSection>
+          )}
+
           <PageSection id="runs" title="Recent runs">
             {overview.runs.length === 0 ? (
               <p className="text-sm text-muted-foreground">The renewal job has not run for this organization yet.</p>
@@ -201,7 +232,7 @@ function RenewalItem({ row, slug }: { row: RenewalRow; slug: string }) {
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="text-muted-foreground">Expires on</dt>
-          <dd>{formatMemberDate(row.expiresOn)}</dd>
+          <dd>{formatPlainDate(row.expiresOn)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Renewal invoice</dt>
@@ -225,7 +256,7 @@ function RenewalItem({ row, slug }: { row: RenewalRow; slug: string }) {
           <dt className="text-muted-foreground">Next reminder</dt>
           <dd>
             {row.next
-              ? `${MILESTONE_LABELS[row.next.milestone]} · ${formatMemberDate(row.next.on)}`
+              ? `${MILESTONE_LABELS[row.next.milestone]} · ${formatPlainDate(row.next.on)}`
               : row.invoice && row.invoice.status !== "open"
                 ? `None: renewal ${INVOICE_STATUS_LABELS[row.invoice.status].toLowerCase()}`
                 : "None: all sent"}
@@ -240,7 +271,7 @@ function RunItem({ run }: { run: RenewalRun }) {
   return (
     <li className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
       <span>
-        <span className="font-medium">{formatMemberDate(run.run_on)}</span>{" "}
+        <span className="font-medium">{formatPlainDate(run.run_on)}</span>{" "}
         <span className="text-muted-foreground">
           · {run.trigger === "manual" ? "Run by an officer" : "Daily job"} · {formatManilaDate(run.created_at)}
         </span>
@@ -275,17 +306,23 @@ function GraceItem({ row, slug, graceDays }: { row: GraceRow; slug: string; grac
       </div>
 
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div className="sm:col-span-2 lg:col-span-4">
+          <dt className="text-muted-foreground">Status</dt>
+          <dd>
+            <span className="font-medium">{MEMBER_STATUS_LABELS.grace}</span>: {memberStatusExplanation("grace")}
+          </dd>
+        </div>
         <div>
           <dt className="text-muted-foreground">Expired on</dt>
-          <dd>{formatMemberDate(row.expiresOn)}</dd>
+          <dd>{formatPlainDate(row.expiresOn)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Grace ends</dt>
-          <dd>{formatMemberDate(row.graceEndsOn)}</dd>
+          <dd>{formatPlainDate(row.graceEndsOn)}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Lapses on</dt>
-          <dd>{formatMemberDate(lapsesOn(row.expiresOn, graceDays))} if still unpaid</dd>
+          <dd>{formatPlainDate(lapsesOn(row.expiresOn, graceDays))} if still unpaid</dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Renewal invoice</dt>
@@ -308,12 +345,29 @@ function StatusChangeItem({ change, slug }: { change: StatusChangeRow; slug: str
           {change.fullName}
         </TextLink>{" "}
         <span className="text-muted-foreground">
-          · {change.fromStatus ? MEMBER_STATUS_LABELS[change.fromStatus] : "New"} →{" "}
-          {MEMBER_STATUS_LABELS[change.toStatus]}
+          · {change.fromStatus ? MEMBER_STATUS_LABELS[change.fromStatus] : "New"} <span aria-hidden="true">→</span>
+          <span className="sr-only">to</span> {MEMBER_STATUS_LABELS[change.toStatus]}
         </span>
         {change.reason && <span className="block break-words text-muted-foreground">{change.reason}</span>}
       </span>
       <span className="shrink-0 text-muted-foreground">{formatManilaDate(change.changedAt)}</span>
+    </li>
+  );
+}
+
+/** MEM-07-4: one queued reminder email; wraps at 375 px (no sideways scrolling). */
+function ReminderEmailItem({ email }: { email: ReminderEmailRow }) {
+  const headingId = `reminder-email-${email.id}`;
+  return (
+    <li aria-labelledby={headingId} className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+      <h3 id={headingId} className="font-semibold break-words">
+        {email.subject}
+      </h3>
+      <p className="break-words text-muted-foreground">
+        To <span className="break-all">{email.toEmail}</span> · {email.status === "queued" ? "Queued" : email.status === "sent" ? "Sent" : "Not sent"} on{" "}
+        {formatManilaDate(email.createdAt)}
+      </p>
+      <p className="whitespace-pre-line break-words">{email.text}</p>
     </li>
   );
 }
