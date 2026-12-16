@@ -2,6 +2,7 @@ import { OrgBanner } from "@/components/org-banner";
 import { Badge } from "@/components/ui/badge";
 import { canViewApplications } from "@/lib/domain/application-review";
 import { canViewAuditLog } from "@/lib/domain/audit-log";
+import { canManageCommunications, canViewOutbox } from "@/lib/domain/email-template";
 import { canManageCustomFields } from "@/lib/domain/custom-field";
 import { canViewOrgInvoices } from "@/lib/domain/invoices";
 import { canManageOrganization } from "@/lib/domain/organization-settings";
@@ -31,6 +32,8 @@ export function OrgHeader({ org }: { org: OrgSummary }) {
           canViewRenewals(org.access) && { href: `${base}/renewals`, label: "Renewals" },
           canViewOrgInvoices(org.access) && { href: `${base}/invoices`, label: "Invoices" },
           canViewPayments(org.access) && { href: `${base}/payments`, label: "Payments" },
+          canManageCommunications(org.access) && { href: `${base}/templates`, label: "Email templates" },
+          canViewOutbox(org.access) && { href: `${base}/outbox`, label: "Outbox" },
           canManageOrganization(org.access) && { href: `${base}/settings`, label: "Settings" },
           canViewAuditLog(org.access) && { href: `${base}/audit`, label: "Audit log" },
           { href: base, label: "Public page", exact: true },
