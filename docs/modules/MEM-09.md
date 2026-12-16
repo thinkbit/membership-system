@@ -60,3 +60,51 @@ Server actions (`src/app/(app)/o/[slug]/templates/actions.ts`): `saveTemplate`, 
 - `supabase/tests/communications_core.test.sql`: rendering (same cases as the unit tests, plus backslashes and `&`), unknown-field detection, the CHECK constraints, duplicate names, RLS for owners, Org B admin, treasurer, member, platform admin and anon, and `queue_template_email()` (recipient from the member row, rendered subject/text with ₱ and plain date, open invoice vs level dues, audit row, refusals).
 - Vitest: `src/lib/domain/email-template.test.ts` (rendering including missing values, unknown fields, form validation, roles), `src/lib/domain/outbox.test.ts` (preview text, labels, Manila time "15 Dec 2026, 9:00 AM", URL filters), `src/app/(app)/o/[slug]/templates/actions.test.ts` (403 for treasurer/member/platform admin/outsider, org from the slug only, `{{tin}}` refused, no address taken from the request, error messages).
 - Playwright: `e2e/communications-core.spec.ts` (create a template, `{{tin}}` refused, queue it for a member, read it in the outbox with ₱1,500.00 and 31 Dec 2026).
+
+## Complete (MEM-09-2)
+
+### Screens
+
+| Page | Who | What |
+|---|---|---|
+| `/o/[slug]/announcements` | Owners, admins (others: 403) | **Drafts** (subject, segment, created) and the **sent log**: sent time (Asia/Manila), subject, segment in words ("Level: Gold · Status: Active · Batch: 2010", or "All current members") and recipient count. Cards on phones, a table from `md`. Empty states for both; `loading.tsx`, `error.tsx`. |
+| `/o/[slug]/announcements/new` | Owners, admins | Subject, text (plain, same merge fields as templates) and the segment: levels (checkboxes), statuses (checkboxes) and batch (picker of the org's batches). **Recipients: N members** updates as you pick. **Save draft**, or **Send to N members** (confirmation dialog). Send is disabled when the segment has 0 members. |
+| `/o/[slug]/announcements/[id]` | Owners, admins | A draft: the same form (Save changes / Send) and **Delete draft**. A sent announcement: read-only (sent time, segment, recipients, text). |
+| `/announcements` (member portal, sidebar "Announcements") | Signed-in members | Announcements they received, newest first, with the organization, sent time and the text as written for them. Drafts and announcements for other segments never show. Empty state, `loading.tsx`, `error.tsx`. |
+
+### Segments
+
+`announcements.segment` = `{"level_ids": [...], "statuses": [...], "batch": "2010"}`; every part is optional:
+
+- no levels: every level; no statuses: every status except **rejected** and **archived**; no batch: every batch (compared trimmed and case-insensitively);
+- the count before sending is `countSegment()` in `src/lib/domain/announcement.ts` over the org's members (status, level and batch only are sent to the browser); the database sends with `membership.segment_member_ids()`, the same rule (SQL tests run the same cases as the unit tests).
+
+### Sending
+
+`saveAnnouncement()` (server action) checks owner/admin (403 otherwise), validates subject, text, level ids (must be the org's), statuses and batch with zod, saves the draft and, for **Send**, calls `rpc("send_announcement")`:
+
+- locks the announcement; refuses one already sent (`55000`), a level of another org (`22023`) and a segment with no members (`22023`, hint `no_recipients`; the draft stays a draft);
+- per member in the segment: one `queued` outbox row (`template = 'announcement'`, address from the member row, `subject`/`text` rendered for that member) and one `announcement_recipients` row;
+- then sets `sent_at`, `sent_by`, `recipient_count` and writes the audit row `announcement.send`.
+
+The new-announcement page creates the announcement id before the form is shown, so submitting the same form twice saves and sends **one** announcement, and the second send is refused: the outbox rows are never doubled.
+
+### Database
+
+Migration `20261216053454_communications_announcements.sql`:
+
+| Object | Purpose / access |
+|---|---|
+| `announcements` (changed) | New `recipient_count`, `sent_by`. Subject one line, body ≤ 10,000, only known merge fields (`NOT VALID`: new and changed rows). Clients may insert only `id, org_id, subject, body, segment, created_by` and update only `subject, body, segment` (column grants); a sent announcement cannot be changed (trigger, `55000`) or deleted (policy). Members now read a sent announcement only if they received it. |
+| `announcement_recipients` | `(announcement_id, member_id)` primary key, `outbox_id`, `subject`, `text`. Owners/admins and platform admins read the org's rows; a member reads their own; nobody writes directly. |
+| `announcement_segment_statuses(jsonb)`, `segment_member_ids(org, jsonb)`, `assert_segment_levels(org, jsonb)` | Segment rules (the last two internal). |
+| `is_announcement_recipient(announcement)` | RLS helper: the signed-in user has a member row that received it. |
+| `send_announcement(p_announcement) → integer` | See "Sending". |
+
+Seeded sample announcements (sent before this module) have no recipient rows and no count ("—" in the sent log).
+
+### Tests
+
+- `supabase/tests/communications_announcements.test.sql` (50 checks): the segment filter with the unit-test fixtures, drafts (column grants, unknown merge field), who may send (treasurer, Org B admin, member, platform admin, anon refused), one outbox and recipient row per member with rendered text, a second send refused without new rows, 0 recipients and another org's level refused without writes, a sent announcement cannot be edited or deleted, members see only what they received (never drafts), recipient rows are private.
+- Vitest: `src/lib/domain/announcement.test.ts` (segment filter by level, status, batch and combined, 0 recipients, JSON round trip, descriptions, form validation).
+- Playwright: `e2e/communications-announcements.spec.ts`: an owner sends to a 3-member level (count 3 before sending, a 0-member segment disables Send), the sent log shows it, exactly 3 queued outbox rows (also after a second send), a Gold member reads it in the portal and the Silver member does not.
