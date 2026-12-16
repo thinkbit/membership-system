@@ -15,8 +15,10 @@ import {
   isMemberFlowEmpty,
   lastMonths,
   manilaNoon,
+  memberFlowNotes,
   memberFlowRowsSchema,
   parseReportDate,
+  retentionNote,
   retentionRate,
   retentionRowsSchema,
   retentionWindow,
@@ -372,5 +374,64 @@ describe("manilaNoon", () => {
 
   it("rejects an invalid date", () => {
     expect(() => manilaNoon("2026-02-30")).toThrow(RangeError);
+  });
+});
+
+/* MEM-10-4 (Polish): plain notes for thin data. */
+
+describe("retentionNote", () => {
+  it("explains 0 of 6 (the seed demo): nobody renewed yet, and each renewal moves the rate a lot", () => {
+    expect(retentionNote(0, 6)).toBe(
+      "None of the 6 members whose membership ended has paid for the next period yet (members still in the grace period count as not renewed). Only 6 members were due to renew, so each renewal moves the rate by about 16.7 percentage points.",
+    );
+  });
+
+  it("one member due", () => {
+    expect(retentionNote(1, 1)).toBe("Only 1 member was due to renew, so the rate is either 0% or 100%.");
+    expect(retentionNote(0, 1)).toMatch(/^The member whose membership ended has not paid/);
+  });
+
+  it("small but some renewed: only the small-numbers sentence", () => {
+    expect(retentionNote(4, 9)).toBe("Only 9 members were due to renew, so each renewal moves the rate by about 11.1 percentage points.");
+  });
+
+  it("no note when enough members were due and some renewed, or when nobody was due", () => {
+    expect(retentionNote(15, 20)).toBeNull();
+    expect(retentionNote(0, 0)).toBeNull();
+  });
+
+  it("still flags 0 renewed on a big org", () => {
+    expect(retentionNote(0, 120)).toMatch(/^None of the 120 members/);
+  });
+
+  it("rejects impossible counts", () => {
+    expect(() => retentionNote(3, 2)).toThrow(RangeError);
+  });
+});
+
+describe("memberFlowNotes", () => {
+  const months = lastMonths(new Date("2026-12-16T04:00:00Z"));
+  const flow = (values: Record<string, [number, number]>) =>
+    months.map((month) => ({ month, newMembers: values[month]?.[0] ?? 0, lapsedMembers: values[month]?.[1] ?? 0 }));
+
+  it("explains the seed demo: only lapses in one month", () => {
+    expect(memberFlowNotes(flow({ "2026-11-01": [0, 3] }))).toEqual([
+      "No one joined in these 12 months. A member counts as new in the month their first payment is confirmed.",
+      "11 of the 12 months had no new or lapsed members, so they have no bars.",
+    ]);
+  });
+
+  it("only new members", () => {
+    expect(memberFlowNotes(flow({ "2026-12-01": [1, 0] }))[0]).toMatch(/^No one lapsed/);
+  });
+
+  it("no notes when every month has something, or when the chart is empty", () => {
+    expect(memberFlowNotes(months.map((month) => ({ month, newMembers: 1, lapsedMembers: 1 })))).toEqual([]);
+    expect(memberFlowNotes(flow({}))).toEqual([]);
+  });
+
+  it("one empty month", () => {
+    const rows = months.map((month, i) => ({ month, newMembers: i === 0 ? 0 : 2, lapsedMembers: i === 0 ? 0 : 1 }));
+    expect(memberFlowNotes(rows)).toEqual(["1 month had no new or lapsed members, so it has no bars."]);
   });
 });
