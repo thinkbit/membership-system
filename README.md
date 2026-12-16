@@ -266,6 +266,28 @@ Full details (screens, merge fields, segments, functions, tests): `docs/modules/
 - **Sent log**: the Announcements page lists drafts and sent announcements with the send time (Asia/Manila), subject, segment and number of recipients. Members read the announcements they received, newest first, under **Announcements** `/announcements` in the portal; they never see drafts or announcements sent to other segments.
 - **Accessibility checks** (MEM-09-4): `e2e/communications-polish.spec.ts` runs axe (WCAG 2.2 A/AA and best practices) at 375 px and 1440 px, light and dark, on the templates list, template editor, outbox list and email preview, announcement editor and sent log, and checks that the outbox and preview do not scroll sideways at 375 px.
 
+### Reports & dashboard (MEM-10)
+
+Full details (rules, functions, tests): `docs/modules/MEM-10.md`.
+
+- **Org dashboard** `/o/<slug>/dashboard`: owners, admins and treasurers see the reports below; platform admins see the same numbers read-only. Members see only the plain org page (member and level counts, no reports), and the report functions answer them with HTTP 403. Every number covers one org only. Dates use Manila time.
+- **KPIs** (one card each, with a short note on how it is counted; stacked on phones, one row on wide screens):
+  - **Renewals due in 30 days**: active members whose membership ends today or in the next 29 days.
+  - **Dues collected this month** and **this year**: payments confirmed in the Manila calendar month or year, in ₱ with 2 decimals. Proofs waiting for review and rejected proofs are not counted.
+  - **Members by status**: one count per status (Applied, Pending payment, Active, Grace period, Lapsed, …). Each member is counted once, and the counts match the members table filtered by status.
+- **New vs lapsed members chart**: bars for each of the last 12 Manila months. **New** = members whose first payment was confirmed that month. **Lapsed** = members whose grace period ended that month without payment. New bars are solid on the left and lapsed bars striped on the right, so the chart does not depend on colour. A one-sentence summary is read out to screen readers, and **Show the numbers as a table** lists every month. When data is thin, a short note explains it (for example "No one joined in these 12 months").
+- **Retention rate** = members who renewed ÷ members due to renew, over the 12 months before the report date.
+  - **Due to renew**: members whose membership period ended in that window. Lifetime members never renew.
+  - **Renewed**: the next period was paid or waived, whether early, on time, in grace or after lapsing. Members still in their grace period count as not renewed yet.
+  - The screen shows the formula, the dates and the counts ("4 of 9 members due to renew did renew"). With few members, it notes how much one renewal moves the rate. Only exactly all or none shows 100% or 0%.
+- **Dues ageing**: unpaid invoices past their due date, grouped **0–30**, **31–60** and **over 60** days overdue. Each group shows its ₱ total and number of invoices, followed by the overall total. Paid, waived and cancelled invoices, and invoices due today or later, are not overdue.
+- **Report date**: the **Report date** field (`?asOf=YYYY-MM-DD`) shows the chart, retention and ageing as they were on an earlier day. An invalid or future date shows a plain error, and the reports stay on today. Each report loads on its own, with its own loading, empty and error states, and errors never show database details.
+- **Demo data**: the fake seed has no member who joined in the last 12 months and no paid renewals. So on the seed orgs the chart shows only the seed lapses, and retention reads 0% (0 of 6), with notes explaining why.
+- **Tests and accessibility** (MEM-10-3, MEM-10-4):
+  - SQL tests `dashboard_kpis`, `dashboard_reports` and `dashboard_reports_security` check the exact figures, org isolation and that platform admins are read-only.
+  - `e2e/dashboard-reports-flow.spec.ts` confirms a ₱500.00 payment and checks that dues collected this month rise by ₱500.00.
+  - `e2e/dashboard-reports-a11y.spec.ts` runs axe (WCAG 2.2 A/AA and best practices) on the dashboard, in its empty, populated, table-open and invalid-date states, at 375 px and 1440 px in light and dark mode. It reported no critical or serious issues.
+
 ## UI consistency (MEM-UI)
 
 Every screen follows the patterns in [`UI.md`](UI.md): the shared page layout (`PageHeader` with title, description, primary action and breadcrumbs), one table, form, message, empty, loading and error pattern each, theme tokens only (checked by `npm run lint`) and a light/dark/device theme switch in the header. `e2e/ui-consistency.spec.ts` runs axe on every page at 375 px and 1440 px in both themes.

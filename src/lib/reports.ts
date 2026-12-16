@@ -37,8 +37,7 @@ function reportArgs(orgId: string, asOf: IsoDate | null): { org: string; as_of?:
 
 export async function getMemberFlow(
   orgId: string,
-  asOf: IsoDate | null = null,
-  now: Date = new Date(),
+  { asOf = null, now = new Date() }: { asOf?: IsoDate | null; now?: Date } = {},
 ): Promise<ReportResult<MemberFlowMonth[]>> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("dashboard_member_flow", reportArgs(orgId, asOf));

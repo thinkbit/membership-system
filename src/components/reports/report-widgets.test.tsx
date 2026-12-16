@@ -124,3 +124,37 @@ describe("DuesAgeingWidget", () => {
     expect(t).toContain("Total overdue: ₱111,025.75 in 5 invoices");
   });
 });
+
+/* MEM-10-4: thin data is explained in words, and the chart does not rely on colour alone. */
+describe("thin data and patterns", () => {
+  it("retention 0 of 6 (seed demo) says why the rate is 0% and how much one renewal moves it", () => {
+    const html = renderToStaticMarkup(
+      <RetentionWidget result={{ data: { from: "2025-12-16", to: "2026-12-15", due: 6, renewed: 0 }, error: null }} />,
+    );
+    expect(text(html)).toContain("0% 0 of 6 members due to renew did renew");
+    expect(text(html)).toContain("None of the 6 members whose membership ended has paid for the next period yet");
+    expect(text(html)).toContain("each renewal moves the rate by about 16.7 percentage points");
+  });
+
+  it("retention with enough members and renewals has no extra note", () => {
+    const html = renderToStaticMarkup(
+      <RetentionWidget result={{ data: { from: "2025-12-16", to: "2026-12-15", due: 40, renewed: 30 }, error: null }} />,
+    );
+    expect(html).not.toContain("retention-note");
+  });
+
+  it("chart with only lapses in one month explains the empty months and the missing new members", () => {
+    const rows = alignMemberFlow([{ month: "2031-05-01", newMembers: 0, lapsedMembers: 3 }], now);
+    const html = renderToStaticMarkup(<MemberFlowWidget result={{ data: rows, error: null }} />);
+    expect(text(html)).toContain("No one joined in these 12 months.");
+    expect(text(html)).toContain("11 of the 12 months had no new or lapsed members, so they have no bars.");
+  });
+
+  it("legend names each series' pattern and side, not only its colour", () => {
+    const rows = alignMemberFlow([{ month: "2031-05-01", newMembers: 1, lapsedMembers: 3 }], now);
+    const html = renderToStaticMarkup(<MemberFlowWidget result={{ data: rows, error: null }} />);
+    expect(text(html)).toContain("New members (solid bars, left)");
+    expect(text(html)).toContain("Lapsed members (striped bars, right)");
+    expect(html).toContain("repeating-linear-gradient");
+  });
+});

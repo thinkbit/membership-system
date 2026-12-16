@@ -1,5 +1,5 @@
 import { formatShortDate } from "@/lib/domain/dashboard";
-import { formatPercent, retentionRate } from "@/lib/domain/reports";
+import { formatPercent, retentionNote, retentionRate } from "@/lib/domain/reports";
 
 export type RetentionFigures = { from: string; to: string; due: number; renewed: number };
 
@@ -33,6 +33,7 @@ export function RetentionFormula({ from, to }: { from: string; to: string }) {
 /** Retention rate with its counts. Call only when `due` > 0 (otherwise show the empty state). */
 export function RetentionSummary({ figures }: { figures: RetentionFigures }) {
   const rate = retentionRate(figures.renewed, figures.due);
+  const note = retentionNote(figures.renewed, figures.due);
   return (
     <div className="space-y-4">
       <div>
@@ -41,6 +42,11 @@ export function RetentionSummary({ figures }: { figures: RetentionFigures }) {
           {n(figures.renewed)} of {n(figures.due)} {figures.due === 1 ? "member" : "members"} due to renew did renew
         </p>
       </div>
+      {note && (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm" data-testid="retention-note">
+          {note}
+        </p>
+      )}
       <RetentionFormula from={figures.from} to={figures.to} />
     </div>
   );

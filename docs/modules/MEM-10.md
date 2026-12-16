@@ -83,3 +83,21 @@ Demo note: the fake seed data has no member who joined in the last 12 months and
 - `supabase/tests/dashboard_reports_security.test.sql` (49 checks): sections above, on the seed orgs plus fresh fake Org B rows and a fake platform admin.
 - Vitest: `src/lib/reports.test.ts` (loader arguments, `as_of`, plain errors), `src/app/(app)/o/[slug]/dashboard/page.test.tsx` (who gets the reports, org id, report date), more cases in `src/lib/domain/reports.test.ts` (ageing at 30, 31, 60 and 61 days from real dates across month, year and leap-day ends; retention on a small org; `parseReportDate`; `manilaNoon`).
 - Playwright `e2e/dashboard-reports-flow.spec.ts`, run on the local stack: a member's ₱500.00 GCash payment is confirmed and "Dues collected this month" (and this year) rise by exactly ₱500.00; the chart counts the new member; the member sees no report and gets HTTP 403 from the report API, as does the owner with another org's id; with backdated fake invoices (written with the local service role key, test setup only) retention shows 100% (1 of 1) and ageing a ₱250.00 invoice 31–60 days overdue, axe clean with no sideways scroll at 375 px and 1440 px; `?asOf=2026-02-30` shows the plain error; an earlier report date moves every report.
+
+## Polish (MEM-10-4)
+
+- **Plain notes for thin data** (`retentionNote()`, `memberFlowNotes()` in `src/lib/domain/reports.ts`):
+  - Under the retention rate: when nobody renewed yet ("None of the 6 members whose membership ended has paid for the next period yet …"), and when fewer than 20 members were due ("… each renewal moves the rate by about 16.7 percentage points").
+  - Under the chart: when no one joined or no one lapsed in the 12 months, and how many months have no bars.
+  - The seed demo (3 lapses in one month, retention 0 of 6) now explains itself on screen; `supabase/seed.sql` is unchanged.
+- **Chart without colour alone**: lapsed bars are striped (theme tokens `chart-5` and `background`) and outlined. The legend says "New members (solid bars, left)" and "Lapsed members (striped bars, right)". The summary sentence and the table stay.
+- **KPI notes**: every card says how it is counted.
+  - Members: everyone on the list, any status. Levels: archived ones included.
+  - Renewals due: active members whose membership ends today or in the next 29 days.
+  - Dues collected this month: payments confirmed in the Manila month; proofs waiting for review are not counted. This year: payments confirmed from 1 January to today.
+  - Members by status: each member counted once, under their current status.
+- **Layout**: KPI cards stack at 375 px and share one row at 1440 px (checked by bounding boxes in the e2e spec). The report date link reads "Show today". `getMemberFlow(orgId, { asOf, now })` takes an options object.
+- **Accessibility checks**: `e2e/dashboard-reports-a11y.spec.ts` runs axe (WCAG 2.2 A/AA and best practices) on the dashboard in these states: empty org; populated with fake rows (a new member, a lapse, retention 1 of 5, three overdue invoices); chart table open; invalid report date. Each at 375 px and 1440 px, in light and dark mode. No critical or serious issues, and no sideways scroll. The spec also checks:
+  - the chart table opens from the keyboard (Tab, Enter), with a visible focus ring;
+  - the report date works with Enter;
+  - the date error is linked to the field (`aria-describedby`).

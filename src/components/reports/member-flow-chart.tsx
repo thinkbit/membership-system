@@ -1,10 +1,23 @@
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { chartScale, formatMonthLong, formatMonthShort, type MemberFlowMonth } from "@/lib/domain/reports";
+import {
+  chartScale,
+  formatMonthLong,
+  formatMonthShort,
+  memberFlowNotes,
+  type MemberFlowMonth,
+} from "@/lib/domain/reports";
 import { cn } from "@/lib/utils";
 
+/*
+ * Lapsed bars are striped and outlined (MEM-10-4), so the two series differ by pattern as well as
+ * colour (and always by position: new left, lapsed right). The stripes use the theme tokens.
+ */
+const LAPSED_PATTERN =
+  "bg-chart-5 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--background)_3px_5px)] ring-1 ring-inset ring-foreground/50";
+
 const SERIES = [
-  { key: "newMembers", label: "New members", bar: "bg-chart-1" },
-  { key: "lapsedMembers", label: "Lapsed members", bar: "bg-chart-5" },
+  { key: "newMembers", label: "New members", bar: "bg-chart-1", pattern: "solid" },
+  { key: "lapsedMembers", label: "Lapsed members", bar: LAPSED_PATTERN, pattern: "striped" },
 ] as const;
 
 const n = (value: number) => value.toLocaleString("en-PH");
@@ -27,6 +40,7 @@ export function memberFlowSummary(rows: readonly MemberFlowMonth[]): string {
 export function MemberFlowChart({ rows }: { rows: readonly MemberFlowMonth[] }) {
   const max = Math.max(0, ...rows.map((r) => Math.max(r.newMembers, r.lapsedMembers)));
   const { top, ticks } = chartScale(max);
+  const notes = memberFlowNotes(rows);
 
   return (
     <figure className="space-y-4" aria-labelledby="member-flow-caption">
@@ -38,8 +52,8 @@ export function MemberFlowChart({ rows }: { rows: readonly MemberFlowMonth[] }) 
         <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Legend">
           {SERIES.map((s) => (
             <li key={s.key} className="flex items-center gap-2">
-              <span aria-hidden="true" className={cn("inline-block size-3 rounded-sm", s.bar)} />
-              {s.label}
+              <span aria-hidden="true" className={cn("inline-block size-3.5 rounded-sm", s.bar)} />
+              {s.label} ({s.pattern === "solid" ? "solid bars, left" : "striped bars, right"})
             </li>
           ))}
         </ul>
@@ -112,6 +126,14 @@ export function MemberFlowChart({ rows }: { rows: readonly MemberFlowMonth[] }) 
           </div>
         </div>
       </div>
+
+      {notes.length > 0 && (
+        <ul className="space-y-1 text-sm text-muted-foreground" aria-label="About these numbers">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
 
       <details className="group">
         <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-0">
