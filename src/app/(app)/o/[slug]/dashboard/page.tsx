@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BarChart3, CalendarCheck, CalendarClock, Layers, ReceiptText, Users, Wallet } from "lucide-react";
 
@@ -46,6 +46,10 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const org = await getOrganizationBySlug(slug);
   if (!org) notFound();
+  // The org dashboard is for officers and platform admins. A member (who reaches this URL from the
+  // org switcher or the public page's "Already a member? Sign in" link) goes to their own member
+  // dashboard instead, before anything about the org is read.
+  if (!canViewDashboard(org.access)) redirect("/");
 
   // Every query filters by this org's id (and RLS enforces it), so the page only shows its data.
   const supabase = await createClient();

@@ -2,6 +2,7 @@ import { OrgBanner } from "@/components/org-banner";
 import { Badge } from "@/components/ui/badge";
 import { canViewApplications } from "@/lib/domain/application-review";
 import { canViewAuditLog } from "@/lib/domain/audit-log";
+import { canViewDashboard } from "@/lib/domain/dashboard";
 import { canManageCommunications, canViewOutbox } from "@/lib/domain/email-template";
 import { canManageCustomFields } from "@/lib/domain/custom-field";
 import { canViewOrgInvoices } from "@/lib/domain/invoices";
@@ -25,7 +26,7 @@ export function OrgHeader({ org }: { org: OrgSummary }) {
       <OrgNav
         label={`${org.name} navigation`}
         items={[
-          { href: `${base}/dashboard`, label: "Dashboard" },
+          canViewDashboard(org.access) && { href: `${base}/dashboard`, label: "Dashboard" },
           { href: `${base}/levels`, label: "Levels" },
           canViewApplications(org.access) && { href: `${base}/applications`, label: "Applications" },
           canManageCustomFields(org.access) && { href: `${base}/fields`, label: "Join form" },
