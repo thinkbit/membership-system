@@ -32,6 +32,7 @@ export function OrgHeader({ org }: { org: OrgSummary }) {
           canViewRenewals(org.access) && { href: `${base}/renewals`, label: "Renewals" },
           canViewOrgInvoices(org.access) && { href: `${base}/invoices`, label: "Invoices" },
           canViewPayments(org.access) && { href: `${base}/payments`, label: "Payments" },
+          canManageCommunications(org.access) && { href: `${base}/announcements`, label: "Announcements" },
           canManageCommunications(org.access) && { href: `${base}/templates`, label: "Email templates" },
           canViewOutbox(org.access) && { href: `${base}/outbox`, label: "Outbox" },
           canManageOrganization(org.access) && { href: `${base}/settings`, label: "Settings" },

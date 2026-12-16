@@ -661,6 +661,9 @@ export type Database = {
           sent_at: string | null;
           created_by: string | null;
           created_at: string;
+          /** MEM-09-2: set by send_announcement(); null for drafts (and for seeded sample rows). */
+          recipient_count: number | null;
+          sent_by: string | null;
         };
         Insert: {
           id?: string;
@@ -672,6 +675,8 @@ export type Database = {
           sent_at?: string | null;
           created_by?: string | null;
           created_at?: string;
+          recipient_count?: number | null;
+          sent_by?: string | null;
         };
         Update: {
           id?: string;
@@ -683,6 +688,8 @@ export type Database = {
           sent_at?: string | null;
           created_by?: string | null;
           created_at?: string;
+          recipient_count?: number | null;
+          sent_by?: string | null;
         };
         Relationships: [
           {
@@ -1041,6 +1048,38 @@ export type Database = {
           },
         ];
       };
+      // MEM-09-2: one row per member an announcement was sent to (subject/text as they read it).
+      // Written only by send_announcement(); owners/admins, the member themselves and platform admins read.
+      announcement_recipients: {
+        Row: {
+          org_id: string;
+          announcement_id: string;
+          member_id: string;
+          outbox_id: string | null;
+          subject: string;
+          text: string;
+          created_at: string;
+        };
+        Insert: {
+          org_id: string;
+          announcement_id: string;
+          member_id: string;
+          outbox_id?: string | null;
+          subject: string;
+          text: string;
+          created_at?: string;
+        };
+        Update: {
+          org_id?: string;
+          announcement_id?: string;
+          member_id?: string;
+          outbox_id?: string | null;
+          subject?: string;
+          text?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       public_organizations: {
@@ -1361,6 +1400,12 @@ export type Database = {
       email_template_unknown_fields: {
         Args: { t: string };
         Returns: string[];
+      };
+      // MEM-09-2: owner/admin. Sends a draft to its segment (one queued outbox row per member).
+      // Returns the recipient count. 55000 already sent, 22023 foreign level / no recipients.
+      send_announcement: {
+        Args: { p_announcement: string };
+        Returns: number;
       };
     };
     Enums: {
