@@ -15,6 +15,31 @@ export const IMPORT_MAX_BYTES = 1_000_000;
 /** Most member rows per file (blank lines not counted). The database function has the same cap. */
 export const IMPORT_MAX_ROWS = 1_000;
 
+/** File name endings accepted by the import (MEM-05-3). */
+const IMPORT_EXTENSIONS = ["csv", "txt"] as const;
+/** Types browsers report for CSV files (Windows reports .csv as application/vnd.ms-excel). */
+const IMPORT_MIME_TYPES = ["text/csv", "text/plain", "application/csv", "application/vnd.ms-excel"] as const;
+
+/**
+ * Server-side check of the uploaded file before it is read (MEM-05-3). A name with an extension
+ * must end in .csv (or .txt); a name without one needs a CSV/text type. So an Excel file
+ * (members.xls, which browsers also report as application/vnd.ms-excel) or a picture is refused
+ * with a clear message instead of being read as text. Returns the message, or null when the file
+ * may be read.
+ */
+export function checkImportFile(file: { name: string; type: string; size: number }): string | null {
+  if (file.size === 0) return "Choose a CSV file to import.";
+  if (file.size > IMPORT_MAX_BYTES) return "The file is larger than 1 MB. Split it into smaller files and import each one.";
+  const name = file.name.trim().toLowerCase();
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot + 1) : "";
+  const type = file.type.split(";")[0].trim().toLowerCase();
+  const ok = extension
+    ? IMPORT_EXTENSIONS.some((e) => e === extension)
+    : IMPORT_MIME_TYPES.some((t) => t === type);
+  return ok ? null : "Choose a .csv file. In Excel or Google Sheets, use “Save as” or “Download” → CSV.";
+}
+
 export const IMPORT_NAME_MAX_LENGTH = 200;
 export const IMPORT_EMAIL_MAX_LENGTH = 254;
 export const IMPORT_BATCH_MAX_LENGTH = 50;
@@ -126,6 +151,10 @@ export function prepareMemberImport(
   levels: readonly ImportLevel[],
   existingEmails: ReadonlySet<string>,
 ): PreparedImport {
+  // NUL characters never occur in CSV text (and Postgres refuses them): this is a binary file.
+  if (text.includes("\u0000")) {
+    return { ok: false, error: "This is not a CSV text file. In Excel or Google Sheets, use “Save as” or “Download” → CSV." };
+  }
   const parsed = parseCsv(text, { maxRows: IMPORT_MAX_ROWS + 1 });
   if (!parsed.ok) return { ok: false, error: parsed.error };
 

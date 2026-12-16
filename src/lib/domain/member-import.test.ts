@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildImportReport,
+  checkImportFile,
   emailKey,
   formatImportIssue,
   IMPORT_MAX_ROWS,
@@ -230,5 +231,52 @@ describe("buildImportReport", () => {
       'Row 5: not saved: The level "Gold" is full: it allows at most 10 members.',
       "Row 6: duplicate: a member with this email is already in the organization",
     ]);
+  });
+});
+
+describe("checkImportFile (MEM-05-3)", () => {
+  const file = (name: string, type = "", size = 100) => ({ name, type, size });
+
+  it("accepts .csv and .txt names whatever type the browser reports", () => {
+    expect(checkImportFile(file("members.csv", "text/csv"))).toBeNull();
+    expect(checkImportFile(file("MEMBERS.CSV", "application/vnd.ms-excel"))).toBeNull();
+    expect(checkImportFile(file("members.csv", ""))).toBeNull();
+    expect(checkImportFile(file("members.txt", "text/plain"))).toBeNull();
+  });
+
+  it("accepts a name without an extension only with a CSV or text type", () => {
+    expect(checkImportFile(file("members", "text/csv; charset=utf-8"))).toBeNull();
+    expect(checkImportFile(file("members", "application/octet-stream"))).toMatch(/Choose a \.csv file/);
+  });
+
+  it.each([
+    ["members.xls", "application/vnd.ms-excel"],
+    ["members.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ["photo.png", "image/png"],
+    ["members.csv.exe", "application/octet-stream"],
+    ["members.pdf", "text/csv"],
+  ])("refuses %s (%s)", (name, type) => {
+    expect(checkImportFile(file(name, type))).toMatch(/Choose a \.csv file/);
+  });
+
+  it("refuses empty files and files over 1 MB (so also over 2 MB)", () => {
+    expect(checkImportFile(file("members.csv", "text/csv", 0))).toMatch(/Choose a CSV file/);
+    expect(checkImportFile(file("members.csv", "text/csv", 1_000_000))).toBeNull();
+    expect(checkImportFile(file("members.csv", "text/csv", 1_000_001))).toMatch(/larger than 1 MB/);
+    expect(checkImportFile(file("members.csv", "text/csv", 2_500_000))).toMatch(/larger than 1 MB/);
+  });
+});
+
+describe("prepareMemberImport: binary files (MEM-05-3)", () => {
+  it("refuses text with NUL characters", () => {
+    const result = prepare(["Ana\u0000Sample,ana@example.com,Regular,,,,"]);
+    expect(result).toEqual({ ok: false, error: expect.stringMatching(/not a CSV text file/) });
+  });
+
+  it(`refuses 5,001 rows as well as ${IMPORT_MAX_ROWS + 1}`, () => {
+    for (const n of [5_001, IMPORT_MAX_ROWS + 1]) {
+      const rows = Array.from({ length: n }, (_, i) => `M ${i},m${i}@example.com,Regular,,,,`);
+      expect(prepare(rows).ok).toBe(false);
+    }
   });
 });
