@@ -14,7 +14,9 @@ import {
   formatPercent,
   isMemberFlowEmpty,
   lastMonths,
+  manilaNoon,
   memberFlowRowsSchema,
+  parseReportDate,
   retentionRate,
   retentionRowsSchema,
   retentionWindow,
@@ -131,7 +133,8 @@ describe("retentionRate and formatPercent", () => {
     [2 / 3, "66.7%"],
     [1, "100%"],
     [0, "0%"],
-    [0.9996, "100%"],
+    [0.9996, "99.9%"], // MEM-10-3 fix: 2,499 of 2,500 is not "100%"
+    [0.0004, "0.1%"], // MEM-10-3 fix: 1 of 2,500 is not "0%"
     [1 / 1000, "0.1%"],
   ])("%f -> %s", (rate, text) => {
     expect(formatPercent(rate)).toBe(text);
@@ -244,5 +247,130 @@ describe("result schemas", () => {
     expect(ageingRowsSchema.safeParse(rows.slice(0, 2)).success).toBe(false);
     expect(ageingRowsSchema.safeParse([...rows].reverse()).success).toBe(false);
     expect(ageingRowsSchema.safeParse([{ ...rows[0], total_centavos: 1.5 }, rows[1], rows[2]]).success).toBe(false);
+  });
+});
+
+/* MEM-10-3 (Test): edge cases of the rules above and the report date filter. */
+
+describe("dues ageing at the bucket edges, from real dates", () => {
+  // Due dates counted back from 2031-03-02 across February (28 days in 2031) and from 1 January.
+  it.each([
+    ["2031-01-31", "2031-03-02", 30, "0-30"],
+    ["2031-01-30", "2031-03-02", 31, "31-60"],
+    ["2031-01-01", "2031-03-02", 60, "31-60"],
+    ["2030-12-31", "2031-03-02", 61, "over-60"],
+    ["2030-12-02", "2031-01-01", 30, "0-30"],
+    ["2030-12-01", "2031-01-01", 31, "31-60"],
+    ["2030-11-02", "2031-01-01", 60, "31-60"],
+    ["2030-11-01", "2031-01-01", 61, "over-60"],
+    ["2028-01-30", "2028-02-29", 30, "0-30"], // leap day
+    ["2028-01-29", "2028-02-29", 31, "31-60"],
+  ] as const)("due %s, as of %s: %i days -> %s", (dueOn, today, days, bucket) => {
+    expect(daysOverdue(dueOn, today)).toBe(days);
+    expect(ageingBucket(daysOverdue(dueOn, today))).toBe(bucket);
+  });
+
+  it("puts one ₱ invoice at each of 30, 31, 60 and 61 days in the right bucket", () => {
+    const today = "2031-06-15";
+    const rows = bucketOverdueInvoices(
+      [
+        { status: "open", due_on: "2031-05-16", amount_centavos: 3000 }, // 30 days
+        { status: "open", due_on: "2031-05-15", amount_centavos: 3100 }, // 31 days
+        { status: "open", due_on: "2031-04-16", amount_centavos: 6000 }, // 60 days
+        { status: "open", due_on: "2031-04-15", amount_centavos: 6100 }, // 61 days
+      ],
+      today,
+    );
+    expect(rows).toEqual([
+      { bucket: "0-30", invoiceCount: 1, totalCentavos: 3000 },
+      { bucket: "31-60", invoiceCount: 2, totalCentavos: 9100 },
+      { bucket: "over-60", invoiceCount: 1, totalCentavos: 6100 },
+    ]);
+  });
+});
+
+describe("retention, more cases", () => {
+  it("a small org: 0 of 6 is 0%, 1 of 6 is 16.7%, 6 of 6 is 100%", () => {
+    expect(formatPercent(retentionRate(0, 6)!)).toBe("0%");
+    expect(formatPercent(retentionRate(1, 6)!)).toBe("16.7%");
+    expect(formatPercent(retentionRate(6, 6)!)).toBe("100%");
+  });
+
+  it("never rounds a partial rate to 0% or 100%", () => {
+    expect(formatPercent(retentionRate(2499, 2500)!)).toBe("99.9%");
+    expect(formatPercent(retentionRate(1, 2500)!)).toBe("0.1%");
+    expect(formatPercent(retentionRate(1999, 2000)!)).toBe("99.9%");
+  });
+
+  it("the window moves with the report date", () => {
+    expect(retentionWindow("2026-11-30")).toEqual({ from: "2025-11-30", to: "2026-11-29" });
+    expect(retentionWindow("2027-03-01")).toEqual({ from: "2026-03-01", to: "2027-02-28" });
+  });
+
+  it("the result schema refuses negative or fractional counts from the database", () => {
+    const row = { window_start: "2030-06-15", window_end: "2031-06-14", due_members: 9, renewed_members: 4 };
+    expect(retentionRowsSchema.safeParse([{ ...row, due_members: -1 }]).success).toBe(false);
+    expect(retentionRowsSchema.safeParse([{ ...row, renewed_members: 1.5 }]).success).toBe(false);
+    expect(retentionRowsSchema.safeParse([]).success).toBe(false);
+    expect(retentionRowsSchema.safeParse([row, row]).success).toBe(false);
+  });
+});
+
+describe("parseReportDate (?asOf=)", () => {
+  const today = "2026-12-16";
+
+  it("no value or an empty one means today, no error", () => {
+    expect(parseReportDate(undefined, today)).toEqual({ asOf: null, value: "", error: null });
+    expect(parseReportDate("  ", today)).toEqual({ asOf: null, value: "", error: null });
+  });
+
+  it("accepts a past calendar date", () => {
+    expect(parseReportDate("2026-11-30", today)).toEqual({ asOf: "2026-11-30", value: "2026-11-30", error: null });
+    expect(parseReportDate("2000-01-01", today).asOf).toBe("2000-01-01");
+    expect(parseReportDate("2024-02-29", today).asOf).toBe("2024-02-29");
+  });
+
+  it("today is the default (null), not an explicit date", () => {
+    expect(parseReportDate(today, today)).toEqual({ asOf: null, value: today, error: null });
+  });
+
+  it.each([
+    "2026-02-30",
+    "2025-02-29",
+    "2026-13-01",
+    "16/12/2026",
+    "2026-12-1",
+    "yesterday",
+    "2026-12-01T00:00:00Z",
+    "'; drop table membership.members; --",
+  ])("refuses %j with a plain message and falls back to today", (raw) => {
+    const result = parseReportDate(raw, today);
+    expect(result.asOf).toBeNull();
+    expect(result.error).toBe("Enter the report date as a real calendar date (YYYY-MM-DD). Showing today's figures instead.");
+  });
+
+  it("refuses a future date and one before 2000", () => {
+    expect(parseReportDate("2026-12-17", today)).toMatchObject({ asOf: null, error: expect.stringMatching(/after today/) });
+    expect(parseReportDate("1999-12-31", today)).toMatchObject({ asOf: null, error: expect.stringMatching(/before 1 January 2000/) });
+  });
+
+  it("refuses a repeated parameter (?asOf=a&asOf=b)", () => {
+    expect(parseReportDate(["2026-11-30", "2026-10-01"], today)).toMatchObject({ asOf: null, error: expect.any(String) });
+  });
+
+  it("keeps at most 32 characters of what was typed", () => {
+    expect(parseReportDate("x".repeat(5000), today).value).toHaveLength(32);
+  });
+});
+
+describe("manilaNoon", () => {
+  it("is 04:00 UTC on that day, so Manila and UTC agree on the date", () => {
+    expect(manilaNoon("2026-12-01").toISOString()).toBe("2026-12-01T04:00:00.000Z");
+    expect(lastMonths(manilaNoon("2026-01-01")).at(-1)).toBe("2026-01-01");
+    expect(lastMonths(manilaNoon("2026-01-01"))[0]).toBe("2025-02-01");
+  });
+
+  it("rejects an invalid date", () => {
+    expect(() => manilaNoon("2026-02-30")).toThrow(RangeError);
   });
 });

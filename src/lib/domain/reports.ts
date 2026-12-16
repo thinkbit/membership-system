@@ -102,10 +102,14 @@ export function retentionRate(renewed: number, due: number): number | null {
   return due === 0 ? null : renewed / due;
 }
 
-/** 0.4444 -> "44.4%", 1 -> "100%", 0 -> "0%". One decimal, trailing ".0" dropped. */
+/**
+ * 0.4444 -> "44.4%", 1 -> "100%", 0 -> "0%". One decimal, trailing ".0" dropped. Only exactly 1
+ * shows "100%" and only exactly 0 shows "0%": 2,499 of 2,500 is "99.9%", 1 of 2,500 is "0.1%".
+ */
 export function formatPercent(rate: number): string {
   if (!Number.isFinite(rate) || rate < 0 || rate > 1) throw new RangeError(`Rate must be 0..1, got ${rate}`);
-  const tenths = Math.round(rate * 1000);
+  const rounded = Math.round(rate * 1000);
+  const tenths = rate > 0 && rate < 1 ? Math.min(999, Math.max(1, rounded)) : rounded;
   const whole = Math.floor(tenths / 10);
   const decimal = tenths % 10;
   return decimal === 0 ? `${whole}%` : `${whole}.${decimal}%`;
@@ -238,4 +242,67 @@ export const ageingRowsSchema = z
 export function alignMemberFlow(rows: readonly MemberFlowMonth[], now: Date): MemberFlowMonth[] {
   const byMonth = new Map(rows.map((r) => [r.month, r]));
   return lastMonths(now).map((month) => byMonth.get(month) ?? { month, newMembers: 0, lapsedMembers: 0 });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Report date (MEM-10-3): "?asOf=YYYY-MM-DD" on the dashboard
+// ---------------------------------------------------------------------------------------------
+
+/** Earliest report date the dashboard accepts. */
+export const REPORT_DATE_MIN: IsoDate = "2000-01-01";
+
+export type ReportDateResult = {
+  /** The Manila date the reports are computed for; null = today (the database default). */
+  asOf: IsoDate | null;
+  /** What the officer typed, to show it again in the field. */
+  value: string;
+  /** A plain sentence when the date was refused (the reports then show today). */
+  error: string | null;
+};
+
+/**
+ * The report date from the query string. Missing or today -> null (today). A crafted value (an
+ * array, an impossible date like 2026-02-30, text, a future date or one before 2000) is refused
+ * with a plain message and the reports fall back to today, so a bad link never crashes the page.
+ */
+export function parseReportDate(raw: string | string[] | undefined, today: IsoDate): ReportDateResult {
+  isoDayNumber(today);
+  if (raw === undefined) return { asOf: null, value: "", error: null };
+  if (Array.isArray(raw)) {
+    return { asOf: null, value: "", error: "Choose one report date. Showing today's figures instead." };
+  }
+  const value = raw.trim().slice(0, 32);
+  if (value === "") return { asOf: null, value: "", error: null };
+  let valid = false;
+  try {
+    isoDayNumber(value);
+    valid = true;
+  } catch {
+    valid = false;
+  }
+  if (!valid) {
+    return {
+      asOf: null,
+      value,
+      error: "Enter the report date as a real calendar date (YYYY-MM-DD). Showing today's figures instead.",
+    };
+  }
+  if (value > today) {
+    return { asOf: null, value, error: "The report date cannot be after today. Showing today's figures instead." };
+  }
+  if (value < REPORT_DATE_MIN) {
+    return {
+      asOf: null,
+      value,
+      error: "The report date cannot be before 1 January 2000. Showing today's figures instead.",
+    };
+  }
+  return { asOf: value === today ? null : value, value, error: null };
+}
+
+/** Noon in Manila on `date`, as an instant: the "now" of a report computed for that day. */
+export function manilaNoon(date: IsoDate): Date {
+  isoDayNumber(date);
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12 - 8));
 }
