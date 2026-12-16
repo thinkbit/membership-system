@@ -95,6 +95,11 @@ test("Communications pages pass axe, fit 375 px and insert merge fields from the
   await page.keyboard.type(" ");
   await picker.getByRole("button", { name: /\{\{amount\}\}/ }).press("Enter");
   await expect(body).toHaveValue("Hi {{name}} {{amount}}, see you.");
+  // The insert is in the undo history.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(body).toHaveValue("Hi {{name}} , see you.");
+  await picker.getByRole("button", { name: /\{\{amount\}\}/ }).click();
+  await expect(body).toHaveValue("Hi {{name}} {{amount}}, see you.");
   await expect(page.getByRole("region", { name: "Preview of the email" })).toContainText("Hi Ana Sample ₱1,500.00, see you.");
   await page.getByRole("button", { name: "Create template" }).click();
   await expect(page.getByText("Template created.")).toBeVisible();

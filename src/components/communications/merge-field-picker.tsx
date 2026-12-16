@@ -13,7 +13,8 @@ type MergeFieldPickerProps = {
 /**
  * MEM-09-4: a labelled group of buttons that insert a merge field such as {{name}} at the cursor
  * of a text field (replacing any selected text), so officers do not have to type the braces.
- * Works with controlled and uncontrolled fields: the change is announced with an input event.
+ * Works with controlled and uncontrolled fields (the change fires an input event) and can be undone
+ * with Ctrl+Z where the browser supports it.
  */
 export function MergeFieldPicker({ targetId, targetLabel }: MergeFieldPickerProps) {
   const labelId = `${targetId}-merge-fields-label`;
@@ -26,8 +27,13 @@ export function MergeFieldPicker({ targetId, targetLabel }: MergeFieldPickerProp
     const start = target.selectionStart ?? target.value.length;
     const end = target.selectionEnd ?? start;
     target.focus();
-    target.setRangeText(token, start, end, "end");
-    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.setSelectionRange(start, end);
+    // execCommand keeps the insert in the browser's undo history (Ctrl+Z) and fires a real input
+    // event. It is deprecated, so fall back to setRangeText where a browser no longer supports it.
+    if (!document.execCommand?.("insertText", false, token)) {
+      target.setRangeText(token, start, end, "end");
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   }
 
   return (
