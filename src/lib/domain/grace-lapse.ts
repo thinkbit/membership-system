@@ -1,3 +1,4 @@
+import { formatPlainDate } from "./plain-date";
 import { addDays, type IsoDate } from "./dashboard";
 import type { MemberStatus } from "./member-status";
 import { GRACE_DAYS_DEFAULT, GRACE_DAYS_MAX } from "./organization-settings";
@@ -47,15 +48,19 @@ export function graceLeftLabel(daysLeft: number): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Reasons written to member_status_history (same text as the SQL)
+// Reasons written to member_status_history (same text as the SQL: grace_started_reason() and
+// grace_ended_reason(), MEM-07-4). Plain words, dates as "31 Dec 2026".
 // ---------------------------------------------------------------------------------------------
 
 export function graceStartedReason(expiresOn: IsoDate): string {
-  return `Renewal not paid by the expiry date (${expiresOn.slice(0, 10)})`;
+  return `Grace period started: renewal not paid by the expiry date, ${formatPlainDate(expiresOn)}`;
 }
 
 export function graceEndedReason(graceDays: number, expiresOn: IsoDate): string {
-  return `Grace period ended (${graceDays} days after expiry on ${expiresOn.slice(0, 10)})`;
+  if (graceDays <= 0) {
+    return `Grace period ended: renewal not paid by the expiry date, ${formatPlainDate(expiresOn)} (no grace period)`;
+  }
+  return `Grace period ended: renewal not paid within ${graceDays} ${graceDays === 1 ? "day" : "days"} after the expiry date, ${formatPlainDate(expiresOn)}`;
 }
 
 // ---------------------------------------------------------------------------------------------
