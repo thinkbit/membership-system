@@ -5,6 +5,7 @@ import { Trash2, Upload } from "lucide-react";
 
 import { describedBy, FieldError, FieldHint, FormActions, FormError } from "@/components/form-field";
 import { Notice } from "@/components/notice";
+import { IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,11 +17,13 @@ import { updateProfilePhoto, type PhotoState } from "./actions";
 type Props = {
   photoUrl: string | null;
   initials: string;
+  /** The person's name, so their drawn avatar matches the one in the header. */
+  name?: string;
   /** False when no membership is linked yet: there is no member folder to store the photo in. */
   canUpload: boolean;
 };
 
-export function PhotoForm({ photoUrl, initials, canUpload }: Props) {
+export function PhotoForm({ photoUrl, initials, name, canUpload }: Props) {
   const [state, formAction, pending] = useActionState(updateProfilePhoto, {} as PhotoState);
   const [fileError, setFileError] = useState<string | null>(null);
   const error = fileError ?? state.error;
@@ -45,7 +48,10 @@ export function PhotoForm({ photoUrl, initials, canUpload }: Props) {
       <div className="flex flex-wrap items-center gap-4">
         <Avatar className="size-20 border">
           {photoUrl && <AvatarImage src={photoUrl} alt="Your profile photo" className="object-cover" />}
-          <AvatarFallback className="text-xl">{initials}</AvatarFallback>
+          <AvatarFallback className="bg-transparent">
+            <IllustratedAvatar seed={name ?? initials} className="size-full" />
+            <span className="sr-only">{initials}</span>
+          </AvatarFallback>
         </Avatar>
         {/* Its own form, so Enter in the upload form can never remove the photo. */}
         {photoUrl && (

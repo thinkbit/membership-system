@@ -35,7 +35,7 @@ export default async function ProfilePage() {
           <CardDescription>Shown on your dashboard.</CardDescription>
         </CardHeader>
         <CardContent>
-          <PhotoForm photoUrl={photoUrl} initials={initials(name)} canUpload={memberships.length > 0} />
+          <PhotoForm photoUrl={photoUrl} initials={initials(name)} name={name} canUpload={memberships.length > 0} />
         </CardContent>
       </Card>
 

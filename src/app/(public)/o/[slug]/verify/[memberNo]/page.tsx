@@ -86,7 +86,7 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
               <dt className="text-xs font-medium text-muted-foreground">Status</dt>
               {/* Status is text with an icon (check or warning), never colour alone. */}
               <dd data-testid="verify-status">
-                <Badge variant={active ? "default" : "destructive"} className="gap-1.5 px-2.5 py-1 text-sm [&>svg]:size-4">
+                <Badge variant={active ? "money" : "danger"} className="gap-1.5 px-2.5 py-1 text-sm [&>svg]:size-4">
                   <Icon aria-hidden="true" />
                   {VERIFY_STANDING_LABELS[member.standing]}
                 </Badge>

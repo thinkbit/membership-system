@@ -235,7 +235,7 @@ function RenewalItem({ row, slug }: { row: RenewalRow; slug: string }) {
             {row.memberNo ?? "—"} · {row.levelName}
           </p>
         </div>
-        <Badge variant={row.daysLeft <= 7 ? "destructive" : "secondary"} className="w-fit">
+        <Badge variant={row.daysLeft <= 7 ? "danger" : "brand"} className="w-fit">
           {daysLeftLabel(row.daysLeft)}
         </Badge>
       </div>
@@ -311,7 +311,7 @@ function GraceItem({ row, slug, graceDays }: { row: GraceRow; slug: string; grac
             {row.memberNo ?? "—"} · {row.levelName}
           </p>
         </div>
-        <Badge variant={row.graceDaysLeft <= 7 ? "destructive" : "secondary"} className="w-fit">
+        <Badge variant={row.graceDaysLeft <= 7 ? "danger" : "brand"} className="w-fit">
           {graceLeftLabel(row.graceDaysLeft)}
         </Badge>
       </div>

@@ -1,7 +1,16 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { BarChart3, CalendarCheck, CalendarClock, Layers, ReceiptText, Users, Wallet } from "lucide-react";
+import {
+  BarChart3,
+  CalendarCheck,
+  CalendarClock,
+  Layers,
+  ReceiptText,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 
 import { describedBy, FieldError } from "@/components/form-field";
 import { Notice } from "@/components/notice";
@@ -17,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconChip, type IconChipTone } from "@/components/ui/icon-chip";
 import {
   canViewDashboard,
   formatPeriodMonth,
@@ -34,6 +44,8 @@ import { getDashboardKpis } from "@/lib/dashboard";
 import { getDuesAgeing, getMemberFlow, getRetention } from "@/lib/reports";
 import { accessLabel, getOrganizationBySlug } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
+
+import { memberStatusStyle } from "../members/member-status-badge";
 
 export async function generateMetadata({ params }: PageProps<"/o/[slug]/dashboard">): Promise<Metadata> {
   const org = await getOrganizationBySlug((await params).slug);
@@ -66,6 +78,7 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
       label: "Members",
       value: members.count ?? 0,
       icon: Users,
+      tone: "people" as IconChipTone,
       note: showKpis ? "Everyone on the member list, whatever their status." : null,
       href: canViewMembers(org.access) ? `/o/${org.slug}/members` : null,
     },
@@ -73,6 +86,7 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
       label: "Membership levels",
       value: levels.count ?? 0,
       icon: Layers,
+      tone: "brand" as IconChipTone,
       note: showKpis ? "Every level, archived ones included." : null,
       href: `/o/${org.slug}/levels`,
     },
@@ -100,22 +114,18 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {stats.map(({ label, value, icon: Icon, note, href }) => (
+        {stats.map(({ label, value, icon, tone, note, href }) => (
           <Card key={label}>
             <CardHeader>
-              <CardDescription className="flex items-center gap-2">
-                <Icon aria-hidden="true" className="size-4" />
+              <CardDescription className="flex items-center gap-2.5 font-semibold">
+                <IconChip icon={icon} tone={tone} />
                 {label}
               </CardDescription>
-              <CardTitle className="text-3xl tabular-nums">{count(value)}</CardTitle>
+              <CardTitle className="text-4xl font-bold tracking-tight tabular-nums">{count(value)}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1 text-sm text-muted-foreground">
               {note && <p>{note}</p>}
-              {href ? (
-                <TextLink href={href}>View {label.toLowerCase()}</TextLink>
-              ) : (
-                <p>In {org.name} only.</p>
-              )}
+              {href ? <TextLink href={href}>View {label.toLowerCase()}</TextLink> : <p>In {org.name} only.</p>}
             </CardContent>
           </Card>
         ))}
@@ -132,18 +142,21 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <KpiCard
                 icon={CalendarClock}
+                tone="brand"
                 label={`Renewals due in ${RENEWAL_WINDOW_DAYS} days`}
                 value={count(kpis.renewalsDue)}
                 note={`Active members whose membership ends ${formatShortDate(kpis.renewalWindow.from)} – ${formatShortDate(kpis.renewalWindow.to)} (today and the next ${RENEWAL_WINDOW_DAYS - 1} days).`}
               />
               <KpiCard
                 icon={Wallet}
+                tone="money"
                 label="Dues collected this month"
                 value={kpis.duesThisMonth === null ? "—" : formatPhp(kpis.duesThisMonth)}
                 note={`Payments confirmed in ${formatPeriodMonth(now)} (Manila time). Proofs waiting for review are not counted.`}
               />
               <KpiCard
-                icon={Wallet}
+                icon={ReceiptText}
+                tone="money"
                 label="Dues collected this year"
                 value={kpis.duesThisYear === null ? "—" : formatPhp(kpis.duesThisYear)}
                 note={`Payments confirmed from 1 January ${year} to today (Manila time).`}
@@ -153,21 +166,24 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
 
           <PageSection
             id="status"
-            title={
-              <span className="flex items-center gap-2">
-                <Users aria-hidden="true" className="size-5" />
-                Members by status
-              </span>
-            }
+            title="Members by status"
+            icon={Users}
+            iconTone="people"
             description={`${count(kpis.totalMembers)} in total. Each member is counted once, under their current status.`}
           >
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {kpis.byStatus.map(({ status, count: n }) => (
-                <div key={status} className="rounded-xl border bg-card p-4">
-                  <dt className="text-sm text-muted-foreground">{MEMBER_STATUS_LABELS[status]}</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular-nums">{count(n)}</dd>
-                </div>
-              ))}
+              {kpis.byStatus.map(({ status, count: n }) => {
+                const { tone, Icon } = memberStatusStyle(status);
+                return (
+                  <div key={status} className="rounded-xl border bg-card p-4">
+                    <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <IconChip icon={Icon} tone={tone} size="sm" />
+                      {MEMBER_STATUS_LABELS[status]}
+                    </dt>
+                    <dd className="mt-2 text-3xl font-bold tracking-tight tabular-nums">{count(n)}</dd>
+                  </div>
+                );
+              })}
             </dl>
           </PageSection>
 
@@ -213,7 +229,9 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
           {/* MEM-10-2 reports: each loads (and can fail or be empty) on its own. */}
           <PageSection
             id="member-flow"
-            title={<SectionTitle icon={BarChart3}>New and lapsed members</SectionTitle>}
+            title="New and lapsed members"
+            icon={BarChart3}
+            iconTone="brand"
             description="Per month for the last 12 months (Manila time). New = joined that month; lapsed = grace period ended without payment."
           >
             <Suspense fallback={<ReportSkeleton variant="chart" label="Loading new and lapsed members…" />}>
@@ -222,7 +240,7 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
           </PageSection>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <PageSection id="retention" title={<SectionTitle icon={CalendarCheck}>Retention rate</SectionTitle>}>
+            <PageSection id="retention" title="Retention rate" icon={CalendarCheck} iconTone="people">
               <Suspense fallback={<ReportSkeleton variant="stat" label="Loading retention rate…" />}>
                 <RetentionReport orgId={org.id} asOf={reportDate.asOf} />
               </Suspense>
@@ -230,7 +248,9 @@ export default async function OrgDashboardPage({ params, searchParams }: PagePro
 
             <PageSection
               id="dues-ageing"
-              title={<SectionTitle icon={ReceiptText}>Dues ageing</SectionTitle>}
+              title="Dues ageing"
+              icon={ReceiptText}
+              iconTone="danger"
               description="Unpaid invoices past their due date, by days overdue."
             >
               <Suspense fallback={<ReportSkeleton variant="buckets" label="Loading dues ageing…" />}>
@@ -258,28 +278,15 @@ async function DuesAgeingReport({ orgId, asOf }: ReportProps) {
   return <DuesAgeingWidget result={await getDuesAgeing(orgId, asOf)} />;
 }
 
-function SectionTitle({
-  icon: Icon,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>;
-  children: React.ReactNode;
-}) {
-  return (
-    <span className="flex items-center gap-2">
-      <Icon aria-hidden="true" className="size-5" />
-      {children}
-    </span>
-  );
-}
-
 function KpiCard({
-  icon: Icon,
+  icon,
+  tone,
   label,
   value,
   note,
 }: {
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" }>;
+  icon: LucideIcon;
+  tone: IconChipTone;
   label: string;
   value: string;
   note: string;
@@ -287,11 +294,11 @@ function KpiCard({
   return (
     <Card>
       <CardHeader>
-        <CardDescription className="flex items-center gap-2">
-          <Icon aria-hidden="true" className="size-4" />
+        <CardDescription className="flex items-center gap-2.5 font-semibold">
+          <IconChip icon={icon} tone={tone} />
           {label}
         </CardDescription>
-        <CardTitle className="text-3xl tabular-nums">{value}</CardTitle>
+        <CardTitle className="text-4xl font-bold tracking-tight tabular-nums">{value}</CardTitle>
       </CardHeader>
       <CardContent className="text-sm text-muted-foreground">{note}</CardContent>
     </Card>

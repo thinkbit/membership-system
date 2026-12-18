@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { sendEmailCode, signInWithGoogle, verifyEmailCode } from "@/app/auth/actions";
+import { ProductMark } from "@/components/brand/brand";
 import { AuthCard } from "@/components/auth/auth-card";
 import { CodeField } from "@/components/auth/code-field";
 import { Notice } from "@/components/notice";
@@ -42,11 +43,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <StandalonePage>
       <AuthCard
-        icon={
-          <span className="flex size-12 items-center justify-center rounded-xl bg-brand text-lg font-bold text-brand-foreground">
-            {APP_NAME.charAt(0)}
-          </span>
-        }
+        icon={<ProductMark className="size-12" />}
         title={codeStep ? "Check your email" : `Sign in to ${APP_NAME}`}
         description={
           codeStep ? (

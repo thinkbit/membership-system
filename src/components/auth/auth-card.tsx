@@ -24,7 +24,7 @@ export function AuthCard({
         <div aria-hidden="true" className="mx-auto mb-2">
           {icon}
         </div>
-        <CardTitle className="text-xl">
+        <CardTitle className="text-2xl font-bold tracking-tight">
           <h1>{title}</h1>
         </CardTitle>
         <CardDescription>{description}</CardDescription>

@@ -13,15 +13,15 @@ import { memberStatusExplanation } from "@/lib/domain/member-status-explanation"
 import type { PortalMembership } from "@/lib/member-portal";
 import { cn } from "@/lib/utils";
 
-const STATUS_VARIANTS: Record<MemberStatus, "default" | "secondary" | "destructive" | "outline"> = {
-  active: "default",
-  grace: "secondary",
-  pending_payment: "secondary",
-  applied: "outline",
-  lapsed: "destructive",
-  suspended: "destructive",
-  rejected: "outline",
-  archived: "outline",
+const STATUS_VARIANTS: Record<MemberStatus, "money" | "brand" | "danger" | "quiet"> = {
+  active: "money",
+  grace: "danger",
+  pending_payment: "brand",
+  applied: "brand",
+  lapsed: "quiet",
+  suspended: "danger",
+  rejected: "quiet",
+  archived: "quiet",
 };
 
 const EXPIRY_TONE_CLASS: Record<ExpiryTone, string> = {
