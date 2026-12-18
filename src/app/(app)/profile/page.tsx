@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
+import { avatarKey } from "@/components/brand/illustrated-avatar";
 import { Page, PageHeader } from "@/components/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
@@ -35,7 +36,12 @@ export default async function ProfilePage() {
           <CardDescription>Shown on your dashboard.</CardDescription>
         </CardHeader>
         <CardContent>
-          <PhotoForm photoUrl={photoUrl} initials={initials(name)} name={name} canUpload={memberships.length > 0} />
+          <PhotoForm
+            photoUrl={photoUrl}
+            initials={initials(name)}
+            avatarSeed={avatarKey({ id: user.id, email: user.email, name })}
+            canUpload={memberships.length > 0}
+          />
         </CardContent>
       </Card>
 

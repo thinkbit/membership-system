@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { LogOut, MonitorX } from "lucide-react";
 
 import { signOut, signOutEverywhere } from "@/app/auth/actions";
-import { IllustratedAvatar } from "@/components/brand/illustrated-avatar";
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,13 +19,14 @@ import {
 import { roleLabel, type Role } from "@/lib/auth/roles";
 
 type UserMenuProps = {
+  id: string;
   name: string;
   email: string;
   avatarUrl: string | null;
   role: Role;
 };
 
-export function UserMenu({ name, email, avatarUrl, role }: UserMenuProps) {
+export function UserMenu({ id, name, email, avatarUrl, role }: UserMenuProps) {
   const [pending, startTransition] = useTransition();
 
   return (
@@ -37,7 +38,7 @@ export function UserMenu({ name, email, avatarUrl, role }: UserMenuProps) {
           <Avatar aria-hidden="true">
             {avatarUrl && <AvatarImage src={avatarUrl} alt="" referrerPolicy="no-referrer" />}
             <AvatarFallback className="bg-transparent">
-              <IllustratedAvatar seed={name} className="size-full" />
+              <IllustratedAvatar seed={avatarKey({ id, email, name })} className="size-full" />
             </AvatarFallback>
           </Avatar>
         </Button>

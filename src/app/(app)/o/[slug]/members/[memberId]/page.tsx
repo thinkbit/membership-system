@@ -3,7 +3,7 @@ import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { ArrowRight, History, IdCard, Pencil } from "lucide-react";
 
-import { IllustratedAvatar } from "@/components/brand/illustrated-avatar";
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
@@ -61,7 +61,12 @@ export default async function MemberDetailPage({ params, searchParams }: PagePro
       <PageHeader
         breadcrumbs={[{ label: "Members", href: `/o/${org.slug}/members` }, { label: member.full_name }]}
         title={member.full_name}
-        leading={<IllustratedAvatar seed={member.full_name} className="size-16 ring-4 ring-brand-tint sm:size-20" />}
+        leading={
+          <IllustratedAvatar
+            seed={avatarKey({ id: member.id, email: member.email, name: member.full_name })}
+            className="size-16 ring-4 ring-brand-tint sm:size-20"
+          />
+        }
         badges={
           <>
             {member.member_no && (

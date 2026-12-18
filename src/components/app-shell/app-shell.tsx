@@ -46,7 +46,7 @@ export function AppShell({
           <OrgSwitcher orgs={orgs} />
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
-            <UserMenu name={user.name} email={user.email} avatarUrl={user.avatarUrl} role={user.role} />
+            <UserMenu id={user.id} name={user.name} email={user.email} avatarUrl={user.avatarUrl} role={user.role} />
           </div>
         </div>
       </header>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { IdCard, Pencil } from "lucide-react";
 
-import { IllustratedAvatar } from "@/components/brand/illustrated-avatar";
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
 import { Page, PageHeader, PageSection } from "@/components/page";
@@ -60,7 +60,7 @@ export async function MemberDashboard({ user }: { user: CurrentUser }) {
         <Avatar className="size-16 border">
           {photoUrl && <AvatarImage src={photoUrl} alt="Your profile photo" className="object-cover" />}
           <AvatarFallback className="bg-transparent">
-            <IllustratedAvatar seed={name} className="size-full" />
+            <IllustratedAvatar seed={avatarKey({ id: user.id, email: user.email, name })} className="size-full" />
             <span className="sr-only">{initials(name)}</span>
           </AvatarFallback>
         </Avatar>

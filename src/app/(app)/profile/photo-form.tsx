@@ -17,13 +17,13 @@ import { updateProfilePhoto, type PhotoState } from "./actions";
 type Props = {
   photoUrl: string | null;
   initials: string;
-  /** The person's name, so their drawn avatar matches the one in the header. */
-  name?: string;
+  /** The avatar seed (from `avatarKey`), so the drawn avatar matches the one in the header. */
+  avatarSeed?: string;
   /** False when no membership is linked yet: there is no member folder to store the photo in. */
   canUpload: boolean;
 };
 
-export function PhotoForm({ photoUrl, initials, name, canUpload }: Props) {
+export function PhotoForm({ photoUrl, initials, avatarSeed, canUpload }: Props) {
   const [state, formAction, pending] = useActionState(updateProfilePhoto, {} as PhotoState);
   const [fileError, setFileError] = useState<string | null>(null);
   const error = fileError ?? state.error;
@@ -49,7 +49,7 @@ export function PhotoForm({ photoUrl, initials, name, canUpload }: Props) {
         <Avatar className="size-20 border">
           {photoUrl && <AvatarImage src={photoUrl} alt="Your profile photo" className="object-cover" />}
           <AvatarFallback className="bg-transparent">
-            <IllustratedAvatar seed={name ?? initials} className="size-full" />
+            <IllustratedAvatar seed={avatarSeed ?? initials} className="size-full" />
             <span className="sr-only">{initials}</span>
           </AvatarFallback>
         </Avatar>

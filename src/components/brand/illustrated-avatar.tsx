@@ -2,8 +2,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * A friendly drawn avatar (UI.md "Brand": avatars), used when a person has no photo. The drawing
- * is picked from the seed (normally the person's name), so the same person always gets the same
- * face, hair, shirt and background. Colours come from the --av-* tokens in globals.css.
+ * is picked from the seed, so the same person always gets the same face, hair, shirt and
+ * background. Seed it with `avatarKey(...)`: a stable unique id (member id or user id) first, so
+ * two people with the same name still look different. Colours come from the --av-* tokens in globals.css.
  *
  * Decorative by default (the name is always written next to it). Pass `label` when the avatar
  * stands alone, so screen readers get the person's name.
@@ -45,6 +46,11 @@ export function IllustratedAvatar({ seed, label, className }: { seed: string; la
       )}
     </svg>
   );
+}
+
+/** The seed for a person: their id, else their email, else their name. */
+export function avatarKey(person: { id?: string | null; email?: string | null; name?: string | null }): string {
+  return person.id || person.email || person.name || "?";
 }
 
 /** Stable small number from a string (same formula as the design board). */

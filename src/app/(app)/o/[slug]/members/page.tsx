@@ -3,7 +3,7 @@ import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, SearchX, Upload, Users } from "lucide-react";
 
-import { IllustratedAvatar } from "@/components/brand/illustrated-avatar";
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 import { EmptyState } from "@/components/empty-state";
 import { FilterBar, Pagination } from "@/components/list";
 import { Notice } from "@/components/notice";
@@ -208,7 +208,10 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
                   <TableCell className="whitespace-nowrap tabular-nums">{m.member_no ?? "—"}</TableCell>
                   <TableHead scope="row">
                     <span className="flex items-center gap-3">
-                      <IllustratedAvatar seed={m.full_name} className="size-9" />
+                      <IllustratedAvatar
+                        seed={avatarKey({ id: m.id, email: m.email, name: m.full_name })}
+                        className="size-9"
+                      />
                       <span className="min-w-0">
                         <TextLink href={`${basePath}/${m.id}`}>{m.full_name}</TextLink>
                         <span className="block text-xs font-normal break-all text-muted-foreground md:hidden">
