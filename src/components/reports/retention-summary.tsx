@@ -37,7 +37,7 @@ export function RetentionSummary({ figures }: { figures: RetentionFigures }) {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-4xl font-semibold tabular-nums">{rate === null ? "—" : formatPercent(rate)}</p>
+        <p className="text-5xl font-bold tracking-tight tabular-nums">{rate === null ? "—" : formatPercent(rate)}</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {n(figures.renewed)} of {n(figures.due)} {figures.due === 1 ? "member" : "members"} due to renew did renew
         </p>

@@ -209,7 +209,7 @@ function ApplicationCard({
           </h2>
           <p className="text-sm break-all text-muted-foreground">{app.applicant_email}</p>
         </div>
-        <Badge variant={app.status === "rejected" ? "destructive" : app.status === "approved" ? "default" : "secondary"}>
+        <Badge variant={app.status === "rejected" ? "quiet" : app.status === "approved" ? "money" : "brand"}>
           {APPLICATION_STATUS_LABELS[app.status]}
         </Badge>
       </div>

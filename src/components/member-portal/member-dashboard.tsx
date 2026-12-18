@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { IdCard, Pencil } from "lucide-react";
 
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
 import { Page, PageHeader, PageSection } from "@/components/page";
@@ -58,7 +59,10 @@ export async function MemberDashboard({ user }: { user: CurrentUser }) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <Avatar className="size-16 border">
           {photoUrl && <AvatarImage src={photoUrl} alt="Your profile photo" className="object-cover" />}
-          <AvatarFallback className="text-lg">{initials(name)}</AvatarFallback>
+          <AvatarFallback className="bg-transparent">
+            <IllustratedAvatar seed={avatarKey({ id: user.id, email: user.email, name })} className="size-full" />
+            <span className="sr-only">{initials(name)}</span>
+          </AvatarFallback>
         </Avatar>
         <PageHeader
           className="min-w-0 flex-1"

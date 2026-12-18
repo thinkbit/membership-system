@@ -3,6 +3,7 @@ import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, SearchX, Upload, Users } from "lucide-react";
 
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 import { EmptyState } from "@/components/empty-state";
 import { FilterBar, Pagination } from "@/components/list";
 import { Notice } from "@/components/notice";
@@ -35,10 +36,10 @@ import { listMembers } from "@/lib/members";
 import { getOrganizationBySlug } from "@/lib/orgs";
 import { cn } from "@/lib/utils";
 
+import { LevelChip } from "./level-chip";
 import { MemberStatusBadge } from "./member-status-badge";
 
 export const metadata: Metadata = { title: "Members" };
-
 
 export default async function MembersPage({ params, searchParams }: PageProps<"/o/[slug]/members">) {
   const [{ slug }, rawQuery] = await Promise.all([params, searchParams]);
@@ -206,15 +207,29 @@ export default async function MembersPage({ params, searchParams }: PageProps<"/
                 <TableRow key={m.id} className="hover:bg-muted/40">
                   <TableCell className="whitespace-nowrap tabular-nums">{m.member_no ?? "—"}</TableCell>
                   <TableHead scope="row">
-                    <TextLink href={`${basePath}/${m.id}`}>{m.full_name}</TextLink>
-                    <span className="block text-xs font-normal break-all text-muted-foreground md:hidden">{m.email}</span>
+                    <span className="flex items-center gap-3">
+                      <IllustratedAvatar
+                        seed={avatarKey({ id: m.id, email: m.email, name: m.full_name })}
+                        className="size-9"
+                      />
+                      <span className="min-w-0">
+                        <TextLink href={`${basePath}/${m.id}`}>{m.full_name}</TextLink>
+                        <span className="block text-xs font-normal break-all text-muted-foreground md:hidden">
+                          {m.email}
+                        </span>
+                      </span>
+                    </span>
                   </TableHead>
                   <TableCell className="hidden break-all md:table-cell">{m.email}</TableCell>
-                  <TableCell className="hidden sm:table-cell">{levelName.get(m.level_id) ?? "—"}</TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    {levelName.has(m.level_id) ? <LevelChip name={levelName.get(m.level_id) ?? ""} /> : "—"}
+                  </TableCell>
                   <TableCell>
                     <MemberStatusBadge status={m.status} explain />
                   </TableCell>
-                  <TableCell className="hidden whitespace-nowrap sm:table-cell">{formatMemberDate(m.expires_on)}</TableCell>
+                  <TableCell className="hidden whitespace-nowrap sm:table-cell">
+                    {formatMemberDate(m.expires_on)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -247,12 +262,18 @@ function SortHeader({
   const active = query.sort === sort;
   const Icon = !active ? ArrowUpDown : query.dir === "asc" ? ArrowUp : ArrowDown;
   return (
-    <TableHead className={className} aria-sort={active ? (query.dir === "asc" ? "ascending" : "descending") : undefined}>
+    <TableHead
+      className={className}
+      aria-sort={active ? (query.dir === "asc" ? "ascending" : "descending") : undefined}
+    >
       <Link
         href={memberListHref(basePath, query, nextSortChange(query, sort))}
         // Starts with the visible label (WCAG 2.5.3), then the order and what activating it does.
         aria-label={`${MEMBER_SORT_LABELS[sort]}${sortHeaderDescription(query, sort)}`}
-        className={linkClass("primary", cn("inline-flex items-center gap-1 text-muted-foreground", active && "text-foreground"))}
+        className={linkClass(
+          "primary",
+          cn("inline-flex items-center gap-1 text-muted-foreground", active && "text-foreground"),
+        )}
       >
         {MEMBER_SORT_LABELS[sort]}
         <Icon aria-hidden="true" className="size-3.5" />

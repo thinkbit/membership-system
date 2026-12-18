@@ -10,9 +10,9 @@ import { INVOICE_STATUS_LABELS, PAYMENT_STATUS_LABELS, type InvoiceStatus, type 
  */
 
 const PAYMENT_BADGES = {
-  pending: { variant: "secondary", Icon: Clock },
-  confirmed: { variant: "secondary", Icon: CircleCheck },
-  rejected: { variant: "outline", Icon: CircleX },
+  pending: { variant: "brand", Icon: Clock },
+  confirmed: { variant: "money", Icon: CircleCheck },
+  rejected: { variant: "danger", Icon: CircleX },
 } as const;
 
 export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
@@ -26,10 +26,10 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
 }
 
 const INVOICE_BADGES = {
-  open: { variant: "default", Icon: CircleDashed },
-  paid: { variant: "secondary", Icon: CircleCheck },
-  waived: { variant: "outline", Icon: HandCoins },
-  void: { variant: "outline", Icon: Ban },
+  open: { variant: "brand", Icon: CircleDashed },
+  paid: { variant: "money", Icon: CircleCheck },
+  waived: { variant: "quiet", Icon: HandCoins },
+  void: { variant: "quiet", Icon: Ban },
 } as const;
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {

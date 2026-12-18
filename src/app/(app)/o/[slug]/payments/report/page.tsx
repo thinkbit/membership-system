@@ -162,7 +162,7 @@ function Totals({ totals }: { totals: ReportTotals }) {
         {items.map((item) => (
           <div key={item.label} className="rounded-xl border bg-card p-4">
             <dt className="text-sm text-muted-foreground">{item.label}</dt>
-            <dd className="mt-1 text-2xl font-semibold">
+            <dd className="mt-1 text-2xl font-bold tracking-tight">
               <Amount centavos={item.centavos} />
             </dd>
             <dd className="text-xs text-muted-foreground">{item.hint}</dd>

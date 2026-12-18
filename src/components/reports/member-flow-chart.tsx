@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
  * colour (and always by position: new left, lapsed right). The stripes use the theme tokens.
  */
 const LAPSED_PATTERN =
-  "bg-chart-5 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--background)_3px_5px)] ring-1 ring-inset ring-foreground/50";
+  "bg-chart-quiet bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--background)_3px_5px)] ring-1 ring-inset ring-foreground/50";
 
 const SERIES = [
   { key: "newMembers", label: "New members", bar: "bg-chart-1", pattern: "solid" },

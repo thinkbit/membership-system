@@ -12,7 +12,7 @@ export function DuesAgeing({ rows }: { rows: readonly AgeingRow[] }) {
         {rows.map((row) => (
           <div key={row.bucket} className="rounded-xl border bg-card p-4" data-bucket={row.bucket}>
             <dt className="text-sm text-muted-foreground">{AGEING_BUCKET_LABELS[row.bucket]}</dt>
-            <dd className="mt-1 text-2xl font-semibold">
+            <dd className="mt-1 text-2xl font-bold tracking-tight">
               <Amount centavos={row.totalCentavos} />
             </dd>
             <dd className="text-sm text-muted-foreground">{invoices(row.invoiceCount)}</dd>

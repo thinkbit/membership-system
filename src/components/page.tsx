@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
+
+import { IconChip, type IconChipTone } from "@/components/ui/icon-chip";
 
 import { cn } from "@/lib/utils";
 
@@ -81,23 +83,37 @@ type PageHeaderProps = {
   badges?: ReactNode;
   /** Id for the h1, for aria-labelledby. */
   titleId?: string;
+  /** A picture left of the title, such as the member's avatar. Decorative. */
+  leading?: ReactNode;
   className?: string;
 };
 
 /** The page title block: breadcrumbs, h1, description and primary action, the same on every page. */
-export function PageHeader({ title, description, actions, breadcrumbs, badges, titleId, className }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  description,
+  actions,
+  breadcrumbs,
+  badges,
+  titleId,
+  leading,
+  className,
+}: PageHeaderProps) {
   return (
     <header data-slot="page-header" className={cn("space-y-3", className)}>
       {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 id={titleId} className="text-2xl font-semibold tracking-tight break-words">
-              {title}
-            </h1>
-            {badges}
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          {leading}
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 id={titleId} className="text-3xl leading-tight font-bold tracking-tight break-words sm:text-4xl">
+                {title}
+              </h1>
+              {badges}
+            </div>
+            {description && <div className="max-w-prose text-base text-muted-foreground">{description}</div>}
           </div>
-          {description && <div className="max-w-prose text-sm text-muted-foreground">{description}</div>}
         </div>
         {actions && (
           <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end [&>*]:w-full sm:[&>*]:w-auto">
@@ -116,12 +132,24 @@ type PageSectionProps = {
   actions?: ReactNode;
   /** Id for the h2; the section is labelled by it. Required when title is set. */
   id?: string;
+  /** Optional icon chip before the heading (UI.md "Brand": icons). */
+  icon?: LucideIcon;
+  iconTone?: IconChipTone;
   className?: string;
   children: ReactNode;
 };
 
 /** A titled block inside a page: h2, optional description and actions, then content. */
-export function PageSection({ title, description, actions, id, className, children }: PageSectionProps) {
+export function PageSection({
+  title,
+  description,
+  actions,
+  id,
+  icon,
+  iconTone,
+  className,
+  children,
+}: PageSectionProps) {
   const headingId = id ? `${id}-heading` : undefined;
   return (
     <section aria-labelledby={title ? headingId : undefined} className={cn("space-y-3", className)}>
@@ -129,7 +157,8 @@ export function PageSection({ title, description, actions, id, className, childr
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1">
             {title && (
-              <h2 id={headingId} className="text-lg font-semibold break-words">
+              <h2 id={headingId} className="flex items-center gap-2.5 text-xl font-bold tracking-tight break-words">
+                {icon && <IconChip icon={icon} tone={iconTone} size="sm" />}
                 {title}
               </h2>
             )}

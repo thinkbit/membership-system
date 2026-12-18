@@ -127,6 +127,33 @@ one screen.
   invoices. Check your connection, then try again.").
 - Money is shown with `formatPhp()` (₱1,250.00); dates use Asia/Manila (`formatMemberDate`).
 
+## Brand
+
+Every ThinkBIT Labs product shares one brand layer: Labs blue leads, and two helper accents each
+have one job. Only the product glyph changes between products.
+
+| Element | What it is | Where |
+| --- | --- | --- |
+| Typeface | Titillium Web 400/600/700 (ThinkBIT's own site font), self-hosted from `@fontsource/titillium-web` (OFL-1.1). Titles `font-bold tracking-tight`, body regular. No extra-bold or black weights | `src/app/layout.tsx`, `--font-sans` in `globals.css` |
+| Labs blue | `--brand` #2457D6: logo tile, stripe, selected nav item, chart highlight. Buttons and links use `--primary` #1F4FC4 (white text passes 4.5:1); lighter in dark mode | `globals.css`, `BRAND_HEX` in `src/config/brand.ts` |
+| Green accent | `--money` #11A37F means money or something done: paid, active, dues. As text use `--money-ink` on `--money-tint` | `globals.css` |
+| Violet accent | `--people` #8B5CF6 means people and events: members, levels like Lifetime, history. As text use `--people-ink` on `--people-tint` | `globals.css` |
+| Neutrals | Ink `--foreground` #1C2330 (never pure black), `--muted-foreground` #4B5260, `--border` #E4E6EA, page `--background` #F6F6F7, white cards and sidebar | `globals.css` |
+| Stripe | `BrandStripe`: 5 px line on top of every screen, blue 0–62 %, green 62–81 %, violet 81–100 %, hard stops (`bg-brand-stripe`) | `src/components/brand/brand.tsx` |
+| Logo | `ProductMark` (blue tile, three Labs dots in white, green and violet, white member-card glyph) and `Wordmark` (product name over "by ThinkBIT Labs"). The favicon is the same mark | `src/components/brand/brand.tsx`, `src/app/icon.svg` |
+| Avatars | `IllustratedAvatar`: a drawn face picked from the person's name (same person, same face), colours from the `--av-*` tokens. Used wherever there is no photo: header menu, member list and detail, member dashboard, profile | `src/components/brand/illustrated-avatar.tsx` |
+| Icons | `IconChip`: a lucide icon on a tinted square. Tones `brand`, `money`, `people`, `quiet`, `danger`. Used on dashboard numbers, status tiles and section headings (`PageSection icon=…`) | `src/components/ui/icon-chip.tsx` |
+| Status and level badges | `Badge` tones `money` (active, paid), `brand` (due, pending), `danger` (grace, overdue, suspended), `quiet` (lapsed, closed), each with an icon. Level chips: Regular-type levels blue, Lifetime/Patron violet, Student/Junior green, others neutral | `member-status-badge.tsx`, `level-chip.tsx`, `dues/status-badge.tsx` |
+| Charts | Neutral grey bars (`--chart-quiet` #8A94A3) with the item that matters in blue. Categories in order blue, violet, green (`--chart-1..3`) | `globals.css` |
+| Sign-in and standalone pages | Split screen: blue `--mark` panel with white text, the wordmark, `APP_TAGLINE` and `BrandArt`; the stripe on top; the form on the right. Phones show a brand bar above the form | `StandalonePage`, `src/components/brand/brand-art.tsx` |
+
+- Helper accents appear only as graphics (icons, thin lines, chart marks) or as their darker
+  `-ink` text on their light `-tint`; never as large solid blocks.
+- No orange and no pure black anywhere. The amber `--warning` is kept for warning notices only.
+- Keep text in sentence case; no all-caps labels, no coloured words in titles.
+- An organization's own colour (org banner, member card) still wins inside that organization's
+  space; the ThinkBIT Labs brand frames it (header, stripe, typeface).
+
 ## Colours and dark mode
 
 - Colours come only from the theme tokens in `src/app/globals.css` (`bg-background`, `bg-card`,

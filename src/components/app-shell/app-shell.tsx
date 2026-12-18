@@ -1,7 +1,8 @@
 import Link from "next/link";
 
+import { BrandStripe, ProductMark, Wordmark } from "@/components/brand/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { APP_NAME, APP_SHORT_NAME } from "@/config/app";
+import { APP_SHORT_NAME } from "@/config/app";
 import type { CurrentUser } from "@/lib/auth/session";
 import { MobileNav } from "./mobile-nav";
 import { OrgSwitcher, type SwitcherOrg } from "./org-switcher";
@@ -27,31 +28,35 @@ export function AppShell({
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 flex h-(--header-height) items-center gap-2 border-b bg-background/95 px-3 backdrop-blur md:px-6">
-        <MobileNav role={user.role} />
-        <Link
-          href={user.role === "admin" ? "/admin" : "/"}
-          className="flex items-center gap-2 rounded-md font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          <span
-            aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-brand-foreground"
+      {/* Light header with the Labs stripe on top (UI.md "Brand"). */}
+      <header className="sticky top-0 z-40 flex h-(--header-height) flex-col border-b bg-card text-card-foreground">
+        <BrandStripe />
+        <div className="flex min-h-0 flex-1 items-center gap-2 px-3 md:px-6">
+          <MobileNav role={user.role} />
+          <Link
+            href={user.role === "admin" ? "/admin" : "/"}
+            className="mr-2 flex items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
-            {APP_NAME.charAt(0)}
-          </span>
-          <span className="hidden sm:inline">{APP_NAME}</span>
-          <span className="sr-only sm:hidden">{APP_SHORT_NAME}</span>
-        </Link>
-        <OrgSwitcher orgs={orgs} />
-        <div className="ml-auto flex items-center gap-1">
-          <ThemeToggle />
-          <UserMenu name={user.name} email={user.email} avatarUrl={user.avatarUrl} role={user.role} />
+            <Wordmark className="hidden sm:flex" />
+            <span className="flex sm:hidden">
+              <ProductMark />
+              <span className="sr-only">{APP_SHORT_NAME}</span>
+            </span>
+          </Link>
+          <OrgSwitcher orgs={orgs} />
+          <div className="ml-auto flex items-center gap-1">
+            <ThemeToggle />
+            <UserMenu id={user.id} name={user.name} email={user.email} avatarUrl={user.avatarUrl} role={user.role} />
+          </div>
         </div>
       </header>
 
       <div className="flex flex-1">
-        <aside className="sticky top-(--header-height) hidden h-[calc(100vh-var(--header-height))] w-(--sidebar-width) shrink-0 overflow-y-auto border-r bg-sidebar md:block">
-          <SidebarNav role={user.role} />
+        {/* The white rail runs the full page height; the nav inside stays in view while scrolling. */}
+        <aside className="hidden w-(--sidebar-width) shrink-0 border-r bg-sidebar md:block">
+          <div className="sticky top-(--header-height) h-[calc(100vh-var(--header-height))] overflow-y-auto">
+            <SidebarNav role={user.role} />
+          </div>
         </aside>
         <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4 outline-none md:p-8">
           <div className="mx-auto w-full max-w-6xl">{children}</div>

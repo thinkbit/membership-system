@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
-import { ArrowRight, History, Pencil } from "lucide-react";
+import { ArrowRight, History, IdCard, Pencil } from "lucide-react";
+
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 
 import { EmptyState } from "@/components/empty-state";
 import { Notice } from "@/components/notice";
@@ -15,6 +17,7 @@ import { getOrgLevel } from "@/lib/levels";
 import { getMember, getMemberStatusHistory } from "@/lib/members";
 import { getOrganizationBySlug } from "@/lib/orgs";
 
+import { LevelChip } from "../level-chip";
 import { MemberStatusBadge } from "../member-status-badge";
 
 export const metadata: Metadata = { title: "Member" };
@@ -42,7 +45,7 @@ export default async function MemberDetailPage({ params, searchParams }: PagePro
   const details: { label: string; value: React.ReactNode }[] = [
     { label: "Member number", value: member.member_no ?? "Not assigned yet" },
     { label: "Email", value: <span className="break-all">{member.email}</span> },
-    { label: "Level", value: level?.name ?? "—" },
+    { label: "Level", value: level ? <LevelChip name={level.name} /> : "—" },
     { label: "Status", value: <MemberStatusBadge status={member.status} explain /> },
     { label: "Joined", value: formatMemberDate(member.joined_on) },
     { label: "Expires", value: member.expires_on ? formatMemberDate(member.expires_on) : "No expiry date" },
@@ -58,9 +61,19 @@ export default async function MemberDetailPage({ params, searchParams }: PagePro
       <PageHeader
         breadcrumbs={[{ label: "Members", href: `/o/${org.slug}/members` }, { label: member.full_name }]}
         title={member.full_name}
+        leading={
+          <IllustratedAvatar
+            seed={avatarKey({ id: member.id, email: member.email, name: member.full_name })}
+            className="size-16 ring-4 ring-brand-tint sm:size-20"
+          />
+        }
         badges={
           <>
-            {member.member_no && <Badge variant="outline">{member.member_no}</Badge>}
+            {member.member_no && (
+              <Badge variant="quiet" className="tabular-nums">
+                {member.member_no}
+              </Badge>
+            )}
             <MemberStatusBadge status={member.status} />
           </>
         }
@@ -79,7 +92,13 @@ export default async function MemberDetailPage({ params, searchParams }: PagePro
 
       {saved && <Notice tone="success">{saved}</Notice>}
 
-      <PageSection id="membership" title="Membership" className="rounded-xl border bg-card p-4 sm:p-6">
+      <PageSection
+        id="membership"
+        title="Membership"
+        icon={IdCard}
+        iconTone="brand"
+        className="rounded-xl border bg-card p-4 sm:p-6"
+      >
         <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
           {details.map(({ label, value }) => (
             <div key={label} className="space-y-1">
@@ -93,6 +112,8 @@ export default async function MemberDetailPage({ params, searchParams }: PagePro
       <PageSection
         id="status-history"
         title="Status history"
+        icon={History}
+        iconTone="people"
         description="Every status change, newest first, with the reason and who made it."
         className="rounded-xl border bg-card p-4 sm:p-6"
       >
@@ -118,7 +139,10 @@ function StatusTimeline({ entries }: { entries: StatusHistoryEntry[] }) {
     <ol aria-label="Status changes, newest first" className="relative space-y-6 border-l border-border pl-6">
       {entries.map((entry) => (
         <li key={entry.id} className="relative">
-          <span aria-hidden="true" className="absolute top-1.5 -left-[1.9rem] size-3 rounded-full border-2 border-background bg-primary" />
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 -left-[1.9rem] size-3 rounded-full border-2 border-background bg-primary"
+          />
           <p className="text-xs text-muted-foreground">
             <time dateTime={entry.changed_at}>{formatManilaDateTime(entry.changed_at)}</time>
           </p>

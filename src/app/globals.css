@@ -7,55 +7,107 @@
  * Design tokens. Change colors HERE, not in components (UI.md "Colours and dark mode").
  * --brand is the ThinkBIT product colour; shadcn/ui tokens (--primary, --ring, ...) derive from it.
  * Every colour in the app comes from a token below; `npm run lint` (no hard-coded colours rule)
- * and src/lib/ui/no-hardcoded-colors.test.ts fail on raw hex/rgb values or palette classes.
+ * and src/lib/ui/colour-lint.test.ts fail on raw hex/rgb values or palette classes.
  * Each token has a light value (:root) and a dark value (.dark); check both when changing one.
+ */
+/*
+ * ThinkBIT Labs brand (UI.md "Brand"): Labs blue leads; two helper accents each have one job.
+ * --money (green) means money or something done; --people (violet) means people and events.
+ * Helpers appear only as graphics (icons, thin lines, chart marks) or as text in their darker
+ * --*-ink shade on their light --*-tint. Never orange, never pure black.
  */
 :root {
   color-scheme: light;
   --brand: #2457d6;
   --brand-foreground: #ffffff;
+  --brand-tint: #e8eefc;
+  --brand-ink: #1a3f9e;
+  --link-hover: #173c99;
+  --money: #11a37f;
+  --money-tint: #e3f6ef;
+  --money-ink: #0b6b52;
+  --people: #8b5cf6;
+  --people-tint: #efe9fe;
+  --people-ink: #5b34c4;
+  --quiet-tint: #eef0f2;
+  --quiet-ink: #3a4150;
+  --danger-tint: #fdecec;
+  --danger-ink: #a4161a;
+  /* Logo tile and sign-in brand panel; the three logo dots (one per brand colour). */
+  --mark: #2457d6;
+  --mark-foreground: #ffffff;
+  --mark-dot-2: #7ee0c0;
+  --mark-dot-3: #c9b8ff;
   /* Always-white surface behind QR codes and uploaded logos (scanners and logos need white). */
   --paper: #ffffff;
   --paper-foreground: #111111;
   /* Dimmed backdrop behind dialogs and sheets. */
   --overlay: oklch(0 0 0 / 50%);
 
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: var(--brand);
-  --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.48 0 0);
-  --accent: color-mix(in oklab, var(--brand) 10%, white);
-  --accent-foreground: oklch(0.205 0 0);
+  --radius: 0.5rem;
+  --background: #f6f6f7;
+  --foreground: #1c2330;
+  --card: #ffffff;
+  --card-foreground: #1c2330;
+  --popover: #ffffff;
+  --popover-foreground: #1c2330;
+  /* Action blue: a step darker than Labs blue so white button text reads at 7:1. */
+  --primary: #1f4fc4;
+  --primary-foreground: #ffffff;
+  --secondary: #eef0f2;
+  --secondary-foreground: #1c2330;
+  --muted: #eef0f2;
+  --muted-foreground: #4b5260;
+  --accent: var(--brand-tint);
+  --accent-foreground: #1c2330;
   /* Darker than the shadcn default so red text passes 4.5:1 on white and on tinted boxes. */
   --destructive: oklch(0.505 0.213 27.518);
   --destructive-foreground: #ffffff;
-  --success: oklch(0.55 0.15 150);
+  --success: var(--money-ink);
   --warning: oklch(0.75 0.16 75);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: #e4e6ea;
+  --input: #c9ccd3;
   --ring: var(--brand);
+  /* Charts: categorical order blue, violet, green (colour-blind checked); --chart-quiet for "the rest". */
   --chart-1: var(--brand);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --chart-2: var(--people);
+  --chart-3: var(--money);
+  --chart-4: var(--brand-ink);
+  --chart-5: var(--chart-quiet);
+  --chart-quiet: #8a94a3;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #3a4150;
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: var(--brand-foreground);
-  --sidebar-accent: color-mix(in oklab, var(--brand) 10%, white);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-accent: var(--brand-tint);
+  --sidebar-accent-foreground: var(--brand-ink);
+  --sidebar-border: #e4e6ea;
   --sidebar-ring: var(--brand);
+
+  /* Illustrated avatars (src/components/brand/illustrated-avatar.tsx): drawings, not people. */
+  --av-bg-1: #e8eefc;
+  --av-bg-2: #e3f6ef;
+  --av-bg-3: #efe9fe;
+  --av-bg-4: #f1f2f4;
+  --av-skin-1: #f2c9a8;
+  --av-skin-2: #d9a27c;
+  --av-skin-3: #b97a56;
+  --av-skin-4: #8d5a3b;
+  --av-skin-5: #f6dcc6;
+  --av-skin-6: #c68b64;
+  --av-hair-1: #2b2118;
+  --av-hair-2: #4a3123;
+  --av-hair-3: #1c2330;
+  --av-hair-4: #6b4a2e;
+  --av-hair-5: #151515;
+  --av-hair-6: #8a5a3a;
+  --av-shirt-1: #2457d6;
+  --av-shirt-2: #11a37f;
+  --av-shirt-3: #8b5cf6;
+  --av-shirt-4: #3a4150;
+  --av-shirt-5: #1a3f9e;
+  --av-shirt-6: #0b6b52;
+  --av-line: #1c2330;
 
   --header-height: 3.5rem;
   --sidebar-width: 16rem;
@@ -66,42 +118,83 @@
   /* Lighter brand so links, active nav items and focus rings stay readable on dark surfaces. */
   --brand: #8aaef5;
   --brand-foreground: #0b1430;
+  --brand-tint: #1c2a4a;
+  --brand-ink: #b9cdfb;
+  --link-hover: #c9d8fd;
+  --money: #3fc79f;
+  --money-tint: #12362d;
+  --money-ink: #8fe3c8;
+  --people: #a98bfa;
+  --people-tint: #2a2150;
+  --people-ink: #cfbfff;
+  --quiet-tint: #262f3c;
+  --quiet-ink: #d0d5dc;
+  --danger-tint: #3d1a1d;
+  --danger-ink: #ffb3b0;
+  --mark: #2457d6;
   --overlay: oklch(0 0 0 / 70%);
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: color-mix(in oklab, var(--brand) 18%, oklch(0.205 0 0));
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #0f141c;
+  --foreground: #eef1f5;
+  --card: #171e29;
+  --card-foreground: #eef1f5;
+  --popover: #171e29;
+  --popover-foreground: #eef1f5;
+  --primary: #8aaef5;
+  --primary-foreground: #0b1430;
+  --secondary: #222b38;
+  --secondary-foreground: #eef1f5;
+  --muted: #222b38;
+  --muted-foreground: #a9b1bd;
+  --accent: var(--brand-tint);
+  --accent-foreground: #eef1f5;
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
-  --success: oklch(0.72 0.15 150);
+  --success: var(--money-ink);
   --warning: oklch(0.8 0.15 80);
   /* 10% borders disappeared on dark cards; 16% / 22% keep tables, cards and inputs outlined. */
   --border: oklch(1 0 0 / 16%);
   --input: oklch(1 0 0 / 22%);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-accent: color-mix(in oklab, var(--brand) 18%, oklch(0.205 0 0));
-  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --chart-quiet: #6b7686;
+  --sidebar: #131a24;
+  --sidebar-foreground: #d0d5dc;
+  --sidebar-accent: var(--brand-tint);
+  --sidebar-accent-foreground: var(--brand-ink);
   --sidebar-border: oklch(1 0 0 / 16%);
+  --av-bg-1: #1c2a4a;
+  --av-bg-2: #12362d;
+  --av-bg-3: #2a2150;
+  --av-bg-4: #262f3c;
+  --av-line: #eef1f5;
 }
 
 @theme inline {
-  /* System font stack: no web-font download at build time (CI has no network guarantees). */
+  /*
+   * Titillium Web, the ThinkBIT typeface, self-hosted from @fontsource/titillium-web (400, 600, 700,
+   * imported in src/app/layout.tsx): no web-font download at build time (CI has no network guarantees).
+   */
   --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Titillium Web", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     "Noto Sans", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-ink: var(--brand-ink);
+  --color-link-hover: var(--link-hover);
+  --color-money: var(--money);
+  --color-money-tint: var(--money-tint);
+  --color-money-ink: var(--money-ink);
+  --color-people: var(--people);
+  --color-people-tint: var(--people-tint);
+  --color-people-ink: var(--people-ink);
+  --color-quiet-tint: var(--quiet-tint);
+  --color-quiet-ink: var(--quiet-ink);
+  --color-danger-tint: var(--danger-tint);
+  --color-danger-ink: var(--danger-ink);
+  --color-mark: var(--mark);
+  --color-mark-foreground: var(--mark-foreground);
+  --color-chart-quiet: var(--chart-quiet);
   --color-paper: var(--paper);
   --color-paper-foreground: var(--paper-foreground);
   --color-overlay: var(--overlay);
@@ -144,6 +237,21 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* The three-colour line along the top of every screen: mostly blue, then green, then violet. */
+@utility bg-brand-stripe {
+  background: linear-gradient(90deg, var(--brand) 0 62%, var(--money) 62% 81%, var(--people) 81% 100%);
+}
+
+/* The same line on the blue sign-in panel and member card: white, light green, light violet. */
+@utility bg-brand-stripe-on-mark {
+  background: linear-gradient(
+    90deg,
+    var(--mark-foreground) 0 62%,
+    var(--mark-dot-2) 62% 81%,
+    var(--mark-dot-3) 81% 100%
+  );
 }
 
 @layer base {

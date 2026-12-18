@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { LogOut, MonitorX } from "lucide-react";
 
 import { signOut, signOutEverywhere } from "@/app/auth/actions";
+import { avatarKey, IllustratedAvatar } from "@/components/brand/illustrated-avatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,36 +19,26 @@ import {
 import { roleLabel, type Role } from "@/lib/auth/roles";
 
 type UserMenuProps = {
+  id: string;
   name: string;
   email: string;
   avatarUrl: string | null;
   role: Role;
 };
 
-function initials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "?"
-  );
-}
-
-export function UserMenu({ name, email, avatarUrl, role }: UserMenuProps) {
+export function UserMenu({ id, name, email, avatarUrl, role }: UserMenuProps) {
   const [pending, startTransition] = useTransition();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {/* The initials are decoration; the name comes from the screen-reader-only text (WCAG 2.5.3). */}
+        {/* The avatar is decoration; the name comes from the screen-reader-only text (WCAG 2.5.3). */}
         <Button variant="ghost" size="icon" className="rounded-full">
           <span className="sr-only">Open user menu</span>
           <Avatar aria-hidden="true">
             {avatarUrl && <AvatarImage src={avatarUrl} alt="" referrerPolicy="no-referrer" />}
-            <AvatarFallback className="bg-accent text-xs font-medium text-brand">
-              {initials(name)}
+            <AvatarFallback className="bg-transparent">
+              <IllustratedAvatar seed={avatarKey({ id, email, name })} className="size-full" />
             </AvatarFallback>
           </Avatar>
         </Button>
