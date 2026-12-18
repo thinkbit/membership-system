@@ -15,6 +15,8 @@ const nav = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => nav);
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+// MEM-SEC: the rate limit has its own tests (actions.rate-limit.test.ts); here it always allows.
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true }));
 vi.mock("@/lib/env", () => ({
   getAllowedEmailDomain: () => "example.com",
   getSiteUrl: () => "https://members.example.com",

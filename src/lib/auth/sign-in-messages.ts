@@ -9,6 +9,7 @@ export type SignInErrorKey =
   | "email"
   | "send"
   | "rate"
+  | "too_many"
   | "code"
   | "code_format"
   | "auth"
@@ -22,6 +23,8 @@ const ERRORS: Record<SignInErrorKey, (domain: string) => string> = {
   email: () => "Enter your email address in the format name@example.com.",
   send: () => "We could not send a code. Check the email address, then select 'Email me a sign-in code' again.",
   rate: () => "Too many attempts. Wait a minute, then try again.",
+  // MEM-SEC: our own limit, 10 attempts per network per minute (same text as RATE_LIMITED_MESSAGE).
+  too_many: () => "Too many attempts from your network. Wait a minute, then try again.",
   code: () => "That code is wrong or has expired. Check the newest email, or send a new code.",
   code_format: () => "Enter the 6-digit code from the email. Use numbers only.",
   auth: () => "Sign-in was cancelled or did not finish. Try again, or sign in with an email code.",
@@ -38,7 +41,7 @@ export function signInErrorMessage(key: string | null | undefined, domain: strin
 
 /** Errors that belong to the code step: the page keeps showing the code field for them. */
 export function isCodeStepError(key: string | null | undefined): boolean {
-  return key === "code" || key === "code_format" || key === "rate";
+  return key === "code" || key === "code_format" || key === "rate" || key === "too_many";
 }
 
 /** Success notes shown in a status region (never together with an error). */

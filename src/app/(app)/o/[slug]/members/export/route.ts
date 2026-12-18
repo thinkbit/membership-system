@@ -4,6 +4,7 @@ import { memberListSearchParams, parseMemberListParams } from "@/lib/domain/memb
 import { getOrgLevels } from "@/lib/levels";
 import { listMembersForExport } from "@/lib/members";
 import { getOrganizationBySlug } from "@/lib/orgs";
+import { logError } from "@/lib/log";
 
 /**
  * CSV export of the members table (MEM-05-2): exactly the members matching the table's search,
@@ -33,7 +34,7 @@ export async function GET(request: Request, { params }: RouteContext<"/o/[slug]/
       },
     });
   } catch (error) {
-    console.error("members export failed", error instanceof Error ? error.message : "unknown");
+    logError("members export failed", error);
     // Back to the same table view, which shows "We could not export the members".
     const back = memberListSearchParams({ ...query, page: 1 });
     back.set("export", "failed");

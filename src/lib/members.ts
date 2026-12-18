@@ -16,6 +16,7 @@ import {
 } from "@/lib/domain/member-list";
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/types";
+import { logError } from "@/lib/log";
 
 export type MemberRow = Pick<
   Tables<"members">,
@@ -43,7 +44,7 @@ export async function listMembers(orgId: string, params: MemberListParams): Prom
   if (error) {
     // PGRST103: the requested page is past the last row (e.g. a stale link after filtering).
     if (error.code === "PGRST103") return { rows: [], total: count ?? 0, error: null };
-    console.error("listMembers failed", { code: error.code, message: error.message });
+    logError("listMembers failed", error);
     return { rows: [], total: 0, error: "Members could not be loaded. Try again." };
   }
   return { rows: data ?? [], total: count ?? 0, error: null };

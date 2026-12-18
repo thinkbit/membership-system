@@ -1253,6 +1253,18 @@ export type Database = {
         Args: { org_slug: string; member_number: string; client_key: string };
         Returns: { full_name: string; level_name: string; standing: "active" | "lapsed" }[];
       };
+      // MEM-SEC: counts one attempt and returns false from the 11th in the same minute.
+      // client_key = hex HMAC-SHA256 of the visitor IP (src/lib/rate-limit.ts). The counters live in
+      // membership.rate_limits, which has no API access, so it has no table type.
+      hit_rate_limit: {
+        Args: { action: RateLimitAction; client_key: string };
+        Returns: boolean;
+      };
+      // MEM-SEC: storage policy helper for the private org-logos bucket.
+      is_current_org_logo: {
+        Args: { object_name: string };
+        Returns: boolean;
+      };
       // MEM-04-5: custom fields builder. Owner/admin reorder; blocklist mirror of isGovernmentIdLabel().
       set_custom_field_order: {
         Args: { org: string; field_ids: string[] };
@@ -1436,3 +1448,6 @@ export type TablesUpdate<T extends keyof Schema["Tables"]> = Schema["Tables"][T]
 export type Views<T extends keyof Schema["Views"]> = Schema["Views"][T]["Row"];
 export type FunctionArgs<T extends keyof Schema["Functions"]> = Schema["Functions"][T]["Args"];
 export type FunctionReturns<T extends keyof Schema["Functions"]> = Schema["Functions"][T]["Returns"];
+
+/** MEM-SEC: actions limited by membership.hit_rate_limit() (10 attempts per visitor per minute). */
+export type RateLimitAction = "sign_in_code" | "sign_in_verify" | "sign_in_google" | "join" | "directory_search";

@@ -34,7 +34,7 @@ export default async function OrgLandingPage({ params }: PageProps<"/o/[slug]">)
       <OrgBanner
         as="h1"
         name={org.name}
-        logoUrl={getOrgLogoUrl(org.logoPath)}
+        logoUrl={await getOrgLogoUrl(org.logoPath)}
         color={org.primaryColor}
         className="px-5 py-6 sm:px-8 sm:py-10"
       />
