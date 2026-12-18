@@ -318,6 +318,21 @@ Each test file's header comment says what it checks, and its module's notes in `
 
 `e2e/` holds browser tests of the main flows against the **local** stack only: run `npm run db:start`, set up `.env.local` (above), then `npm run test:e2e` (it starts `npm run dev` if it is not already running). Tests sign in with a fresh `@example.com` user through `/login` and read the code from the local Mailpit. If Playwright's own browser is not installed, run `npx playwright install chromium` once, or point `E2E_CHROMIUM_PATH` at a Chromium binary. Never run them against a shared or production project.
 
+### Journey tests (MEM-E2E)
+
+Each journey in [JOURNEYS.md](JOURNEYS.md) has its own spec, named as in that file (`e2e/org-setup-and-levels.spec.ts`, `join-and-approve`, `gcash-payment-receipt`, `renewal-grace-lapse`, `member-card-verify`, `officer-dashboard-reports`), with one test per journey step, run in order. To run them locally:
+
+```bash
+npm run db:start       # or npm run db:reset for a fresh seed
+npm run test:journeys  # all six journeys, one at a time (starts npm run dev if needed)
+npx playwright test e2e/join-and-approve.spec.ts   # one journey
+```
+
+- `.env.local` needs every variable in the table above, including `RENEWALS_JOB_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` (the renewal journey calls the job route with fake dates and seeds one expiry date in the past) and `ALLOWED_EMAIL_DOMAIN` including `example.com`.
+- Every journey creates its own org and `@example.com` people per run, so the journeys can run in any order and again on the same database. They run the renewal job only for past days, so they do not change what other journeys created.
+- A step that needs a module stage or Stretch feature that is not merged is `test.skip` with the stage key in the reason (for example MEM-10-5). A step that fails because of an open bug is `test.fail` with a link to the bug issue; remove that line when the bug is fixed.
+- CI runs them in the `journeys (e2e)` job of `.github/workflows/ci.yml` on a fresh local Supabase with the seed data.
+
 ## Sign-in & roles
 
 Details, screens and tests per stage: `docs/modules/MEM-02.md`.

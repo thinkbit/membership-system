@@ -49,3 +49,56 @@ jobs:
         run: >
           npx --yes license-checker@25 --production --excludePrivatePackages --summary
           --failOn "GPL-2.0;GPL-2.0-only;GPL-2.0-or-later;GPL-3.0;GPL-3.0-only;GPL-3.0-or-later;AGPL-3.0;AGPL-3.0-only;AGPL-3.0-or-later"
+
+  # MEM-E2E: the JOURNEYS.md journeys as Playwright tests, against a throwaway local Supabase
+  # loaded with the migrations and the fake seed data (supabase/seed.sql). Nothing here talks to
+  # the shared project; the keys below are the local stack's own, made fresh on this runner.
+  journeys:
+    name: journeys (e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Start local Supabase (migrations + seed)
+        # Services the app does not use are left out to save time.
+        run: npm run db:start -- -x vector,logflare,realtime,studio,imgproxy,edge-runtime,postgres-meta,supavisor
+
+      - name: Write .env.local for the local stack
+        run: |
+          npx -y supabase@^3 status -o json > "$RUNNER_TEMP/supabase.json"
+          RENEWALS_JOB_SECRET="$(openssl rand -hex 32)" node -e '
+            const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            require("fs").writeFileSync(".env.local", [
+              `NEXT_PUBLIC_SUPABASE_URL=${s.API_URL}`,
+              `NEXT_PUBLIC_SUPABASE_ANON_KEY=${s.ANON_KEY}`,
+              "ALLOWED_EMAIL_DOMAIN=example.com",
+              "NEXT_PUBLIC_SITE_URL=http://localhost:3001",
+              `RENEWALS_JOB_SECRET=${process.env.RENEWALS_JOB_SECRET}`,
+              `SUPABASE_SERVICE_ROLE_KEY=${s.SERVICE_ROLE_KEY}`,
+              "",
+            ].join("\n"));
+          ' "$RUNNER_TEMP/supabase.json"
+          rm "$RUNNER_TEMP/supabase.json"
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Journey tests
+        run: npm run test:journeys
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-test-results
+          path: test-results/
+          retention-days: 7
