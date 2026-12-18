@@ -7,6 +7,7 @@ import { claimMemberships } from "@/lib/auth/claim";
 import { isAllowedEmailDomain } from "@/lib/auth/email-domain";
 import { sendCodeSchema, verifyCodeSchema } from "@/lib/auth/login-input";
 import { getAllowedEmailDomain, getSiteUrl } from "@/lib/env";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { safeNextPath } from "@/lib/routes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,6 +15,8 @@ import { createClient } from "@/lib/supabase/server";
 export async function signInWithGoogle(formData: FormData) {
   const next = safeNextPath(formData.get("next")?.toString());
   const headerList = await headers();
+  // MEM-SEC: 10 attempts per network per minute.
+  if (!(await checkRateLimit("sign_in_google", headerList))) redirect(loginUrl({ error: "too_many", next }));
   const origin = headerList.get("origin") ?? undefined;
   const siteUrl = getSiteUrl(origin);
   const domain = getAllowedEmailDomain();
@@ -52,6 +55,11 @@ export async function sendEmailCode(formData: FormData) {
   }
   const email = parsed.data.email;
 
+  // MEM-SEC: 10 code requests per network per minute, checked before Supabase sends anything.
+  if (!(await checkRateLimit("sign_in_code", await headers()))) {
+    redirect(loginUrl(resend ? { step: "code", email, error: "too_many", next } : { error: "too_many", next }));
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email,
@@ -73,6 +81,11 @@ export async function verifyEmailCode(formData: FormData) {
   if (!parsed.success) redirect(loginUrl({ step: "code", email: rawEmail, error: "code_format", next }));
   if (!isAllowedEmailDomain(parsed.data.email, getAllowedEmailDomain())) {
     redirect(loginUrl({ error: "domain", next }));
+  }
+
+  // MEM-SEC: 10 code checks per network per minute (stops guessing codes across many emails).
+  if (!(await checkRateLimit("sign_in_verify", await headers()))) {
+    redirect(loginUrl({ step: "code", email: parsed.data.email, error: "too_many", next }));
   }
 
   const supabase = await createClient();

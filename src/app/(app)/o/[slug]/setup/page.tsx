@@ -51,7 +51,7 @@ export default async function SetupPage({ params, searchParams }: PageProps<"/o/
           <BrandingForm
             slug={org.slug}
             mode="wizard"
-            initial={{ name: org.name, primaryColor: org.primaryColor, logoUrl: getOrgLogoUrl(org.logoPath) }}
+            initial={{ name: org.name, primaryColor: org.primaryColor, logoUrl: await getOrgLogoUrl(org.logoPath) }}
             skipHref={`/o/${org.slug}/setup?step=3`}
           />
         </PageSection>

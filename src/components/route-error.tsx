@@ -25,7 +25,8 @@ export function RouteError({
   retry,
 }: RouteErrorProps) {
   useEffect(() => {
-    if (error) console.error(error);
+    // MEM-SEC: only the digest (it links to the server log line), never the raw error or its message.
+    if (error) console.error("page failed to load", { digest: errorDigest(error) });
   }, [error]);
 
   return (
@@ -44,4 +45,10 @@ export function RouteError({
       />
     </div>
   );
+}
+
+/** The digest Next.js puts on server errors (safe: an opaque id), or undefined. */
+function errorDigest(error: unknown): string | undefined {
+  const digest = typeof error === "object" && error !== null ? (error as { digest?: unknown }).digest : undefined;
+  return typeof digest === "string" ? digest : undefined;
 }

@@ -121,6 +121,8 @@ insert into storage.objects (bucket_id, name) values
   ('payment-proofs', tests.id('org2') || '/' || tests.id('m_cycling') || '/proof-3.pdf'),
   ('custom-field-files', tests.id('org2') || '/' || tests.id('m_cycling') || '/cert.pdf'),
   ('org-logos', tests.id('org1') || '/logo.png');
+-- MEM-SEC: org-logos is private; anyone may read only an org's current logo.
+update membership.organizations set logo_path = tests.id('org1') || '/logo.png' where id = tests.id('org1');
 
 \echo '== 0. Setup sanity'
 select tests.expect_count($$select count(*) from tests.ids where k like 'm\_%'$$, 3, 'fixture member rows found');
@@ -133,7 +135,7 @@ select tests.expect_count($$select count(*) from storage.buckets
      or (id = 'payment-proofs' and file_size_limit = 5242880
          and allowed_mime_types = array['image/jpeg', 'image/png', 'application/pdf'])$$,
   4, 'four buckets with size and mime limits');
-select tests.expect_count($$select count(*) from storage.buckets where public$$, 1, 'only org-logos is public');
+select tests.expect_count($$select count(*) from storage.buckets where public$$, 0, 'no bucket is public (MEM-SEC: org-logos is private too)');
 
 -- =============================================================================================
 \echo '== 1. Outbox'
@@ -245,7 +247,7 @@ reset role;
 -- =============================================================================================
 -- org-logos ----------------------------------------------------------------------------------
 set role anon;
-select tests.expect_count($$select count(*) from storage.objects where bucket_id = 'org-logos'$$, 1, 'anon reads org logos');
+select tests.expect_count($$select count(*) from storage.objects where bucket_id = 'org-logos'$$, 1, 'anon reads the current org logo');
 select tests.expect_count($$select count(*) from storage.objects where bucket_id <> 'org-logos'$$, 0, 'anon reads no private files');
 select tests.expect_error($$insert into storage.objects (bucket_id, name)
   values ('org-logos', tests.id('org1') || '/anon.png')$$, '42501', 'anon cannot upload a logo');

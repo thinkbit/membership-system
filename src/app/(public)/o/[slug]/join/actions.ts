@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { headers } from "next/headers";
 import { z } from "zod";
 
 import { getJoinFormFields } from "@/lib/applications";
@@ -24,6 +25,7 @@ import {
   sniffCustomFieldFileType,
 } from "@/lib/domain/custom-field";
 import { getPublicJoinData } from "@/lib/levels";
+import { checkRateLimit, RATE_LIMITED_MESSAGE } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 export type JoinFormValues = {
@@ -118,6 +120,11 @@ export async function submitApplication(slug: unknown, _prev: JoinFormState, for
     return { status: "editing", message: INVALID_REQUEST_MESSAGE };
   }
   const values = readValues(formData);
+
+  // MEM-SEC: 10 submits per network per minute, before anything is read or saved.
+  if (!(await checkRateLimit("join", await headers()))) {
+    return { status: "editing", message: RATE_LIMITED_MESSAGE, values: { ...values, files: [] } };
+  }
 
   let joinData: Awaited<ReturnType<typeof getPublicJoinData>>;
   let fields: Awaited<ReturnType<typeof getJoinFormFields>>;

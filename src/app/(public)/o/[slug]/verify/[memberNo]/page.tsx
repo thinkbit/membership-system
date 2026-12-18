@@ -42,7 +42,7 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
   if (member === "limited") {
     return (
       <Page width="narrow">
-        <OrgBanner name={org.name} logoUrl={getOrgLogoUrl(org.logoPath)} color={org.primaryColor} />
+        <OrgBanner name={org.name} logoUrl={await getOrgLogoUrl(org.logoPath)} color={org.primaryColor} />
         <PageHeader title="Too many checks" />
         <Notice tone="warning">
           Too many membership checks came from your network. Wait {VERIFY_WINDOW_MINUTES} minutes, then scan the card
@@ -57,7 +57,7 @@ export default async function VerifyMemberPage({ params }: PageProps<"/o/[slug]/
 
   return (
     <Page width="narrow">
-      <OrgBanner name={org.name} logoUrl={getOrgLogoUrl(org.logoPath)} color={org.primaryColor} />
+      <OrgBanner name={org.name} logoUrl={await getOrgLogoUrl(org.logoPath)} color={org.primaryColor} />
       <PageHeader
         title={
           <span className="flex items-center gap-2">

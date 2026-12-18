@@ -9,6 +9,7 @@ import {
 } from "@/lib/domain/dashboard";
 import { MEMBER_STATUSES } from "@/lib/domain/member-status";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 export type DashboardKpis = {
   byStatus: StatusCount[];
@@ -48,7 +49,7 @@ export async function getDashboardKpis(orgId: string, now: Date = new Date()): P
   ]);
 
   const failures = [...statusResults, renewals, duesMonth, duesYear].filter((r) => r.error);
-  for (const f of failures) console.error("getDashboardKpis query failed", { code: f.error?.code, message: f.error?.message });
+  for (const f of failures) logError("getDashboardKpis query failed", f.error);
 
   const { byStatus, total } = buildStatusCounts(
     Object.fromEntries(MEMBER_STATUSES.map((status, i) => [status, statusResults[i].count])),

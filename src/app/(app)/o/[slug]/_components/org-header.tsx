@@ -14,11 +14,11 @@ import { accessLabel, type OrgSummary } from "@/lib/orgs";
 import { OrgNav } from "./org-nav";
 
 /** Org header: the branded banner (logo, name, brand colour) plus the org's own navigation. */
-export function OrgHeader({ org }: { org: OrgSummary }) {
+export async function OrgHeader({ org }: { org: OrgSummary }) {
   const base = `/o/${org.slug}`;
   return (
     <header className="mb-6 space-y-2">
-      <OrgBanner name={org.name} logoUrl={getOrgLogoUrl(org.logoPath)} color={org.primaryColor}>
+      <OrgBanner name={org.name} logoUrl={await getOrgLogoUrl(org.logoPath)} color={org.primaryColor}>
         <Badge variant="secondary" className="shrink-0">
           {accessLabel(org.access)}
         </Badge>

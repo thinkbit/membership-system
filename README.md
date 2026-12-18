@@ -2,6 +2,8 @@
 
 Multi-tenant membership platform for Philippine clubs and alumni groups: applications, membership levels, dues, renewals, payments and a member directory. Every organization's data is isolated by `org_id` + RLS. See [SCOPE.md](SCOPE.md) for the product scope and [CLAUDE.md](CLAUDE.md) for code conventions.
 
+Security rules (headers, rate limits, RLS per table, storage, logging): [SECURITY.md](SECURITY.md).
+
 Stack: Next.js 16 (App Router) · TypeScript · Tailwind v4 · shadcn/ui · Supabase (schema `membership`) · Vitest · Netlify.
 
 ## Local setup (about 15 minutes, no cloud account needed)
@@ -37,6 +39,7 @@ npm run dev                  # http://localhost:3001
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3001` |
 | `RENEWALS_JOB_SECRET` | Server-only (MEM-07-3). Any random string of 32+ characters (`openssl rand -hex 32`); the renewal job route `POST /api/jobs/renewals` answers 401 without it. Details: `docs/modules/MEM-07.md` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only (MEM-07-3). The service role key from `npm run db:status`; only the renewal job route uses it. Never prefix it with `NEXT_PUBLIC_` |
+| `RATE_LIMIT_SECRET` | Server-only (MEM-SEC). Any random string of 32+ characters (`openssl rand -hex 32`): the key for the sign-in and public-form rate limit counters. Details: `SECURITY.md` |
 
 Useful commands: `npm run db:reset` (wipe and reload migrations + seed after you add a migration), `npm run db:stop` (free memory when you're done).
 Both apps can run at the same time: Networking uses ports 3000 and 543xx, Membership uses 3001 and 544xx.
@@ -140,7 +143,7 @@ Created by `20261207020000_foundation_fixes.sql`. Paths always start with the or
 
 | Bucket | Public | Limit / types | Path | Read | Write |
 |---|---|---|---|---|---|
-| `org-logos` | yes | 2 MB, jpg/png/webp | `<org_id>/<file>` | anyone | org owner/admin (insert, update, delete) |
+| `org-logos` | no (MEM-SEC) | 2 MB, jpg/png/webp | `<org_id>/<file>` | anyone: only an org's current logo, through a signed URL (`getOrgLogoUrl()`); owner/admin: all their org's logos | org owner/admin (insert, update, delete) |
 | `member-photos` | no | 2 MB, jpg/png/webp | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert, update, delete) |
 | `payment-proofs` | no | 5 MB, jpg/png/pdf | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert only; no overwrite/delete, upload a new file) |
 | `custom-field-files` | no | 5 MB, jpg/png/webp/pdf | `<org_id>/<member_id>/<file>` | the member, officers of that org | the member (insert only) |

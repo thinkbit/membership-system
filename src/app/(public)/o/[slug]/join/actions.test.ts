@@ -42,6 +42,9 @@ const data = vi.hoisted(() => ({
   loadError: false,
 }));
 
+// MEM-SEC: the rate limit has its own tests (actions.rate-limit.test.ts); here it always allows.
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: async () => true, RATE_LIMITED_MESSAGE: "Too many attempts." }));
 vi.mock("@/lib/levels", () => ({
   // Like the real loader: public org fields and ACTIVE levels of that org only.
   getPublicJoinData: vi.fn(async (slug: string) => {

@@ -137,6 +137,8 @@ insert into storage.objects (bucket_id, name) values
   ('member-photos', tests.id('org1') || '/' || tests.id('m_alumni_other') || '/same-org.png'),
   ('member-photos', tests.id('org2') || '/' || tests.id('m_cycling') || '/other-org.webp'),
   ('org-logos', tests.id('org1') || '/logo.png');
+-- MEM-SEC: org-logos is private; anyone may read only an org's current logo.
+update membership.organizations set logo_path = tests.id('org1') || '/logo.png' where id = tests.id('org1');
 
 \echo '== 0. Setup sanity'
 select tests.expect_count($$select count(*) from tests.ids where k like 'm\_%' or k = 'other_level'$$, 4,
@@ -228,7 +230,7 @@ set role anon;
 select tests.expect_count($$select count(*) from storage.objects where bucket_id = 'member-photos'$$, 0,
   'signed-out visitor reads no member photos');
 select tests.expect_count($$select count(*) from storage.objects where bucket_id = 'org-logos'$$, 1,
-  'org logos stay public');
+  'the current org logo stays readable');
 reset role;
 
 -- =============================================================================================

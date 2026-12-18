@@ -53,7 +53,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
           slug={org.slug}
           mode="settings"
           showName
-          initial={{ name: org.name, primaryColor: org.primaryColor, logoUrl: getOrgLogoUrl(org.logoPath) }}
+          initial={{ name: org.name, primaryColor: org.primaryColor, logoUrl: await getOrgLogoUrl(org.logoPath) }}
         />
       </PageSection>
 

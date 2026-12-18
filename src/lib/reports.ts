@@ -9,6 +9,7 @@ import {
 } from "@/lib/domain/reports";
 import type { IsoDate } from "@/lib/domain/dashboard";
 import { createClient } from "@/lib/supabase/server";
+import { logError } from "@/lib/log";
 
 /**
  * Loaders for the MEM-10-2 dashboard reports. Each widget loads on its own (so one failure does
@@ -26,7 +27,7 @@ const LOAD_ERROR = "This report could not be loaded. Refresh the page to try aga
 
 function failed<T>(report: string, error: { code?: string; message?: string } | null): ReportResult<T> {
   // Log the SQLSTATE and message for operators; the screen shows a plain sentence only.
-  console.error(`${report} failed`, { code: error?.code, message: error?.message });
+  logError(`${report} failed`, error);
   return { data: null, error: LOAD_ERROR };
 }
 

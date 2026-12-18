@@ -39,6 +39,16 @@ export function getSupabaseServiceRoleKey(): string {
   return (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
 }
 
+/**
+ * Server-only (MEM-SEC): key for the HMAC that turns a visitor's IP address into the rate limit
+ * counter key (src/lib/rate-limit.ts), so the database never sees an IP and nobody can work out a
+ * victim's key to lock them out. Empty when unset; the limiter then uses a built-in key (still
+ * hashed, but guessable), so set it in every deployed environment.
+ */
+export function getRateLimitSecret(): string {
+  return (process.env.RATE_LIMIT_SECRET ?? "").trim();
+}
+
 /** Public base URL used for OAuth redirects. Falls back to the request origin when unset. */
 export function getSiteUrl(fallbackOrigin?: string): string {
   const url = process.env.NEXT_PUBLIC_SITE_URL || fallbackOrigin || "http://localhost:3000";
